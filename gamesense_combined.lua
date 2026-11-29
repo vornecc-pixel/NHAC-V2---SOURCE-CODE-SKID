@@ -7387,7 +7387,7 @@ local function installPositionHook()
     return manager
 end
 local positionHook
-local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false}
+local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false, method = "Tomboy", cursor = 1}
 local desync = {root = nil, humanoid = nil, real = nil, spoofed = false, frozen = nil, lastFreeze = 0, autoRotate = nil}
 local function restoreRealPosition()
     local root = desync.root
@@ -8668,13 +8668,15 @@ end
 
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
-local bulletHookKey = "__gamesense_delta_bullet_hook_v3"
+local bulletHookKey = "__gamesense_delta_bullet_hook_v4"
 local bulletHook
 local function installBulletHook()
     local env = getgenv()
     if type(env[bulletHookKey]) == "table" and env[bulletHookKey].installed then return env[bulletHookKey] end
-    local legacy = env.__gamesense_delta_bullet_hook_v2
-    if type(legacy) == "table" then legacy.enabled, legacy.target, legacy.origin, legacy.onBullet = false, nil, nil, nil end
+    for _, legacyKey in ipairs({"__gamesense_delta_bullet_hook_v2", "__gamesense_delta_bullet_hook_v3"}) do
+        local legacy = env[legacyKey]
+        if type(legacy) == "table" then legacy.enabled, legacy.doubleTap, legacy.target, legacy.origin, legacy.onBullet = false, false, nil, nil, nil end
+    end
     if type(hookfunction) ~= "function" or type(newcclosure) ~= "function" then return nil, "hookfunction/newcclosure unavailable" end
     local modules = ReplicatedStorage:FindFirstChild("Modules")
     local fps = modules and modules:FindFirstChild("FPS")
@@ -8704,7 +8706,11 @@ local function installBulletHook()
                     local oldCFrame = aimPart.CFrame
                     local redirected = pcall(function()
                         local origin = manager.origin or aimPart.Position
-                        aimPart.CFrame = CFrame.new(origin, target.Position)
+                        if manager.origin and manager.aimOriginMode == "Tomboy" then
+                            aimPart.CFrame = CFrame.new(aimPart.Position, aimPart.Position + (target.Position - origin))
+                        else
+                            aimPart.CFrame = CFrame.new(origin, target.Position)
+                        end
                     end)
                     if redirected then
                         if manager.doubleTap then pcall(original, self, table.unpack(args, 1, args.n)) end
@@ -8787,7 +8793,7 @@ targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manip
         positionHook, instantHitHook = position, manager
         manager.onFire = function() manipulation.fireTime = os.clock() end
     end
-    manipulation.enabled, manipulation.origin, manipulation.lastTarget = v, nil, nil
+    manipulation.enabled, manipulation.origin, manipulation.lastTarget, manipulation.cursor = v, nil, nil, 1
     if not v and bulletHook then bulletHook.origin = nil end
     if instantHitHook then
         instantHitHook.enabled = v or instantHitState
@@ -8796,10 +8802,13 @@ targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manip
     if not v and not state.aaEnabled and not state.fakeLag then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
-targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 15, Default = 5, Callback = function(v) manipulation.distance = v end})
+targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"Tomboy", "Pin.Reta"}, Default = "Tomboy", Callback = function(v) manipulation.method = v end})
+targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v) manipulation.distance = v; manipulation.origin = nil; manipulation.cursor = 1 end})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
-local function findManipulatedOrigin(camera, part)
-    if not part or not part.Parent then return nil end
+-- Tomboy's wider, target-sorted offset search with cached-origin validation.
+-- Work is bounded per scan and resumes on the next scan at longer ranges.
+local function findManipulatedOrigin(camera, part, cached)
+    if not part or not part.Parent then manipulation.cursor = 1; return nil end
     local params = RaycastParams.new()
     params.FilterType, params.IgnoreWater = Enum.RaycastFilterType.Exclude, true
     local excluded = {camera}
@@ -8808,22 +8817,49 @@ local function findManipulatedOrigin(camera, part)
     if noCollision then table.insert(excluded, noCollision) end
     params.FilterDescendantsInstances = excluded
     local base, target = camera.CFrame.Position, part.Position
-    local initial = Workspace:Raycast(base, target - base, params)
-    if not initial or initial.Instance:IsDescendantOf(part.Parent) then return nil end
-    local right, up = camera.CFrame.RightVector, camera.CFrame.UpVector
-    local directions = {right, -right, up, (right + up).Unit, (-right + up).Unit}
-    for distance = 1, math.min(15, manipulation.distance) do
-        for _, direction in ipairs(directions) do
-            local offset = direction * distance
-            if not Workspace:Raycast(base, offset, params) then
-                local origin = base + offset
-                local hit = Workspace:Raycast(origin, target - origin, params)
-                if not hit or hit.Instance:IsDescendantOf(part.Parent) then return origin end
+    local direction = target - base
+    if direction.Magnitude < 0.001 then manipulation.cursor = 1; return nil end
+    local function clearToTarget(origin)
+        local hit = Workspace:Raycast(origin, target - origin, params)
+        return not hit or (hit.Instance and hit.Instance:IsDescendantOf(part.Parent))
+    end
+    if clearToTarget(base) then manipulation.cursor = 1; return nil end
+    local maxDistance = math.clamp(math.floor(manipulation.distance), 5, 50)
+    if cached then
+        local offset = cached - base
+        if offset.Magnitude <= maxDistance and (target - cached).Magnitude < 600 and not Workspace:Raycast(base, offset, params) and clearToTarget(cached) then
+            manipulation.cursor = 1
+            return cached
+        end
+    end
+    local right, up, toward = camera.CFrame.RightVector, camera.CFrame.UpVector, direction.Unit
+    local directions = {}
+    for _, candidate in ipairs({right, -right, up, -up, right + up, -right + up, right - up, -right - up, right + toward, -right + toward}) do
+        if candidate.Magnitude > 0.001 then table.insert(directions, candidate.Unit) end
+    end
+    table.sort(directions, function(a, b) return a:Dot(toward) > b:Dot(toward) end)
+    local total = #directions * maxDistance
+    local first = math.clamp(manipulation.cursor or 1, 1, math.max(total, 1))
+    for index = first, math.min(total, first + 99) do
+        local distance = math.floor((index - 1) / #directions) + 1
+        local dir = directions[(index - 1) % #directions + 1]
+        local offset = dir * distance
+        if not Workspace:Raycast(base, offset, params) then
+            local origin = base + offset
+            if clearToTarget(origin) then
+                local buffer = math.min(maxDistance, distance + 1.5)
+                local bufferedOffset = dir * buffer
+                local buffered = base + bufferedOffset
+                manipulation.cursor = 1
+                if buffer > distance and not Workspace:Raycast(base, bufferedOffset, params) and clearToTarget(buffered) then return buffered end
+                return origin
             end
         end
     end
+    manipulation.cursor = first + 100 > total and 1 or first + 100
     return nil
 end
+
 local triggerHeld, tpRequestFire = false, false
 local function releaseTrigger()
     if triggerHeld then
@@ -9016,10 +9052,12 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
     if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
+        local cached = manipulation.lastTarget == part and manipulation.origin or nil
+        if manipulation.lastTarget ~= part then manipulation.cursor = 1 end
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
-        manipulation.origin = part and findManipulatedOrigin(camera, part) or nil
+        manipulation.origin = part and findManipulatedOrigin(camera, part, cached) or nil
     end
-    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil end
+    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil; bulletHook.aimOriginMode = manipulation.method end
     if instantHitHook then
         instantHitHook.target = targeting.silent and part or nil
         instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
@@ -10158,6 +10196,26 @@ visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) 
 visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.espChams = v end})
 visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback = function(v) state.espChamsVisible = v end})
 visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
+-- Tomboy-inspired optional animated/health-reactive Highlight chams.
+do
+    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, speed = 2, saturation = 1}
+    state.chamsEffects = effects
+    function effects.apply(highlight, health, maxHealth, now)
+        if effects.colorMode == "Rainbow" then highlight.FillColor = Color3.fromHSV((now * 0.15) % 1, effects.saturation, 1)
+        elseif effects.colorMode == "Health" then
+            local ratio = math.clamp(health / math.max(maxHealth, 1), 0, 1)
+            highlight.FillColor = Color3.fromHSV(ratio / 3, effects.saturation, 1)
+        end
+        local phase = (math.sin(now * effects.speed) + 1) / 2
+        if effects.pulse then highlight.FillTransparency = math.clamp(state.espChamsAlpha + (1 - state.espChamsAlpha) * phase * 0.8, 0, 0.99) end
+        if effects.outlinePulse then highlight.OutlineTransparency = math.clamp(state.espChamsOutlineAlpha + (1 - state.espChamsOutlineAlpha) * phase * 0.8, 0, 0.99) end
+    end
+    visual:Dropdown({Name = "Chams color effect", Flag = "esp_chams_effect", Content = {"Static", "Rainbow", "Health"}, Default = "Static", Callback = function(v) effects.colorMode = v end})
+    visual:Toggle({Name = "Pulse chams fill", Flag = "esp_chams_pulse", Callback = function(v) effects.pulse = v end})
+    visual:Toggle({Name = "Pulse chams outline", Flag = "esp_chams_outline_pulse", Callback = function(v) effects.outlinePulse = v end})
+    visual:Slider({Name = "Chams pulse speed", Flag = "esp_chams_pulse_speed", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) effects.speed = v end})
+    visual:Slider({Name = "Chams saturation", Flag = "esp_chams_saturation", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) effects.saturation = v / 100 end})
+end
 visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
 visual:Toggle({Name = "Second name (account/display)", Flag = "esp_both_names", Callback = function(v) state.espBothNames = v end})
 visual:Toggle({Name = "Gradient health bar", Flag = "esp_health_gradient", Callback = function(v) state.espHealthGradient = v end})
@@ -12635,7 +12693,7 @@ Library.Unload = function(self)
     tpBar:Destroy()
     releaseTrigger()
     if targeting.autoShoot then targeting.autoShoot.enabled = false; targeting.autoShoot.reset() end
-    if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
+    if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.aimOriginMode = nil; bulletHook.onBullet = nil end
     if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
@@ -12962,6 +13020,7 @@ Library:Connection(RunService.RenderStepped, function()
                 shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
                 shapes.chams.DepthMode = cfg.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
                 shapes.chams.FillTransparency = state.espChamsAlpha
+                if state.chamsEffects then state.chamsEffects.apply(shapes.chams, humanoid.Health, humanoid.MaxHealth, now) end
                 shapes.chams.Enabled = shown
             elseif shapes.chams then
                 shapes.chams.Enabled = false

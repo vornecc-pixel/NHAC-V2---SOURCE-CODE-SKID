@@ -414,3 +414,30 @@ Animations may replicate or be rejected depending on Roblox/game permissions.
 Mocks cover creation, replacement, failure, death and cleanup; actual asset
 permissions and gameplay require Roblox verification. Full integration remains
 incomplete.
+
+## Tomboy comparison and selective integration
+
+The third source overlaps heavily with Pin.Reta and Backtrack. Tomboy's wider,
+target-sorted manipulation search and buffered cached origin are useful where
+Pin.Reta's five-direction, 15-stud search misses openings. The build now uses a
+bounded, resumable adaptation (up to 50 studs; 100 candidates per scan), with
+line-of-sight revalidation and a selectable Tomboy-style AimPart rotation or
+Pin.Reta-style position-and-rotation. It keeps the existing scoped projectile
+and shot-time position hooks rather than importing Tomboy's global synthetic
+Raycast hook, broad attribute rewrites or empty-mag RPC suppression. The
+Tomboy method does not itself prove that the server accepts the offset or that
+tracers/damage match it; both methods need live testing, particularly with
+instant hit and wallbang. Long-distance scans can take several intervals.
+Old bullet-hook managers are disabled on reload so their prior behavior does
+not override the new method.
+
+Added optional Tomboy-inspired rainbow and health-reactive Highlight colors,
+fill/outline pulse, pulse speed and saturation. Existing static chams remain
+the default. This is not a complete port of Tomboy's chams (visible/occluded
+split, strobe and material passes are not included here). Backtrack remains the
+basis for ESP layout; Pin.Reta remains the basis for movement and projectile
+tracers. Tomboy packet autoshoot/hitscan, instant Mosin, item finder, other
+chams modes and other source-specific behaviors have not been fully ported or
+verified. Mock tests and compilation do not establish in-game behavior, server
+registration, executor compatibility or anti-cheat bypass; full three-source
+parity remains incomplete.

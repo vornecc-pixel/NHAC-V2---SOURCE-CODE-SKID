@@ -1361,3 +1361,58 @@ a.update(2); assert(#loaded==2 and loaded[2].Animation.AnimationId=='rbxassetid:
 humanoid.Health=100; fail=true; a.update(4); local n=#created; a.update(4.5); assert(#created==n and warns==1); fail=false; a.update(6.1); assert(#loaded==3)
 controls.custom_animation(false); assert(loaded[3].destroyed and not a.track); controls.custom_animation_id('invalid'); assert(a.id=='')
 ''')
+
+run('Tomboy manipulation search buffer cache and bounded scan', '''
+local vec={}; vec.__index=function(a,k)
+ if k=='Magnitude' then return math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z) end
+ if k=='Unit' then local m=math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z); return setmetatable({X=a.X/m,Y=a.Y/m,Z=a.Z/m},vec) end
+ if k=='Dot' then return function(x,y) return x.X*y.X+x.Y*y.Y+x.Z*y.Z end end
+end
+vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y,Z=a.Z+b.Z},vec) end
+vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Z=a.Z-b.Z},vec) end
+vec.__unm=function(a) return setmetatable({X=-a.X,Y=-a.Y,Z=-a.Z},vec) end
+vec.__mul=function(a,b) return setmetatable({X=a.X*b,Y=a.Y*b,Z=a.Z*b},vec) end
+local function v(x,y,z) return setmetatable({X=x,Y=y,Z=z},vec) end
+local camera={CFrame={Position=v(0,0,0),RightVector=v(1,0,0),UpVector=v(0,1,0)}}; local part={Position=v(0,0,100),Parent={}}
+local manipulation={distance=5,cursor=1}; local Client={Character={}}; local RaycastParams={new=function() return {} end}; local Enum={RaycastFilterType={Exclude='exclude'}}
+local wall={Instance={IsDescendantOf=function() return false end}}; local threshold=3; local rays=0; local direct=false
+local Workspace={FindFirstChild=function() return nil end}
+function Workspace:Raycast(origin,direction)
+ rays+=1
+ if direction.Z > 20 then
+  if origin.Magnitude<0.001 then if direct then return nil else return wall end end
+  if math.abs(origin.X)>=threshold then return nil end
+  return wall
+ end
+ return nil
+end
+''', fragment('-- Tomboy\'s wider, target-sorted offset search', '\nlocal triggerHeld, tpRequestFire'), '''
+local origin=findManipulatedOrigin(camera,part,nil); assert(origin and math.abs(origin.X)>=3 and origin.Magnitude<=5 and manipulation.cursor==1)
+rays=0; local reused=findManipulatedOrigin(camera,part,origin); assert(reused==origin and rays==3)
+threshold=100; rays=0; manipulation.distance=50; assert(findManipulatedOrigin(camera,part,origin)==nil and rays<=205 and manipulation.cursor==101)
+rays=0; assert(findManipulatedOrigin(camera,part,nil)==nil and rays<=201 and manipulation.cursor==201)
+direct=true; assert(findManipulatedOrigin(camera,part,nil)==nil and manipulation.cursor==1)
+''')
+
+run('Tomboy manipulation aims from chosen origin without moving aimpart', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({x=a.x+b.x},vec) end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end
+local function v(x) return setmetatable({x=x},vec) end
+local env={}; local function getgenv() return env end; local function newcclosure(f) return f end
+local wrapped,seen; local function original(_,ammo,aim) seen=aim.CFrame; return 'ok' end; local function hookfunction(_,f) wrapped=f; return original end
+local ReplicatedStorage={FindFirstChild=function(_,n) if n=='Modules' then return {FindFirstChild=function() return {FindFirstChild=function() return {} end} end} elseif n=='AmmoTypes' then return {FindFirstChild=function(_,x) return x=='ammo' end} end end}
+local function require() return {CreateBullet=original} end; local function typeof(v) return type(v)=='table' and v.Name and 'Instance' or type(v) end
+local CFrame={new=function(origin,look) return {origin=origin,look=look} end}
+''', fragment('-- Opt-in CreateBullet hook', '-- Pin.Reta instant-hit timestamp adjustment'), '''
+local m=assert(installBulletHook()); m.enabled=true; m.hitChance=100; m.target={Parent=true,Position=v(100)}; m.origin=v(10); m.aimOriginMode='Tomboy'
+local aim={Name='AimPart',Position=v(2),CFrame='original',IsA=function() return true end}; assert(wrapped({},'ammo',aim)=='ok'); assert(seen.origin.x==2 and seen.look.x==92 and aim.CFrame=='original')
+m.aimOriginMode='Pin.Reta'; wrapped({},'ammo',aim); assert(seen.origin.x==10 and seen.look.x==100 and aim.CFrame=='original')
+''')
+
+run('Tomboy-inspired highlight color and pulse effects', '''
+local state={espChamsAlpha=0.6,espChamsOutlineAlpha=0.2}; local controls={}; local visual={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}; local Color3={fromHSV=function(h,s,v) return {h=h,s=s,v=v} end}
+''', fragment('-- Tomboy-inspired optional animated/health-reactive Highlight chams', 'visual:Toggle({Name = "Use account name"'), '''
+local effects=state.chamsEffects; local h={FillColor='original',FillTransparency=0.6,OutlineTransparency=0.2}
+effects.apply(h,50,100,0); assert(h.FillColor=='original' and h.FillTransparency==0.6)
+controls.esp_chams_effect('Health'); controls.esp_chams_saturation(40); effects.apply(h,50,100,0); assert(math.abs(h.FillColor.h-1/6)<0.001 and h.FillColor.s==0.4)
+controls.esp_chams_effect('Rainbow'); controls.esp_chams_pulse(true); controls.esp_chams_outline_pulse(true); effects.apply(h,20,100,0); assert(h.FillColor.h==0 and h.FillTransparency>0.6 and h.OutlineTransparency>0.2)
+''')
