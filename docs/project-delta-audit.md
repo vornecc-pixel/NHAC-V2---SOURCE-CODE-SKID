@@ -599,3 +599,9 @@ attachments, finder scope, hotkey HUD, fly movement and SkinPacks lookup and
 population. Compilation and the regression suite pass. This batch is fewer than
 the requested 20 independent new gameplay features; full integration and live
 verification remain incomplete.
+
+### Latest integration: skin contract and body adornments
+
+- The skin updater now defaults to the nil-reference `UpdateSkin` convention found in the supplied Pin.Reta/Tomboy sources, with the previous reference convention selectable. It checks for an appearance change and rolls back an unchanged or failed application; a change is not proof that the requested skin rendered correctly. Switching contracts restores painted models. Requires live testing against the current game and executor.
+- Added Backtrack-inspired player and NPC body box adornments and separate glow toggles, colors, opacity, glow shading and intensity. These are distinct from the existing Highlight/material chams, operate on recognized direct body parts, follow ESP visibility and Drawing availability, and clean up when hidden or on errors. They are a scoped approximation, not full Backtrack glow parity, and require live rendering and performance testing.
+- This batch does not constitute 20 independent gameplay mechanics and does not close the remaining parity gaps in this audit. Skin rendering and damage registration remain unverified in Roblox.

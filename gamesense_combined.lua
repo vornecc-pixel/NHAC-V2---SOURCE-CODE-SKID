@@ -8074,6 +8074,7 @@ local function removeShapes(player)
     for _, object in ipairs(shapes.fillGradient or {}) do pcall(function() object:Remove() end) end
     for _, object in ipairs(shapes.boxGlow or {}) do pcall(function() object:Remove() end) end
     if shapes.chams then shapes.chams:Destroy() end
+    if state.boxChams then state.boxChams.clear(shapes) end
     if shapes.weaponIcon then shapes.weaponIcon:Destroy() end
     playerShapes[player] = nil
 end
@@ -10556,6 +10557,69 @@ do
     visual:Label({Message = "Health glow color"}):ColorPicker({Flag = "esp_health_glow_color", Default = health.glowColor, Callback = function(v) health.glowColor = v end})
 end
 
+-- Backtrack's separate box-adornment chams and glow, scoped to body parts.
+do
+    local config = {player = false, npc = false, glowPlayer = false, glowNpc = false, color = Color3.new(1, 1, 1), glowColor = Color3.new(1, 1, 1), transparency = 0.5, glowTransparency = 0.7, intensity = 1, shading = "Default"}
+    state.boxChams = config
+    local parts = {Head=true, Torso=true, UpperTorso=true, LowerTorso=true, LeftUpperArm=true, LeftLowerArm=true, LeftHand=true, RightUpperArm=true, RightLowerArm=true, RightHand=true, LeftUpperLeg=true, LeftLowerLeg=true, LeftFoot=true, RightUpperLeg=true, RightLowerLeg=true, RightFoot=true, ["Left Arm"]=true, ["Right Arm"]=true, ["Left Leg"]=true, ["Right Leg"]=true}
+    function config.clear(shapes)
+        for _, entry in pairs(shapes.boxChamParts or {}) do
+            for _, item in pairs(entry) do pcall(function() item:Destroy() end) end
+        end
+        shapes.boxChamParts, shapes.boxChamCharacter = nil, nil
+    end
+    function config.update(shapes, character, shown, isNpc)
+        local main = isNpc and config.npc or not isNpc and config.player
+        local glow = isNpc and config.glowNpc or not isNpc and config.glowPlayer
+        if not shown or not character or not (main or glow) then config.clear(shapes); return end
+        if shapes.boxChamCharacter ~= character then config.clear(shapes); shapes.boxChamCharacter = character end
+        shapes.boxChamParts = shapes.boxChamParts or {}
+        local seen = {}
+        for _, part in ipairs(character:GetChildren()) do
+            if part:IsA("BasePart") and parts[part.Name] then
+                seen[part] = true
+                local entry = shapes.boxChamParts[part] or {}
+                shapes.boxChamParts[part] = entry
+                for _, kind in ipairs({"main", "glow"}) do
+                    local enabled = kind == "main" and main or kind == "glow" and glow
+                    local adornment = entry[kind]
+                    if enabled and not adornment then
+                        adornment = Instance.new("BoxHandleAdornment")
+                        adornment.Name, adornment.Adornee, adornment.AlwaysOnTop = "OvertonightBodyCham", part, true
+                        adornment.Parent = Library.UI.ScreenGUI
+                        entry[kind] = adornment
+                    end
+                    if adornment then
+                        adornment.Visible = not not enabled
+                        if enabled then
+                            local margin = kind == "glow" and 0.15 or 0.17
+                            adornment.Size = part.Size + Vector3.new(margin, margin, margin)
+                            local color = kind == "glow" and config.glowColor or config.color
+                            adornment.Color3 = kind == "glow" and Color3.new(math.clamp(color.R * config.intensity, 0, 1), math.clamp(color.G * config.intensity, 0, 1), math.clamp(color.B * config.intensity, 0, 1)) or color
+                            adornment.Transparency = kind == "glow" and config.glowTransparency or config.transparency
+                            adornment.ZIndex = kind == "glow" and 0 or 1
+                            adornment.Shading = kind == "glow" and ({Default = Enum.AdornShading.XRay, Occluded = Enum.AdornShading.Default, Shaded = Enum.AdornShading.XRayShaded})[config.shading] or Enum.AdornShading.XRay
+                        end
+                    end
+                end
+            end
+        end
+        for part, entry in pairs(shapes.boxChamParts) do
+            if not seen[part] then for _, item in pairs(entry) do pcall(function() item:Destroy() end) end; shapes.boxChamParts[part] = nil end
+        end
+    end
+    for _, spec in ipairs({{"Player box chams", "player"}, {"NPC box chams", "npc"}, {"Player glow chams", "glowPlayer"}, {"NPC glow chams", "glowNpc"}}) do
+        local key = spec[2]
+        visual:Toggle({Name = spec[1], Flag = "esp_body_chams_" .. key, Callback = function(v) config[key] = v end})
+    end
+    visual:Slider({Name = "Body glow intensity", Flag = "esp_body_glow_intensity", Min = 1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) config.intensity = v end})
+    visual:Dropdown({Name = "Body glow shading", Flag = "esp_body_glow_shading", Content = {"Default", "Occluded", "Shaded"}, Default = "Default", Callback = function(v) config.shading = v end})
+    visual:Label({Message = "Body cham color"}):ColorPicker({Flag = "esp_body_color", Default = config.color, Callback = function(v) config.color = v end})
+    visual:Label({Message = "Body glow color"}):ColorPicker({Flag = "esp_body_glow_color", Default = config.glowColor, Callback = function(v) config.glowColor = v end})
+    visual:Slider({Name = "Body cham opacity", Flag = "esp_body_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) config.transparency = 1 - v / 100 end})
+    visual:Slider({Name = "Body glow opacity", Flag = "esp_body_glow_opacity", Min = 0, Max = 100, Default = 30, Ending = "%", Callback = function(v) config.glowTransparency = 1 - v / 100 end})
+end
+
 -- Player material chams, independent of the Highlight and local viewmodel.
 -- SurfaceAppearance is deliberately left intact rather than destroyed.
 do
@@ -11608,7 +11672,7 @@ Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or 
 
 -- Pin.Reta client-only skin inventory. These local folders do not grant
 -- ownership on the server and are removed on disable if still empty.
-local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
+local skinState = {enabled = false, method = "Source (nil)", created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
 local skinHook
 -- Older revisions could leave observers active on a re-execution. Retire the
 -- old managers even when the corresponding new toggles remain off.
@@ -11641,6 +11705,30 @@ local function snapshotSkinModel(model)
 end
 local function discardSkinSnapshot(snapshot)
     for _, asset in ipairs(snapshot.assets) do pcall(function() asset.copy:Destroy() end) end
+end
+-- A successful UpdateSkin return does not establish that any appearance
+-- changed. Compare captured visual properties before accepting the result.
+local function skinSnapshotChanged(before, after)
+    for part, old in pairs(before.parts) do
+        local new = after.parts[part]
+        if not new or old.color ~= new.color or old.material ~= new.material or old.reflectance ~= new.reflectance or old.texture ~= new.texture then return true end
+    end
+    for part in pairs(after.parts) do if not before.parts[part] then return true end end
+    local indexed = {}
+    for _, asset in ipairs(after.assets) do indexed[asset.original] = asset.copy end
+    for _, asset in ipairs(before.assets) do
+        local newer = indexed[asset.original]
+        if not newer then return true end
+        local old = asset.copy
+        local ok, changed = pcall(function()
+            if old:IsA("SurfaceAppearance") then return old.ColorMap ~= newer.ColorMap or old.NormalMap ~= newer.NormalMap or old.MetalnessMap ~= newer.MetalnessMap or old.RoughnessMap ~= newer.RoughnessMap end
+            if old:IsA("SpecialMesh") then return old.TextureId ~= newer.TextureId end
+            return old.Texture ~= newer.Texture or old.Color3 ~= newer.Color3 or old.Transparency ~= newer.Transparency
+        end)
+        if ok and changed then return true end
+        indexed[asset.original] = nil
+    end
+    return next(indexed) ~= nil
 end
 local function restoreSkinSnapshot(model, snapshot)
     local originals = {}
@@ -11815,18 +11903,31 @@ local function applySelectedSkin(model, reference, wanted)
     end
     if not wanted then return true end
     local snapshot = snapshotSkinModel(model)
-    local ok, err = pcall(skinState.original, skinState.library, reference, model, wanted)
+    local skinReference = skinState.method == "Reference" and reference or nil
+    local ok, err = pcall(skinState.original, skinState.library, skinReference, model, wanted)
     local after = snapshotSkinModel(model)
     local stripped = snapshot.textured and not after.textured
+    local changed = skinSnapshotChanged(snapshot, after)
     discardSkinSnapshot(after)
-    if not ok or stripped then
+    if not ok or stripped or not changed then
         restoreSkinSnapshot(model, snapshot)
         discardSkinSnapshot(snapshot)
-        return false, stripped and "skin update removed model textures" or tostring(err)
+        return false, not ok and tostring(err) or (stripped and "skin update removed model textures" or "skin update made no detectable appearance change")
     end
     skinState.painted[model] = {snapshot = snapshot, wanted = wanted}
     return true
 end
+hitFeedback:Dropdown({Name = "Skin update method", Flag = "skin_update_method", Content = {"Source (nil)", "Reference"}, Default = "Source (nil)", Callback = function(v)
+    if skinState.method ~= v then
+        -- Revert locally painted models before retrying with the new contract.
+        for model, previous in pairs(skinState.painted) do
+            pcall(restoreSkinSnapshot, model, previous.snapshot)
+            discardSkinSnapshot(previous.snapshot)
+            skinState.painted[model] = nil
+        end
+        skinState.method = v
+    end
+end})
 hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", Callback = function(v)
     if not v then cleanupSkins(); return end
     local manager, err = installSkinHook()
@@ -13463,6 +13564,7 @@ Library:Connection(RunService.RenderStepped, function()
                     end
                 end
             end
+            if state.boxChams then state.boxChams.update(shapes, character, shown, isNpc) end
             if cfg.espChams and espEnabled and character and humanoid and humanoid.Health > 0 then
                 if not shapes.chams then
                     shapes.chams = Instance.new("Highlight")
@@ -13500,6 +13602,7 @@ Library:Connection(RunService.RenderStepped, function()
                 for _, object in pairs(objects) do pcall(function() object.Visible = false end) end
                 local shapes = playerShapes[player]
                 if shapes then
+                    if state.boxChams then pcall(state.boxChams.clear, shapes) end
                     for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline", "weaponIcon"}) do
                         if shapes[key] then pcall(function() shapes[key].Visible = false end) end
                     end
