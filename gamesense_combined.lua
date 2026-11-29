@@ -8435,6 +8435,25 @@ end
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
 targetingSection:Toggle({Name = "Crosshair target status", Flag = "target_status", Callback = function(v) targeting.status = v end})
+-- Tomboy's textual visibility/manipulation indicator, independent of the bar.
+do
+    local status = {enabled = false, size = 16, offset = 20}
+    targeting.textStatus = status
+    function status.hide() if status.object then status.object.Visible = false end end
+    function status.clear() if status.object then pcall(function() status.object:Remove() end); status.object = nil end end
+    function status.update(camera, part, isVisible, hasOrigin)
+        if not status.enabled or not camera or not part or not part.Parent or not drawingSupported then status.hide(); return end
+        if not status.object then status.object = drawing("Text", {Visible = false, Center = true, Outline = true, ZIndex = 4}) end
+        local text = status.object
+        text.Text = isVisible and "visible" or (hasOrigin and "manipulated" or "hidden")
+        text.Color = isVisible and Color3.new(0, 1, 0) or (hasOrigin and Color3.new(1, 1, 0) or Color3.new(1, 0, 0))
+        text.Position = camera.ViewportSize / 2 + Vector2.new(0, (targeting.showFov and targeting.useFov and targeting.fov + 5 or status.offset))
+        text.Size, text.Visible = status.size, true
+    end
+    targetingSection:Toggle({Name = "Crosshair status text", Flag = "target_status_text", Callback = function(v) status.enabled = v; if not v then status.hide() end end})
+    targetingSection:Slider({Name = "Status text size", Flag = "target_status_text_size", Min = 10, Max = 30, Default = 16, Callback = function(v) status.size = v end})
+    targetingSection:Slider({Name = "Status text offset", Flag = "target_status_text_offset", Min = 0, Max = 200, Default = 20, Callback = function(v) status.offset = v end})
+end
 targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Min = 10, Max = 300, Default = 100, Callback = function(v) targeting.statusWidth = v end})
 targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
@@ -9021,6 +9040,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if targeting.fovStyle then targeting.fovStyle.hide() end
         if targetLine then targetLine.Visible = false end
         if statusBg then statusBg.Visible, statusFill.Visible = false, false end
+        if targeting.textStatus then targeting.textStatus.hide() end
         for _, circle in ipairs(fovGlow) do circle.Visible = false end
         if targetInfo then targetInfo.Visible = false end
         if bulletHook then bulletHook.target, bulletHook.origin = nil, nil end
@@ -9044,18 +9064,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or instantHitState or (state.peek and state.peek.target)) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target)) and findAimTarget(camera) or nil
     targeting.currentTarget = part
-    if statusBg then
-        local showStatus = targeting.status and part ~= nil
-        statusBg.Visible, statusFill.Visible = showStatus, showStatus
-        if showStatus then
-            local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
-            statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
-            statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
-            statusFill.Color = visibleTarget(camera, part.Parent, part) and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
-        end
-    end
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
     if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
@@ -9064,6 +9074,20 @@ Library:Connection(RunService.RenderStepped, function(dt)
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
         manipulation.origin = part and findManipulatedOrigin(camera, part, cached) or nil
     end
+    if statusBg then
+        local showStatus = targeting.status and part ~= nil
+        statusBg.Visible, statusFill.Visible = showStatus, showStatus
+        if showStatus then
+            local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
+            statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
+            statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
+            statusFill.Color = visibleTarget(camera, part.Parent, part) and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.lastTarget == part and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
+        end
+    end
+    if targeting.textStatus.enabled then
+        local isVisible = part and part.Parent and visibleTarget(camera, part.Parent, part) or false
+        targeting.textStatus.update(camera, part, isVisible, manipulation.enabled and manipulation.lastTarget == part and manipulation.origin ~= nil)
+    else targeting.textStatus.hide() end
     if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil; bulletHook.aimOriginMode = manipulation.method end
     if instantHitHook then
         instantHitHook.target = targeting.silent and part or nil
@@ -12767,6 +12791,7 @@ Library.Unload = function(self)
     if targetLine then pcall(function() targetLine:Remove() end) end
     if targeting.lineStyle then targeting.lineStyle.clear() end
     if statusBg then pcall(function() statusBg:Remove(); statusFill:Remove() end) end
+    if targeting.textStatus then targeting.textStatus.clear() end
     for _, circle in ipairs(fovGlow) do pcall(function() circle:Remove() end) end
     targetInfo:Destroy()
     for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end

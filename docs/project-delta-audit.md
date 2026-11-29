@@ -468,3 +468,15 @@ not overwritten. This is client animation manipulation; server equip timing,
 actual viewmodel structure, and possible effects on other camera-owned models
 remain unverified. Mocks cover multiple models, exclusion, unrelated tracks,
 and restoration. Full integration remains incomplete.
+
+## Text target status
+
+Added Tomboy-inspired optional text indicating visible, manipulated or hidden
+next to the crosshair (or below the FOV circle), with size and offset controls.
+The status uses the selected target and the current target's cached
+manipulation origin; it describes client-side visibility/search results, not a
+server-accepted shot. The existing status bar now updates after manipulation
+selection too, avoiding display of a previous target's origin. Drawing
+creation, states, positioning, hide and cleanup have mock coverage; actual
+Rendering and manipulation/damage require a live test. Source integration
+remains incomplete.

@@ -1442,3 +1442,17 @@ local Client={Name='Self',Character=localModel}; local Workspace={CurrentCamera=
 toggle(true); callback(); assert(first.Speed==15 and second.Speed==15 and other.Speed==1 and own.Speed==1); assert(first.TimePosition==1.99 and second.TimePosition==1.99)
 second.Speed=3; toggle(false); assert(first.Speed==1 and second.Speed==3); callback(); assert(first.Speed==1)
 ''')
+
+run('Tomboy textual target status lifecycle and state', '''
+local callbacks={}; local targeting={showFov=false,useFov=true,fov=150}; local targetingSection={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end}
+local Vector2={}; function Vector2.new(x,y) return setmetatable({X=x,Y=y},{__add=function(a,b) return Vector2.new(a.X+b.X,a.Y+b.Y) end,__div=function(a,n) return Vector2.new(a.X/n,a.Y/n) end}) end
+local Color3={new=function(r,g,b) return {r=r,g=g,b=b} end}
+local drawingSupported=true; local last
+local function drawing(kind,opts) last=opts; function last:Remove() self.removed=true end; return last end
+''', fragment("-- Tomboy's textual visibility/manipulation indicator", 'targetingSection:Slider({Name = "Status width"'), '''
+local camera={ViewportSize=Vector2.new(800,600)}; local part={Parent={}}
+callbacks.target_status_text(true); targeting.textStatus.update(camera,part,true,false); assert(last.Text=='visible' and last.Color.g==1 and last.Visible and last.Position.Y==320)
+targeting.textStatus.update(camera,part,false,true); assert(last.Text=='manipulated' and last.Color.r==1 and last.Color.g==1)
+targeting.showFov=true; targeting.textStatus.update(camera,part,false,false); assert(last.Text=='hidden' and last.Color.r==1 and last.Position.Y==455)
+targeting.textStatus.update(nil,part,false,false); assert(not last.Visible); callbacks.target_status_text(false); targeting.textStatus.clear(); assert(last.removed and targeting.textStatus.object==nil)
+''')
