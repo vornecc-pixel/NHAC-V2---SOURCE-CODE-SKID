@@ -7223,10 +7223,13 @@ local state = {
     watermark = true, watermarkText = "gamesense", refresh = 0.05,
     crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
     npcs = false, corpses = false, infiniteRange = false, inventory = false,
+    espBox = false, espSkeleton = false, espChams = false,
     inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5,
-    speedEnabled = false, walkSpeed = 18, bunnyhop = false, fovEnabled = false,
+    speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
+    fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
     inventoryFull = false, inventoryValue = false, screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
+    customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
     aaEnabled = false, aaMode = "Reverse", aaYaw = 0,
     fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
 }
@@ -7308,6 +7311,7 @@ Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics rest
 Library:Connection(RunService.RenderStepped, restoreRealPosition, "desync visual restore")
 Library:Connection(RunService.Heartbeat, function()
     if not state.aaEnabled and not state.fakeLag then return end
+    if state.fly then stopDesync(); return end
     local character = Client.Character
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -7350,6 +7354,22 @@ Library:Connection(RunService.Heartbeat, function()
 end, "experimental desync")
 
 local overlay = {}
+local playerShapes = {}
+local skeletonLinks = {
+    {"Head", "UpperTorso"}, {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "LeftUpperArm"}, {"LeftUpperArm", "LeftLowerArm"}, {"LeftLowerArm", "LeftHand"},
+    {"UpperTorso", "RightUpperArm"}, {"RightUpperArm", "RightLowerArm"}, {"RightLowerArm", "RightHand"},
+    {"LowerTorso", "LeftUpperLeg"}, {"LeftUpperLeg", "LeftLowerLeg"}, {"LeftLowerLeg", "LeftFoot"},
+    {"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"},
+}
+local function removeShapes(player)
+    local shapes = playerShapes[player]
+    if not shapes then return end
+    if shapes.box then pcall(function() shapes.box:Remove() end) end
+    for _, line in ipairs(shapes.lines) do pcall(function() line:Remove() end) end
+    if shapes.chams then shapes.chams:Destroy() end
+    playerShapes[player] = nil
+end
 local worldOverlay = {}
 local playerList
 local crosshair = {}
@@ -7362,6 +7382,7 @@ local function drawing(kind, properties)
     return object
 end
 local function removePlayer(player)
+    removeShapes(player)
     local entry = overlay[player]
     if entry then
         for _, object in pairs(entry) do pcall(function() object:Remove() end) end
@@ -7417,14 +7438,71 @@ movement:Toggle({Name = "Speed", Flag = "move_speed", Callback = function(v)
     state.speedEnabled = v
     if not v then restoreWalkSpeed() end
 end})
-movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 50, Default = 18, Callback = function(v) state.walkSpeed = v end})
+movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
 movement:Toggle({Name = "Bunnyhop (hold Space)", Flag = "bunnyhop", Callback = function(v) state.bunnyhop = v end})
+movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
+movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
+movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
+movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
+movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
+local waterPlatform
+local waterRayParams = RaycastParams.new()
+waterRayParams.FilterType = Enum.RaycastFilterType.Include
+waterRayParams.FilterDescendantsInstances = {Workspace.Terrain}
+waterRayParams.IgnoreWater = false
+local function clearWaterPlatform()
+    if waterPlatform then waterPlatform:Destroy(); waterPlatform = nil end
+end
+Library:Connection(RunService.Heartbeat, function(dt)
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local camera = Workspace.CurrentCamera
+    if state.fly and root and humanoid and humanoid.Health > 0 and camera then
+        local look = camera.CFrame.LookVector
+        local forward = Vector3.new(look.X, 0, look.Z)
+        local direction = Vector3.zero
+        if not UserInputService:GetFocusedTextBox() then
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then direction += forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then direction -= forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction += Vector3.new(-forward.Z, 0, forward.X) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction += Vector3.new(forward.Z, 0, -forward.X) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then direction -= Vector3.yAxis end
+        end
+        if direction.Magnitude > 0 then direction = direction.Unit end
+        root.CFrame += Vector3.new(direction.X * state.flySpeed, direction.Y * state.flyVerticalSpeed, direction.Z * state.flySpeed) * dt
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then part.AssemblyLinearVelocity = Vector3.zero end
+        end
+    end
+    if state.noFall and root and humanoid and humanoid:GetState() == Enum.HumanoidStateType.Freefall and root.AssemblyLinearVelocity.Y < -12.5 then
+        humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+    end
+    if state.walkWater and root then
+        local result = Workspace:Raycast(root.Position, Vector3.new(0, -10, 0), waterRayParams)
+        if result and result.Material == Enum.Material.Water then
+            if not waterPlatform then
+                waterPlatform = Instance.new("Part")
+                waterPlatform.Name = "GamesenseWaterPlatform"
+                waterPlatform.Transparency, waterPlatform.Size = 1, Vector3.new(10, 1, 10)
+                waterPlatform.Anchored, waterPlatform.CanCollide = true, true
+                waterPlatform.CanTouch, waterPlatform.CanQuery = false, false
+                waterPlatform.Parent = Workspace:FindFirstChild("NoCollision") or Workspace
+            end
+            waterPlatform.Position = result.Position
+        else clearWaterPlatform() end
+    else clearWaterPlatform() end
+end, "Project Delta movement")
 
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
 visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
 visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v) state.npcs = v end})
 visual:Toggle({Name = "Corpses (DroppedItems)", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
+visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})
+visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) state.espSkeleton = v end})
+visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.espChams = v end})
 visual:Toggle({Name = "Names", Flag = "esp_names", Default = true, Callback = function(v) state.names = v end})
 visual:Toggle({Name = "Distance", Flag = "esp_distance", Default = true, Callback = function(v) state.distance = v end})
 visual:Toggle({Name = "Health", Flag = "esp_health", Default = true, Callback = function(v) state.health = v end})
@@ -7465,6 +7543,55 @@ deltaVisuals:Toggle({Name = "Viewmodel offset", Flag = "vm_enabled", Callback = 
 deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelX = v end})
 deltaVisuals:Slider({Name = "Viewmodel Y", Flag = "vm_y", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelY = v end})
 deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelZ = v end})
+
+-- Project Delta impact-sound replacement, based on Pin.Reta's MainGui listener.
+local hitSounds = {
+    ["never lose"] = "rbxassetid://6607204501", ["rust"] = "rbxassetid://4764109000",
+    ["gamesense"] = "rbxassetid://4817809188", ["fatalety"] = "rbxassetid://94204395881101",
+    ["fahhhh"] = "rbxassetid://134512042804789", ["csgo kill"] = "rbxassetid://7269900245",
+    ["csgo headshot"] = "rbxassetid://6937353691", ["minecraft bow"] = "rbxassetid://1053296915",
+    ["fortnite headshot"] = "rbxassetid://2513174484", ["arsenal headshot"] = "rbxassetid://8522515167",
+    ["fallen headshot"] = "rbxassetid://988593556", ["mogged"] = "rbxassetid://130607335183129",
+    ["moan"] = "rbxassetid://7606020137", ["mommy asmr"] = "rbxassetid://111500468013640",
+}
+local hitSoundNames = {"never lose", "rust", "gamesense", "fatalety", "fahhhh", "csgo kill", "csgo headshot", "minecraft bow", "fortnite headshot", "arsenal headshot", "fallen headshot", "mogged", "moan", "mommy asmr"}
+local impactSoundIds = { ["rbxassetid://4585382589"] = true, ["rbxassetid://4585351098"] = true, ["rbxassetid://4585382046"] = true, ["rbxassetid://4585364605"] = true }
+local modifiedSounds = setmetatable({}, {__mode = "k"})
+local function restoreHitSounds()
+    for sound, original in pairs(modifiedSounds) do
+        if sound.Parent then sound.SoundId, sound.Volume = original.id, original.volume end
+        modifiedSounds[sound] = nil
+    end
+end
+local hitFeedback = Combat:Section({Name = "Hit sounds", Side = "Right", Fill = true})
+hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds() end end})
+hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
+hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
+hitFeedback:Button({Name = "Test sound", Callback = function()
+    local sound = Instance.new("Sound")
+    sound.SoundId, sound.Volume = hitSounds[state.hitsoundName] or hitSounds["never lose"], state.hitsoundVolume
+    sound.Parent = game:GetService("SoundService")
+    sound:Play()
+    Debris:AddItem(sound, 5)
+end})
+local watchedGuis = setmetatable({}, {__mode = "k"})
+local function watchMainGui(gui)
+    if gui.Name ~= "MainGui" or watchedGuis[gui] then return end
+    watchedGuis[gui] = true
+    Library:Connection(gui.ChildAdded, function(sound)
+        if state.customHitsound and sound:IsA("Sound") and impactSoundIds[sound.SoundId] then
+            modifiedSounds[sound] = {id = sound.SoundId, volume = sound.Volume}
+            sound.SoundId, sound.Volume = hitSounds[state.hitsoundName] or hitSounds["never lose"], state.hitsoundVolume
+            if state.hitsoundName == "moan" then sound.TimePosition = 2 end
+        end
+    end, "Project Delta hit sound")
+end
+local playerGui = Client:FindFirstChildOfClass("PlayerGui")
+if playerGui then
+    local mainGui = playerGui:FindFirstChild("MainGui")
+    if mainGui then watchMainGui(mainGui) end
+    Library:Connection(playerGui.ChildAdded, watchMainGui, "Project Delta main GUI")
+end
 
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection:Toggle({Name = "Show selected player inventory", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
@@ -7519,6 +7646,8 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
+    clearWaterPlatform()
+    restoreHitSounds()
     restoreWalkSpeed()
     restoreVisualProperties()
     for player in pairs(overlay) do removePlayer(player) end
@@ -7601,6 +7730,12 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if now - lastUpdate >= state.refresh then
         lastUpdate = now
         for player, objects in pairs(overlay) do
+            local shapes = playerShapes[player]
+            if not shapes then
+                shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1}), lines = {}}
+                for i = 1, #skeletonLinks do shapes.lines[i] = drawing("Line", {Visible = false, Thickness = 1}) end
+                playerShapes[player] = shapes
+            end
             local character = player.Character
             local root = character and character:FindFirstChild("HumanoidRootPart")
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -7630,9 +7765,51 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     objects.info.Visible = #parts > 0
                     for _, obj in pairs(objects) do obj.Color = state.color; obj.Size = state.fontSize; obj.Outline = state.outline; obj.Font = state.espFont end
                     shown = true
+                    local head = character:FindFirstChild("Head")
+                    local footPosition = root.Position - Vector3.new(0, 3, 0)
+                    local topPosition = head and (head.Position + Vector3.new(0, 0.6, 0)) or (root.Position + Vector3.new(0, 3, 0))
+                    local top, topVisible = camera:WorldToViewportPoint(topPosition)
+                    local bottom, bottomVisible = camera:WorldToViewportPoint(footPosition)
+                    local height = math.abs(bottom.Y - top.Y)
+                    shapes.box.Visible = state.espBox and topVisible and bottomVisible and height > 0
+                    if shapes.box.Visible then
+                        shapes.box.Size = Vector2.new(height * 0.55, height)
+                        shapes.box.Position = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
+                        shapes.box.Color = state.color
+                    end
+                    for index, link in ipairs(skeletonLinks) do
+                        local line = shapes.lines[index]
+                        local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
+                        line.Visible = false
+                        if state.espSkeleton and a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                            local pa, va = camera:WorldToViewportPoint(a.Position)
+                            local pb, vb = camera:WorldToViewportPoint(b.Position)
+                            if va and vb and pa.Z > 0 and pb.Z > 0 then
+                                line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
+                                line.Color, line.Visible = state.color, true
+                            end
+                        end
+                    end
                 end
             end
-            if not shown then for _, obj in pairs(objects) do obj.Visible = false end end
+            if state.espChams and state.esp and character and humanoid and humanoid.Health > 0 then
+                if not shapes.chams then
+                    shapes.chams = Instance.new("Highlight")
+                    shapes.chams.Name = "GamesenseHighlight"
+                    shapes.chams.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    shapes.chams.FillTransparency = 0.6
+                    shapes.chams.Parent = Library.UI.ScreenGUI
+                end
+                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, state.color, state.color
+                shapes.chams.Enabled = shown
+            elseif shapes.chams then
+                shapes.chams.Enabled = false
+            end
+            if not shown then
+                for _, obj in pairs(objects) do obj.Visible = false end
+                shapes.box.Visible = false
+                for _, line in ipairs(shapes.lines) do line.Visible = false end
+            end
         end
     end
     if drawingSupported and now - lastWorld >= math.max(state.refresh, 0.2) then
