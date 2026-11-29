@@ -329,3 +329,18 @@ is replaced. Mocks cover categorization, fallback, audio-volume interaction,
 restoration and confirmation. Actual event ordering, sounds, damage behavior
 and executor compatibility require Roblox testing. Full integration remains
 incomplete.
+
+## Player priority and multiple hitboxes
+
+Added Backtrack-inspired Enemy/Neutral/Friendly session labels for selected
+players, optional enemy priority, and friendly filtering using replicated
+`Clans` membership. Explicit Enemy labels override clan-friend classification;
+manual selected-player priority remains stronger than enemy ranking, but cannot
+bypass the friendly filter. Friendlies are excluded by default. If clan data
+is missing, only explicit labels can be used; labels are session-only and are
+not saved in configs. The same selection is used for visual HUD fallback as
+well as combat. Added optional multi-hitbox selection and ranking with existing
+visibility, distance and FOV checks; an empty selection yields no target.
+Corrected the `HeadTopHitBox` casing in the picker. Mocks cover classification,
+refresh, priority and hitbox filtering, but real clan schema and targeting
+behavior require live verification. Full source integration is still incomplete.

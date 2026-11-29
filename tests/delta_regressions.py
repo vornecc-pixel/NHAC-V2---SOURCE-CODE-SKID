@@ -1129,12 +1129,15 @@ local c1,p1=character(500,101); local c2,p2=character(50,150)
 local client={}; local pA={Name='A',Character=c1}; local pB={Name='B',Character=c2}; local Players={GetPlayers=function() return {client,pA,pB} end}; local Client=client
 local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(150,100) end}
 local targeting={part='Head',randomPart=false,maxDistance=1000,distanceCheck=true,useFov=true,fov=100,visibility=false,wallbang={},targetPlayers=true,sorting='Screen center'}
-local playerList={Get=function() return 'A' end}; local aimParts={}; local manipulation={enabled=false}; local function visibleTarget() return true end
+local playerList={Get=function() return 'A' end}; local aimParts={}; local manipulation={enabled=false}; local state={}; local function visibleTarget() return true end
 ''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
 assert(findAimTarget(camera)==p1); targeting.sorting='Mouse'; assert(findAimTarget(camera)==p2)
 targeting.sorting='Distance'; assert(findAimTarget(camera)==p2); targeting.prioritize=true; assert(findAimTarget(camera)==p1)
 targeting.prioritize=false; targeting.maxDistance=10; assert(findAimTarget(camera)==nil); targeting.distanceCheck=false; assert(findAimTarget(camera)==p2)
 targeting.targetPlayers=false; assert(findAimTarget(camera)==nil)
+targeting.targetPlayers=true; targeting.sorting='Screen center'; state.targetPolicy={refresh=function() end,rank=function(player) if player==pA then return nil else return 2 end end}
+assert(findAimTarget(camera)==p2); state.targetPolicy.rank=function(player) return player==pB and 1 or 2 end; assert(findAimTarget(camera)==p2)
+targeting.prioritize=true; assert(findAimTarget(camera)==p1)
 ''')
 
 run('target HUD health gradient and themed default', '''
@@ -1202,4 +1205,36 @@ audioOriginal[head]={id=head.SoundId,volume=0.8}; head.Volume=0.1; state.hitSoun
 head.Volume=0.4; controls.hitsound_head_enabled(false); assert(head.SoundId=='rbxassetid://4585351098' and head.Volume==0.4 and head.PlaybackSpeed==1.2)
 local kill=sound('rbxassetid://9120454415'); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='rbxassetid://9120454415'); controls.hitsound_kill_enabled(true); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='kill-id' and modifiedSounds[kill].id=='rbxassetid://9120454415')
 local unrelated=sound('other'); state.hitSoundStyles.apply(unrelated); assert(unrelated.SoundId=='other'); restoreHitSounds(); assert(kill.SoundId=='rbxassetid://9120454415')
+''')
+
+run('Backtrack friend and enemy priority with clan refresh', '''
+local state={}; local selected='Alice'; local playerList={Get=function() return selected end}
+local Client={Name='Me',UserId=1}; local alice={Name='Alice',UserId=2}; local bob={Name='Bob',UserId=3}; local eve={Name='Eve',UserId=4}
+local Players={FindFirstChild=function(_,n) return ({Alice=alice,Bob=bob,Eve=eve})[n] end}
+local owner='Bob'; local members={{Name='Me'},{Name='Alice'}}; local clan={GetAttribute=function() return owner end,FindFirstChild=function(_,name) if name=='Me' then return members[1] end end,GetChildren=function() return members end}
+local clanFolder={GetChildren=function() return {clan} end}; local ReplicatedStorage={FindFirstChild=function(_,n) if n=='Clans' then return clanFolder end end}
+local controls={}; local playersSection={Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end}; local Library={Notify=function() end}
+''', fragment('-- Backtrack\'s per-player priority classifications', 'playersSection:Button({Name = "Spectate selected player"'), '''
+local p=state.targetPolicy; p.refresh(10); assert(p.teammates.Alice and p.teammates.Bob and not p.teammates.Me); assert(p.rank(alice)==nil and p.rank(bob)==nil and p.rank(eve)==2)
+controls['Mark selected player enemy'](); assert(p.rank(alice)==1)
+selected='Eve'; controls['Mark selected player friendly'](); assert(p.rank(eve)==nil)
+p.targetFriendlies=true; assert(p.rank(eve)==3 and p.rank(bob)==3); p.prioritizeEnemies=false; assert(p.rank(alice)==2 and p.rank(eve)==2)
+controls['Reset selected player priority'](); assert(p.rank(eve)==2); selected='Missing'; assert(not p.assign('Enemy'))
+members={}; owner='Me'; p.refresh(11); assert(p.teammates.Alice); p.refresh(12); assert(not p.teammates.Alice)
+''')
+
+run('multi hitbox selection scans enabled parts and respects filters', '''
+local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.sqrt(t.x*t.x+t.y*t.y) end end
+vec.__sub=function(a,b) return setmetatable({x=a.x-b.x,y=a.y-b.y},vec) end; vec.__div=function(a,b) return setmetatable({x=a.x/b,y=a.y/b},vec) end
+local function v(x,y,screen) return setmetatable({x=x,y=y or 0,screen=screen},vec) end; local Vector2={new=v}
+local camera={ViewportSize=v(200,200),CFrame={Position=v(0,0)}}; function camera:WorldToViewportPoint(p) return {X=p.screen,Y=100,Z=1},true end
+local function part(x,screen) return {Position=v(x,0,screen),IsA=function(_,c) return c=='BasePart' end} end
+local head=part(100,150); local torso=part(40,105); local parts={Head=head,UpperTorso=torso}; local char={FindFirstChildOfClass=function() return {Health=100} end,FindFirstChild=function(_,name) return parts[name] end}
+local Client={}; local Players={GetPlayers=function() return {Client,{Name='Other',Character=char}} end}; local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(100,100) end}
+local targeting={part='Head',multiParts=true,selectedParts={'Head','UpperTorso'},maxDistance=1000,useFov=true,fov=100,visibility=false,wallbang={},sorting='Screen center',targetPlayers=true}
+local state={}; local playerList={}; local aimParts={'Head','UpperTorso'}; local manipulation={enabled=false}; local function visibleTarget(_,_,p) return p~=torso end
+''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
+assert(findAimTarget(camera)==torso); targeting.visibility=true; assert(findAimTarget(camera)==head)
+targeting.visibility=false; targeting.selectedParts={'Head'}; assert(findAimTarget(camera)==head)
+targeting.selectedParts={}; assert(findAimTarget(camera)==nil); targeting.multiParts=false; assert(findAimTarget(camera)==head)
 ''')

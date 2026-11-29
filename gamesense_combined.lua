@@ -8123,6 +8123,51 @@ end
 local playersSection = PlayerTab:Section({Name = "Players", Fill = true})
 playerList = playersSection:List({Size = 200, Flag = "selected_player"})
 for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then playerList:AddValue(player.Name) end end
+-- Backtrack's per-player priority classifications, stored for this session.
+do
+    local policy = {classes = {}, teammates = {}, lastRefresh = -math.huge, targetFriendlies = false, prioritizeEnemies = true}
+    state.targetPolicy = policy
+    function policy.assign(classification)
+        local name = playerList:Get()
+        local player = name and Players:FindFirstChild(name)
+        if not player or player == Client then Library:Notify({Message = "Select a player first", Delay = 3}); return false end
+        policy.classes[player.UserId] = classification ~= "Neutral" and classification or nil
+        Library:Notify({Message = player.Name .. " priority: " .. classification, Delay = 3})
+        return true
+    end
+    function policy.refresh(now)
+        if now - policy.lastRefresh < 2 then return end
+        policy.lastRefresh = now
+        local teammates = {}
+        local ok = pcall(function()
+            local clans = ReplicatedStorage:FindFirstChild("Clans")
+            if not clans then return end
+            for _, clan in ipairs(clans:GetChildren()) do
+                local owner = clan:GetAttribute("Owner")
+                if owner == Client.Name or clan:FindFirstChild(Client.Name) then
+                    if type(owner) == "string" and owner ~= Client.Name then teammates[owner] = true end
+                    for _, member in ipairs(clan:GetChildren()) do
+                        if member.Name ~= Client.Name then teammates[member.Name] = true end
+                    end
+                    break
+                end
+            end
+        end)
+        if ok then policy.teammates = teammates end
+    end
+    function policy.rank(player)
+        local class = policy.classes[player.UserId] or "Neutral"
+        local friendly = class == "Friendly" or (class ~= "Enemy" and policy.teammates[player.Name])
+        if friendly and not policy.targetFriendlies then return nil end
+        if not policy.prioritizeEnemies then return 2 end
+        if class == "Enemy" then return 1 end
+        return friendly and 3 or 2
+    end
+    playersSection:Button({Name = "Mark selected player enemy", Callback = function() policy.assign("Enemy") end})
+    playersSection:Button({Name = "Mark selected player friendly", Callback = function() policy.assign("Friendly") end})
+    playersSection:Button({Name = "Reset selected player priority", Callback = function() policy.assign("Neutral") end})
+    playersSection:Label({Message = "Priority labels last for this session"})
+end
 playersSection:Button({Name = "Spectate selected player", Callback = function()
     local player = Players:FindFirstChild(playerList:Get() or "")
     local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -8235,14 +8280,18 @@ targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_inten
 targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
+targetingSection:Toggle({Name = "Target friendlies", Flag = "aim_target_friendlies", Callback = function(v) state.targetPolicy.targetFriendlies = v end})
+targetingSection:Toggle({Name = "Prioritize marked enemies", Flag = "aim_prioritize_enemies", Default = true, Callback = function(v) state.targetPolicy.prioritizeEnemies = v end})
 targetingSection:Toggle({Name = "Target players", Flag = "aim_target_players", Default = true, Callback = function(v) targeting.targetPlayers = v end})
 targetingSection:Dropdown({Name = "Target sorting", Flag = "aim_target_sorting", Content = {"Screen center", "Mouse", "Distance"}, Default = "Screen center", Callback = function(v) targeting.sorting = v end})
 targetingSection:Toggle({Name = "Limit target distance", Flag = "aim_distance_check", Default = true, Callback = function(v) targeting.distanceCheck = v end})
 targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
 targetingSection:Toggle({Name = "Target MI24V / BTR80", Flag = "aim_vehicles", Callback = function(v) targeting.helicopters = v end})
 targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
-local aimParts = {"Head", "FaceHitBox", "HeadTopHitbox", "UpperTorso", "LowerTorso", "HumanoidRootPart", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightFoot", "RightLowerLeg", "RightUpperLeg", "RightHand", "RightLowerArm", "RightUpperArm"}
+local aimParts = {"Head", "FaceHitBox", "HeadTopHitBox", "UpperTorso", "LowerTorso", "HumanoidRootPart", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightFoot", "RightLowerLeg", "RightUpperLeg", "RightHand", "RightLowerArm", "RightUpperArm"}
 targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimParts, Default = "Head", Callback = function(v) targeting.part = v end})
+targetingSection:Toggle({Name = "Use multiple aim parts", Flag = "aim_multi_parts", Callback = function(v) targeting.multiParts = v end})
+targetingSection:MultiBox({Name = "Aim parts", Flag = "aim_parts", Content = aimParts, Default = {"Head"}, Callback = function(v) targeting.selectedParts = v end})
 targetingSection:Toggle({Name = "Random aim part", Flag = "aim_random_part", Callback = function(v) targeting.randomPart = v end})
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
@@ -8326,36 +8375,58 @@ targeting.wallbang = {enabled = false, manager = nil}
 local function findAimTarget(camera, infoOnly)
     local center = camera.ViewportSize / 2
     local sortOrigin = targeting.sorting == "Mouse" and UserInputService:GetMouseLocation() or center
-    local best, bestDistance, bestPriority = nil, math.huge, false
+    local best, bestDistance, bestPriority = nil, math.huge, math.huge
+    local policy = state.targetPolicy
+    if policy then policy.refresh(os.clock()) end
     local chosen = targeting.prioritize and playerList:Get() or nil
-    local function consider(character, prioritized, vehicle)
+    local function consider(character, prioritized, vehicle, priority)
         if not character then return end
+        local rank = prioritized and 0 or (priority or 2)
         local humanoid = character:FindFirstChildOfClass("Humanoid")
-        local part = vehicle and (character:FindFirstChild("CollisionPilot", true) or character:FindFirstChild("Mi24_Prop_M", true)) or character:FindFirstChild(targeting.part)
-        if targeting.randomPart and not vehicle then
-            local candidates = {}
-            for _, name in ipairs(aimParts) do
-                local candidate = character:FindFirstChild(name)
-                if candidate and candidate:IsA("BasePart") then table.insert(candidates, candidate) end
+        if not vehicle and (not humanoid or humanoid.Health <= 0) then return end
+        local candidates = {}
+        if vehicle then
+            local part = character:FindFirstChild("CollisionPilot", true) or character:FindFirstChild("Mi24_Prop_M", true)
+            if part then table.insert(candidates, part) end
+        elseif targeting.multiParts then
+            for _, name in ipairs(targeting.selectedParts or {}) do
+                local part = character:FindFirstChild(name)
+                if part and part:IsA("BasePart") then table.insert(candidates, part) end
             end
-            if #candidates > 0 then part = candidates[math.random(1, #candidates)] end
+        elseif targeting.randomPart then
+            for _, name in ipairs(aimParts) do
+                local part = character:FindFirstChild(name)
+                if part and part:IsA("BasePart") then table.insert(candidates, part) end
+            end
+            if #candidates > 0 then candidates = {candidates[math.random(1, #candidates)]} end
+        else
+            local part = character:FindFirstChild(targeting.part)
+            if part then table.insert(candidates, part) end
         end
-        if (not vehicle and (not humanoid or humanoid.Health <= 0)) or not part or not part:IsA("BasePart") then return end
-        local worldDistance = (part.Position - camera.CFrame.Position).Magnitude
-        if targeting.distanceCheck ~= false and worldDistance > targeting.maxDistance then return end
-        local position, onScreen = camera:WorldToViewportPoint(part.Position)
-        if not onScreen or position.Z <= 0 then return end
-        local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
-        if not infoOnly and targeting.useFov and distance > targeting.fov then return end
-        if not infoOnly and targeting.visibility and not manipulation.enabled and not (targeting.wallbang.enabled and targeting.silent) and not visibleTarget(camera, character, part) then return end
-        local sortDistance = targeting.sorting == "Distance" and worldDistance or (Vector2.new(position.X, position.Y) - sortOrigin).Magnitude
-        if (prioritized and not bestPriority) or (prioritized == bestPriority and sortDistance < bestDistance) then
-            best, bestDistance, bestPriority = part, sortDistance, prioritized
+        for _, part in ipairs(candidates) do
+            if part:IsA("BasePart") then
+                local worldDistance = (part.Position - camera.CFrame.Position).Magnitude
+                if targeting.distanceCheck == false or worldDistance <= targeting.maxDistance then
+                    local position, onScreen = camera:WorldToViewportPoint(part.Position)
+                    if onScreen and position.Z > 0 then
+                        local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
+                        if (infoOnly or not targeting.useFov or distance <= targeting.fov) and (infoOnly or not targeting.visibility or manipulation.enabled or (targeting.wallbang.enabled and targeting.silent) or visibleTarget(camera, character, part)) then
+                            local sortDistance = targeting.sorting == "Distance" and worldDistance or (Vector2.new(position.X, position.Y) - sortOrigin).Magnitude
+                            if rank < bestPriority or (rank == bestPriority and sortDistance < bestDistance) then
+                                best, bestDistance, bestPriority = part, sortDistance, rank
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
     if targeting.targetPlayers ~= false then
         for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= Client then consider(player.Character, chosen ~= nil and player.Name == chosen) end
+            if player ~= Client then
+                local rank = policy and policy.rank(player) or (not policy and 2)
+                if rank then consider(player.Character, chosen ~= nil and player.Name == chosen, false, rank) end
+            end
         end
     end
     local zones = (targeting.npcs or targeting.helicopters) and Workspace:FindFirstChild("AiZones")
