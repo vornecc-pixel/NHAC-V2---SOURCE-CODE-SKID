@@ -7969,6 +7969,38 @@ Library:Connection(RunService.Heartbeat, function()
     end
 end, "viewmodel appearance")
 
+-- Suppress matching viewmodel muzzle effects without destroying instances.
+local muzzleHidden = false
+local muzzleOriginal = setmetatable({}, {__mode = "k"})
+local function restoreMuzzle()
+    for effect, enabled in pairs(muzzleOriginal) do
+        pcall(function() if effect.Parent then effect.Enabled = enabled end end)
+        muzzleOriginal[effect] = nil
+    end
+end
+deltaVisuals:Toggle({Name = "Remove muzzle flash", Flag = "vm_no_muzzle", Callback = function(v)
+    muzzleHidden = v
+    if not v then restoreMuzzle() end
+end})
+local lastMuzzleScan = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not muzzleHidden or os.clock() - lastMuzzleScan < 0.1 then return end
+    lastMuzzleScan = os.clock()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    for _, effect in ipairs(camera:GetDescendants()) do
+        if effect:IsA("ParticleEmitter") or effect:IsA("Light") or effect:IsA("Beam") then
+            local name = effect.Name:lower()
+            local parent = effect.Parent and effect.Parent.Name:lower() or ""
+            if name:find("flash", 1, true) or name:find("muzzle", 1, true) or name:find("smoke", 1, true) or name:find("spark", 1, true) or parent:find("muzzle", 1, true) or parent:find("aimpart", 1, true) then
+                if muzzleOriginal[effect] == nil then muzzleOriginal[effect] = effect.Enabled end
+                effect.Enabled = false
+                if effect:IsA("ParticleEmitter") then effect:Clear() end
+            end
+        end
+    end
+end, "muzzle flash suppression")
+
 -- Reversible world settings. Only capture values when an option first takes
 -- control, so changing a slider does not corrupt the original snapshot.
 local Lighting = game:GetService("Lighting")
@@ -8342,6 +8374,7 @@ Library.Unload = function(self)
     restoreVisualProperties()
     restoreWorldSettings()
     restoreVmParts()
+    restoreMuzzle()
     restoreThirdPerson()
     stopFreecam()
     for player in pairs(overlay) do removePlayer(player) end
