@@ -7438,6 +7438,111 @@ combat:Toggle({Name = "Floor clip", Flag = "aa_floor_clip", Callback = function(
 combat:Slider({Name = "Floor depth", Flag = "aa_floor_depth", Min = 0, Max = 5, Decimal = 0.1, Default = 3, Callback = function(v) state.floorDepth = v end})
 combat:Label({Message = "Experimental; not a universal bypass"})
 
+-- Backtrack's custom pitch rewrites only the game-originated UpdateTilt call.
+-- Keep this independent of projectile/skin hooks and opt-in.
+do
+    local function installPitchHook()
+        local env, key = getgenv(), "__gamesense_delta_pitch_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil end
+        local manager = {enabled = false, remote = nil, value = 0, installed = false}
+        local original
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if not manager.enabled or object ~= manager.remote or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method ~= "FireServer" then return original(object, ...) end
+            local args = table.pack(...)
+            args[1], args[2], args[3], args[4] = manager.value, nil, 0, 0
+            args.n = math.max(args.n, 4)
+            setnamecallmethod(method)
+            return original(object, table.unpack(args, 1, args.n))
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    function state.updatePitchRemote()
+        local manager = state.pitchHook
+        if not manager or not manager.enabled then return end
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local remote = remotes and remotes:FindFirstChild("UpdateTilt")
+        manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
+    end
+    combat:Toggle({Name = "Custom pitch (experimental)", Flag = "custom_pitch", Callback = function(v)
+        if v then
+            local manager = installPitchHook()
+            if not manager then warn("[Overtonight] Custom pitch requires namecall hook APIs"); Library.Flags.custom_pitch:Set(false); return end
+            state.pitchHook = manager
+            manager.value = state.customPitchValue or 0
+        end
+        if state.pitchHook then state.pitchHook.enabled = v; if not v then state.pitchHook.remote = nil else state.updatePitchRemote() end end
+    end})
+    combat:Slider({Name = "Custom pitch value (radians)", Flag = "custom_pitch_value", Min = -0.7, Max = 0.7, Decimal = 0.1, Default = 0, Callback = function(v)
+        state.customPitchValue = v
+        if state.pitchHook then state.pitchHook.value = v end
+    end})
+    combat:Label({Message = "Game UpdateTilt only; server acceptance is unknown"})
+    Library:Connection(RunService.Heartbeat, state.updatePitchRemote, "custom pitch remote tracking")
+end
+
+-- Backtrack's custom animation uses only a track created by this script; it
+-- does not stop other game tracks or claim replication/server acceptance.
+do
+    local animation = {enabled = false, id = "", speed = 0, position = 0, track = nil, object = nil, animator = nil, loadedId = nil, lastTry = -math.huge}
+    state.customAnimation = animation
+    function animation.clear()
+        if animation.track then pcall(function() animation.track:Stop() end); pcall(function() animation.track:Destroy() end) end
+        if animation.object then pcall(function() animation.object:Destroy() end) end
+        animation.track, animation.object, animation.animator, animation.loadedId = nil, nil, nil, nil
+    end
+    function animation.setPosition()
+        if animation.track then pcall(function() animation.track.TimePosition = animation.position end) end
+    end
+    function animation.setSpeed()
+        if animation.track then pcall(function() animation.track:AdjustSpeed(animation.speed) end) end
+    end
+    function animation.update(now)
+        local character = Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        if not animation.enabled or animation.id == "" or not animator or not humanoid or humanoid.Health <= 0 then animation.clear(); return end
+        if animation.animator ~= animator or animation.loadedId ~= animation.id then animation.clear() end
+        if animation.track or now - animation.lastTry < 2 then return end
+        animation.lastTry = now
+        local object = Instance.new("Animation")
+        object.AnimationId = animation.id
+        local ok, track = pcall(animator.LoadAnimation, animator, object)
+        if not ok or not track then
+            object:Destroy()
+            local message = "Could not load animation: " .. tostring(track)
+            if animation.lastError ~= message then warn("[Overtonight] " .. message); animation.lastError = message end
+            return
+        end
+        animation.track, animation.object, animation.animator, animation.loadedId = track, object, animator, animation.id
+        local started, err = pcall(function()
+            track.Looped = true; track:Play(); animation.setPosition(); animation.setSpeed()
+        end)
+        if not started then
+            local message = "Could not play animation: " .. tostring(err)
+            if animation.lastError ~= message then warn("[Overtonight] " .. message); animation.lastError = message end
+            animation.clear()
+        else animation.lastError = nil end
+    end
+    combat:Toggle({Name = "Play custom animation (experimental)", Flag = "custom_animation", Callback = function(v)
+        animation.enabled = v
+        if not v then animation.clear() else animation.lastTry = -math.huge; animation.update(os.clock()) end
+    end})
+    combat:TextBox({Name = "Animation asset ID", Flag = "custom_animation_id", Default = "", Callback = function(v)
+        local text = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
+        local id = text and "rbxassetid://" .. text or ""
+        if animation.id ~= id then animation.id = id; animation.clear(); animation.lastTry = -math.huge end
+    end})
+    combat:Slider({Name = "Animation time position", Flag = "custom_animation_time", Min = 0, Max = 15, Decimal = 0.01, Default = 0, Callback = function(v) animation.position = v; animation.setPosition() end})
+    combat:Slider({Name = "Animation speed", Flag = "custom_animation_speed", Min = 0, Max = 10, Decimal = 0.1, Default = 0, Callback = function(v) animation.speed = v; animation.setSpeed() end})
+    combat:Label({Message = "Only plays the chosen track; game/asset permissions apply"})
+    Library:Connection(RunService.Heartbeat, function() if animation.enabled then animation.update(os.clock()) end end, "custom animation")
+end
+
 local fakeLagGhosts = {}
 local function clearFakeLagGhosts()
     for _, ghost in ipairs(fakeLagGhosts) do pcall(function() ghost:Destroy() end) end
@@ -12575,6 +12680,8 @@ Library.Unload = function(self)
     if state.extraMovement then state.extraMovement.clear() end
     if state.waterPhysics then state.waterPhysics.restore() end
     if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
+    if state.pitchHook then state.pitchHook.enabled, state.pitchHook.remote = false, nil end
+    if state.customAnimation then state.customAnimation.enabled = false; state.customAnimation.clear() end
     if state.multiUse then state.multiUse.enabled = false; state.multiUse.generation += 1; state.multiUse.client, state.multiUse.storage = nil, nil end
     if freecamDistance then pcall(function() freecamDistance:Remove() end) end
     if state.botEsp then state.botEsp.clear() end

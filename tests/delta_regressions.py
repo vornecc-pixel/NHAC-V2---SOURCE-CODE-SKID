@@ -1320,3 +1320,44 @@ controls.visual_pitch_custom(true); controls.visual_pitch_value(-0.5); p.update(
 local external=frame(2); joint.C0=external; p.update(character,true); assert(joint.C0.v==1.5); p.update(character,false); assert(joint.C0==external)
 p.update(character,true); local newer=frame(3); joint.C0=newer; controls.visualize_pitch(false); assert(joint.C0==newer and p.joint==nil)
 ''')
+
+run('custom pitch only rewrites tracked tilt calls across hook orders', '''
+local env={}; local function getgenv() return env end; local game={}; local method='FireServer'; local caller=false
+local function checkcaller() return caller end; local function getnamecallmethod() return method end; local function setnamecallmethod(m) method=m end; local function newcclosure(f) return f end
+local function typeof(x) return type(x)=='table' and x.instance and 'Instance' or type(x) end
+local calls={}; local base=function(o,...) table.insert(calls,{object=o,method=method,args=table.pack(...)}); return 'ok',nil,42 end
+local chain=base; local function hookmetamethod(_,_,f) local old=chain; chain=f; return old end
+local remotes={}; local tilt={instance=true,Name='UpdateTilt',Parent=remotes,IsA=function(_,c) return c=='RemoteEvent' end}; local projectile={instance=true,Name='ProjectileInflict',Parent=remotes}; local other={instance=true,Name='UpdateTilt',Parent={}}
+local ReplicatedStorage={FindFirstChild=function(_,n) if n=='Remotes' then return {FindFirstChild=function(_,name) if name=='UpdateTilt' then return tilt end end} end end}
+local callbacks={}; local combat={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() end}; local state={}
+local Library={Flags={},Connection=function() end}; local RunService={Heartbeat={}}; local function warn() end
+local hitLogHookKey='__gamesense_delta_hitlog_hook_v2'; local tasks={}; local task={defer=function(f) table.insert(tasks,f) end}
+''', fragment('local function installHitLogHook()', '\nlocal function updateHitHook') + '\n' + fragment("-- Backtrack's custom pitch rewrites", "-- Backtrack's custom animation uses"), '''
+for order=1,2 do
+ chain=base; calls={}; tasks={}; env.__gamesense_delta_hitlog_hook_v2=nil; env.__gamesense_delta_pitch_v1=nil; state.pitchHook=nil
+ local observer
+ if order==1 then observer=assert(installHitLogHook()); callbacks.custom_pitch(true) else callbacks.custom_pitch(true); observer=assert(installHitLogHook()) end
+ observer.enabled=true; observer.remotes=remotes; observer.onProjectile=function() end; callbacks.custom_pitch_value(0.5)
+ method='FireServer'; local a,b,c=chain(tilt,9,8,7,6,'tail',nil); assert(a=='ok' and b==nil and c==42)
+ local sent=calls[#calls]; assert(sent.method=='FireServer' and sent.args.n==6 and sent.args[1]==0.5 and sent.args[2]==nil and sent.args[3]==0 and sent.args[4]==0 and sent.args[5]=='tail')
+ chain(projectile,'part',nil,'token'); sent=calls[#calls]; assert(sent.method=='FireServer' and sent.args.n==3 and sent.args[1]=='part' and sent.args[3]=='token')
+ chain(other,9); assert(calls[#calls].args[1]==9); caller=true; chain(tilt,9); assert(calls[#calls].args[1]==9); caller=false
+ method='InvokeServer'; chain(tilt,9); assert(calls[#calls].args[1]==9)
+ callbacks.custom_pitch(false); method='FireServer'; chain(tilt,9); assert(calls[#calls].args[1]==9 and not state.pitchHook.remote)
+end
+''')
+
+run('custom animation lifecycle permission errors and respawn', '''
+local state={}; local controls={}; local combat={Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+local now=1; local os={clock=function() return now end}; local warns=0; local function warn() warns+=1 end
+local created={}; local Instance={new=function(kind) assert(kind=='Animation'); local obj={Destroy=function(self) self.destroyed=true end}; table.insert(created,obj); return obj end}
+local loaded={}; local fail=false; local animator={LoadAnimation=function(_,object) if fail then error('not permitted') end; local t={Animation=object,Play=function(self) self.played=true end,Stop=function(self) self.stopped=true end,Destroy=function(self) self.destroyed=true end,AdjustSpeed=function(self,v) self.speed=v end}; table.insert(loaded,t); return t end}
+local humanoid={Health=100,FindFirstChildOfClass=function(_,n) if n=='Animator' then return animator end end}; local char={FindFirstChildOfClass=function(_,n) if n=='Humanoid' then return humanoid end end}; local Client={Character=char}
+''', fragment("-- Backtrack's custom animation uses", 'local fakeLagGhosts = {}'), '''
+local a=state.customAnimation; controls.custom_animation_id('123'); controls.custom_animation_time(2); controls.custom_animation_speed(3); controls.custom_animation(true)
+assert(#loaded==1 and loaded[1].Animation.AnimationId=='rbxassetid://123' and loaded[1].Looped and loaded[1].played and loaded[1].TimePosition==2 and loaded[1].speed==3)
+controls.custom_animation_time(4); assert(loaded[1].TimePosition==4); controls.custom_animation_id('rbxassetid://456'); assert(loaded[1].stopped and loaded[1].destroyed and created[1].destroyed)
+a.update(2); assert(#loaded==2 and loaded[2].Animation.AnimationId=='rbxassetid://456'); humanoid.Health=0; a.update(3); assert(loaded[2].destroyed)
+humanoid.Health=100; fail=true; a.update(4); local n=#created; a.update(4.5); assert(#created==n and warns==1); fail=false; a.update(6.1); assert(#loaded==3)
+controls.custom_animation(false); assert(loaded[3].destroyed and not a.track); controls.custom_animation_id('invalid'); assert(a.id=='')
+''')

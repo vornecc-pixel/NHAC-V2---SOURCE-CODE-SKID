@@ -394,3 +394,23 @@ behavior, this does not spoof server pitch or intercept UpdateTilt. Focused
 mocks cover transparency, joint lifecycle and external changes; actual rig,
 visual appearance and damage registration remain unverified in Roblox. Full
 source integration remains incomplete.
+
+## Custom pitch and animation
+
+Added an opt-in Backtrack-inspired custom-pitch namecall hook scoped to the
+current replicated Remotes/UpdateTilt RemoteEvent and game-originated
+FireServer calls. It rewrites the first four arguments as in the source,
+forwards remaining arguments and return values, and becomes inert on disable
+or unload. It intentionally does not rewrite executor-originated anti-aim
+calls. Projectile/feedback hook coexistence is covered in both mocked hook
+orders; live method semantics, server acceptance and the reported damage
+problem remain unverified.
+
+Added custom character animation playback using a numeric Roblox asset ID,
+looping track, time position and speed. Only the script-created track is
+stopped/destroyed; it does not stop other animations as the source sometimes
+does. Load failures retry slowly and repeated identical warnings are deduped.
+Animations may replicate or be rejected depending on Roblox/game permissions.
+Mocks cover creation, replacement, failure, death and cleanup; actual asset
+permissions and gameplay require Roblox verification. Full integration remains
+incomplete.
