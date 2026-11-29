@@ -482,3 +482,99 @@ controls.inventory_color_accent('pink'); controls.inventory_glow(4); assert(acce
 controls.inventory_custom_colors(false); controls.inventory_glow(0); assert(inner.BackgroundColor3==color(27,27,27) and accent.BackgroundColor3=='theme' and created[1].Transparency==1)
 controls.inventory_drag(false); assert(state.inventoryDrag==false)
 ''')
+
+run('NPC ESP tracking lifecycle', '''
+local state={npcs=true}; local drawingSupported=true; local added,removed={},{}
+local function addPlayer(p) table.insert(added,p) end
+local function removePlayer(p) table.insert(removed,p) end
+local bot={Name='Guard',IsA=function(_,t) return t=='Model' end,FindFirstChildOfClass=function(_,t) return t=='Humanoid' and {} end}
+local nohum={IsA=function() return true end,FindFirstChildOfClass=function() return nil end}
+local children={bot,nohum}; local zone={GetChildren=function() return children end}; local zones={GetChildren=function() return {zone} end}
+local Workspace={FindFirstChild=function() return zones end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Track source AiZones humanoid models', '\nlocal playersSection = PlayerTab:Section'), '''
+local r=state.botEsp; r.update(); assert(#added==1 and r.entries[bot].isNpc and r.entries[bot].Character==bot)
+r.update(); assert(#added==1 and #removed==0); children={}; r.update(); assert(#removed==1 and r.entries[bot]==nil)
+children={bot}; r.update(); state.npcs=false; r.update(); assert(#added==2 and #removed==2 and next(r.entries)==nil)
+''')
+
+run('independent NPC ESP controls', '''
+local Color3={fromRGB=function(...) return {...} end}; local state={botEsp={}}; local controls={}
+local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+''', fragment('do\n    local bot = state.botEsp\n    bot.settings =', '\nvisual:Toggle({Name = "Corpses (DroppedItems)"'), '''
+assert(state.botEsp.settings.names and not state.botEsp.settings.espBox)
+controls.npc_separate(true); controls.npc_style_espBox(true); assert(state.botEsp.separate and state.botEsp.settings.espBox)
+controls.npc_style_names(false); assert(not state.botEsp.settings.names)
+local c={}; controls.npc_style_color(c); assert(state.botEsp.color==c)
+''')
+
+run('ESP weapon icon visibility and source lookup', '''
+local state={espWeaponIcon=false,espWeaponIconSize=22,espWeaponIconOpacity=0.75,espWeaponIconColor='white'}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local UDim2={fromOffset=function(x,y) return {X=x,Y=y} end}
+local Enum={ResamplerMode={Default='default',Pixelated='pixel'}}
+local made=0; local Instance={new=function() made+=1; return {} end}
+local Library={UI={ScreenGUI={}}}; local icon={Image='rbxassetid://123',IsA=function(_,kind) return kind=='ImageLabel' end}
+local props={FindFirstChild=function(_,key) return key=='ItemIcon' and icon end}
+local item={FindFirstChild=function(_,key) return key=='ItemProperties' and props end}
+local list={FindFirstChild=function(_,key) return key=='Rifle' and item end}
+local ReplicatedStorage={FindFirstChild=function(_,key) return key=='ItemsList' and list end}
+local shapes={}
+''', fragment('    function state.updateWeaponIcon(', '\nend\nvisual:Toggle({Name = "Text outline"'), '''
+state.updateWeaponIcon(shapes,'Rifle',true,100,200); assert(made==0)
+state.espWeaponIcon=true; state.updateWeaponIcon(shapes,'Rifle',true,100,200)
+assert(made==1 and shapes.weaponIcon.Visible and shapes.weaponIcon.Image=='rbxassetid://123' and shapes.weaponIcon.ImageTransparency==0.25)
+state.espWeaponIconPixelated=true; state.updateWeaponIcon(shapes,'Rifle',true,101,201); assert(made==1 and shapes.weaponIcon.ResampleMode=='pixel')
+state.updateWeaponIcon(shapes,'Missing',true,0,0); assert(not shapes.weaponIcon.Visible)
+''')
+
+run('movement property restoration and respawn', '''
+local state={}; local Workspace={Gravity=196}; local hum={JumpHeight=7,MaxSlopeAngle=45}; local character={FindFirstChildOfClass=function() return hum end}; local Client={Character=character}
+local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack movement properties:', '\n-- Backtrack long jump'), '''
+local r=state.extraMovement; controls.move_jump_height(true); controls.move_slope(true); controls.move_gravity(true)
+assert(hum.JumpHeight==3 and hum.MaxSlopeAngle==89 and Workspace.Gravity==196)
+controls.move_gravity_value(80); hum.JumpHeight=9; r.update(); assert(hum.JumpHeight==3)
+local old=hum; hum={JumpHeight=4,MaxSlopeAngle=40}; r.update(); assert(old.JumpHeight==9 and old.MaxSlopeAngle==45 and hum.JumpHeight==3)
+hum.MaxSlopeAngle=12; controls.move_slope(false); assert(hum.MaxSlopeAngle==12)
+r.clear(); assert(hum.JumpHeight==4 and Workspace.Gravity==196 and next(r.saved)==nil)
+''')
+
+run('Backtrack long jump impulse and cooldown', '''
+local state={}; local Enum={KeyCode={J='J'},HumanoidStateType={Jumping='jump'}}
+local mt={}; mt.__index=function(a,k) if k=='Magnitude' then return math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z) elseif k=='Unit' then local m=a.Magnitude; return setmetatable({x=a.x/m,y=a.y/m,z=a.z/m},mt) end end
+mt.__mul=function(a,b) return setmetatable({x=a.x*b,y=a.y*b,z=a.z*b},mt) end; mt.__add=function(a,b) return setmetatable({x=a.x+b.x,y=a.y+b.y,z=a.z+b.z},mt) end
+local Vector3={new=function(x,y,z) return setmetatable({x=x,y=y,z=z},mt) end}
+local h={Health=100,MoveDirection=Vector3.new(0,0,0),ChangeState=function(self,s) self.last=s end}; local root={CFrame={LookVector=Vector3.new(0,0,1)},AssemblyMass=2,ApplyImpulse=function(self,v) self.impulse=v end}
+local Client={Character={FindFirstChildOfClass=function() return h end,FindFirstChild=function() return root end}}
+local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {Keybind=function() end} end}
+local Library={Connection=function() end}; local UserInputService={InputBegan={}}
+''', fragment('-- Backtrack long jump', '\nmovement:Toggle({Name = "Fly"'), '''
+local j=state.longJump; assert(not j.fire(0)); controls.long_jump(true); assert(j.fire(0)); assert(root.impulse.z==80 and root.impulse.y==3 and h.last=='jump')
+assert(not j.fire(0.5)); assert(j.fire(1)); h.Health=0; assert(not j.fire(3))
+''')
+
+run('water physics state restoration', '''
+local state={}; local Enum={HumanoidStateType={Swimming='swim'}}
+local function make(value) return {value=value,GetStateEnabled=function(self) return self.value end,SetStateEnabled=function(self,_,v) self.value=v end} end
+local h=make(true); local Client={Character={FindFirstChildOfClass=function() return h end}}
+local cb; local movement={Toggle=function(_,o) cb=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('do\n    local water = {enabled = false', '\n-- Backtrack blocks the local Health/Drowning remote'), '''
+cb(true); assert(not h.value); local old=h; h=make(false); state.waterPhysics.update(); assert(old.value and not h.value)
+cb(false); assert(not h.value); h=make(true); cb(true); h.value=true; cb(false); assert(h.value)
+''')
+
+run('scoped drowning hook', '''
+local env={}; local function getgenv() return env end
+local method='FireServer'; local caller=false; local installed; local calls=0
+local function hookmetamethod(_,_,f) installed=f; return function(...) calls+=1; return 'forwarded' end end
+local function newcclosure(f) return f end; local function getnamecallmethod() return method end; local function checkcaller() return caller end
+local game={}; local state={}; local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end}
+local callback; local Library={Flags={},Connection=function(_,_,f) callback=f end}; local RunService={Heartbeat={}}
+local remote={IsA=function(_,s) return s=='RemoteEvent' end}; local health={FindFirstChild=function(_,n) return n=='Drowning' and remote end}
+local Client={Character={FindFirstChild=function(_,n) return n=='Health' and health end}}
+''', fragment('-- Backtrack blocks the local Health/Drowning remote', '\n-- Pin.Reta UG resolver'), '''
+controls.no_drown(true); callback(); assert(state.drownHook.remote==remote); assert(installed(remote,250)==nil and calls==0)
+assert(installed({},1)=='forwarded' and calls==1); caller=true; assert(installed(remote,1)=='forwarded' and calls==2)
+caller=false; controls.no_drown(false); assert(installed(remote,1)=='forwarded' and calls==3)
+''')

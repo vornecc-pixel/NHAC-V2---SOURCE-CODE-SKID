@@ -7874,6 +7874,7 @@ local function removeShapes(player)
     for _, object in ipairs(shapes.fillGradient or {}) do pcall(function() object:Remove() end) end
     for _, object in ipairs(shapes.boxGlow or {}) do pcall(function() object:Remove() end) end
     if shapes.chams then shapes.chams:Destroy() end
+    if shapes.weaponIcon then shapes.weaponIcon:Destroy() end
     playerShapes[player] = nil
 end
 local worldOverlay = {}
@@ -8038,6 +8039,38 @@ Library:Connection(Players.PlayerRemoving, function(player)
     removePlayer(player)
     if playerList then playerList:RemoveValue(player.Name) end
 end, "player removed")
+
+-- Track source AiZones humanoid models with the same reusable drawing renderer.
+do
+    local botEsp = {entries = {}, lastScan = 0}
+    state.botEsp = botEsp
+    function botEsp.clear()
+        for model, proxy in pairs(botEsp.entries) do removePlayer(proxy); botEsp.entries[model] = nil end
+    end
+    function botEsp.update()
+        if not state.npcs or not drawingSupported then botEsp.clear(); return end
+        local seen = {}
+        local zones = Workspace:FindFirstChild("AiZones")
+        if zones then for _, zone in ipairs(zones:GetChildren()) do for _, model in ipairs(zone:GetChildren()) do
+            if model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
+                seen[model] = true
+                local proxy = botEsp.entries[model]
+                if not proxy then
+                    proxy = {Name = model.Name, DisplayName = model.Name, Character = model, isNpc = true}
+                    botEsp.entries[model] = proxy
+                    addPlayer(proxy)
+                else proxy.Name, proxy.DisplayName = model.Name, model.Name end
+            end
+        end end end
+        for model, proxy in pairs(botEsp.entries) do
+            if not seen[model] then removePlayer(proxy); botEsp.entries[model] = nil end
+        end
+    end
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - botEsp.lastScan < 0.5 then return end
+        botEsp.lastScan = os.clock(); botEsp.update()
+    end, "NPC ESP tracking")
+end
 
 local playersSection = PlayerTab:Section({Name = "Players", Fill = true})
 playerList = playersSection:List({Size = 200, Flag = "selected_player"})
@@ -8757,11 +8790,141 @@ end})
 movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
 movement:Toggle({Name = "Bunnyhop (hold Space)", Flag = "bunnyhop", Callback = function(v) state.bunnyhop = v end})
 movement:Slider({Name = "Bunnyhop jump power", Flag = "bunnyhop_power", Min = 1, Max = 28, Default = 22, Callback = function(v) state.bunnyPower = v end})
+-- Backtrack movement properties: capture and restore the most recent outside value.
+do
+    local runtime = {jump = false, jumpHeight = 3, slope = false, slopeAngle = 89, gravity = false, gravityValue = Workspace.Gravity, saved = setmetatable({}, {__mode = "k"})}
+    state.extraMovement = runtime
+    function runtime.property(object, property, enabled, value)
+        if not object then return end
+        local bucket = runtime.saved[object]
+        local saved = bucket and bucket[property]
+        if enabled then
+            if not bucket then bucket = {}; runtime.saved[object] = bucket end
+            local current = object[property]
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            object[property] = value; saved.applied = value
+        elseif saved then
+            if object[property] == saved.applied then object[property] = saved.original end
+            bucket[property] = nil
+            if not next(bucket) then runtime.saved[object] = nil end
+        end
+    end
+    function runtime.update()
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        for object, bucket in pairs(runtime.saved) do
+            if object ~= Workspace and object ~= humanoid then
+                for property in pairs(bucket) do pcall(runtime.property, object, property, false) end
+            end
+        end
+        if humanoid then
+            runtime.property(humanoid, "JumpHeight", runtime.jump, runtime.jumpHeight)
+            runtime.property(humanoid, "MaxSlopeAngle", runtime.slope, runtime.slopeAngle)
+        end
+        runtime.property(Workspace, "Gravity", runtime.gravity, runtime.gravityValue)
+    end
+    function runtime.clear()
+        for object, bucket in pairs(runtime.saved) do
+            for property in pairs(bucket) do pcall(runtime.property, object, property, false) end
+        end
+    end
+    movement:Toggle({Name = "Jump height override", Flag = "move_jump_height", Callback = function(v) runtime.jump = v; runtime.update() end})
+    movement:Slider({Name = "Jump height", Flag = "move_jump_value", Min = 0.1, Max = 20, Decimal = 0.1, Default = 3, Callback = function(v) runtime.jumpHeight = v; runtime.update() end})
+    movement:Toggle({Name = "Gravity override", Flag = "move_gravity", Callback = function(v) runtime.gravity = v; runtime.update() end})
+    movement:Slider({Name = "Gravity", Flag = "move_gravity_value", Min = 1, Max = 300, Default = math.clamp(Workspace.Gravity, 1, 300), Callback = function(v) runtime.gravityValue = v; runtime.update() end})
+    movement:Toggle({Name = "Max slope override", Flag = "move_slope", Callback = function(v) runtime.slope = v; runtime.update() end})
+    movement:Slider({Name = "Max slope angle", Flag = "move_slope_value", Min = 1, Max = 89, Default = 89, Callback = function(v) runtime.slopeAngle = v; runtime.update() end})
+    Library:Connection(RunService.Heartbeat, function() runtime.update() end, "extra movement properties")
+end
+-- Backtrack long jump uses a mass-scaled impulse and an independent cooldown.
+do
+    local jump = {enabled = false, forward = 8, upward = 1.5, cooldown = 1, last = -math.huge, key = Enum.KeyCode.J}
+    state.longJump = jump
+    function jump.fire(now)
+        if not jump.enabled or now - jump.last < jump.cooldown then return false end
+        local character = Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or humanoid.Health <= 0 or not root then return false end
+        local direction = humanoid.MoveDirection
+        if direction.Magnitude == 0 then direction = root.CFrame.LookVector end
+        if direction.Magnitude == 0 then return false end
+        local ok = pcall(function()
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            root:ApplyImpulse(direction.Unit * jump.forward * root.AssemblyMass * 5 + Vector3.new(0, jump.upward * root.AssemblyMass, 0))
+        end)
+        if ok then jump.last = now end
+        return ok
+    end
+    movement:Toggle({Name = "Long jump", Flag = "long_jump", Callback = function(v) jump.enabled = v end})
+    movement:Slider({Name = "Long jump forward force", Flag = "long_jump_forward", Min = 1, Max = 15, Decimal = 0.1, Default = 8, Callback = function(v) jump.forward = v end})
+    movement:Slider({Name = "Long jump upward force", Flag = "long_jump_up", Min = 0, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) jump.upward = v end})
+    movement:Slider({Name = "Long jump cooldown", Flag = "long_jump_cooldown", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) jump.cooldown = v end})
+    movement:Label({Message = "Long jump key (press)"}):Keybind({Default = Enum.KeyCode.J, UseMode = false, Flag = "long_jump_key", Callback = function(key) jump.key = key end})
+    Library:Connection(UserInputService.InputBegan, function(input, processed)
+        if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == jump.key then jump.fire(os.clock()) end
+    end, "long jump input")
+end
 movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
 movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
 movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
 movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
+do
+    local water = {enabled = false, current = nil, original = nil}
+    state.waterPhysics = water
+    function water.restore()
+        if water.current and water.original ~= nil then pcall(function()
+            if not water.current:GetStateEnabled(Enum.HumanoidStateType.Swimming) then water.current:SetStateEnabled(Enum.HumanoidStateType.Swimming, water.original) end
+        end) end
+        water.current, water.original = nil, nil
+    end
+    function water.update()
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        if water.current ~= humanoid or not water.enabled then water.restore() end
+        if not water.enabled or not humanoid then return end
+        if not water.current then
+            local ok, prior = pcall(humanoid.GetStateEnabled, humanoid, Enum.HumanoidStateType.Swimming)
+            if not ok then return end
+            water.current, water.original = humanoid, prior
+        end
+        pcall(humanoid.SetStateEnabled, humanoid, Enum.HumanoidStateType.Swimming, false)
+    end
+    movement:Toggle({Name = "No water physics", Flag = "no_water_physics", Callback = function(v) water.enabled = v; water.update() end})
+    Library:Connection(RunService.Heartbeat, function() water.update() end, "water physics state")
+end
+-- Backtrack blocks the local Health/Drowning remote, not unrelated remotes.
+do
+    local function installDrownHook()
+        local env, key = getgenv(), "__gamesense_delta_drown_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then return nil end
+        local manager, original = {enabled = false, remote = nil, installed = false}, nil
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if manager.enabled and object == manager.remote and not checkcaller() and getnamecallmethod() == "FireServer" then return end
+            return original(object, ...)
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    movement:Toggle({Name = "No drowning (experimental)", Flag = "no_drown", Callback = function(v)
+        if v then
+            local manager = installDrownHook()
+            if not manager then warn("[Overtonight] No drowning requires namecall hook APIs"); Library.Flags.no_drown:Set(false); return end
+            state.drownHook = manager
+        end
+        if state.drownHook then state.drownHook.enabled = v; if not v then state.drownHook.remote = nil end end
+    end})
+    Library:Connection(RunService.Heartbeat, function()
+        local manager = state.drownHook
+        if not manager or not manager.enabled then return end
+        local character = Client.Character
+        local health = character and character:FindFirstChild("Health")
+        local remote = health and health:FindFirstChild("Drowning")
+        manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
+    end, "drowning remote tracking")
+end
 -- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
 -- Skip pulses while other options own the local character transform.
 local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
@@ -9109,6 +9272,17 @@ Library:Connection(Players.PlayerRemoving, function(player) streamRequests[playe
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
 visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
 visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v) state.npcs = v end})
+do
+    local bot = state.botEsp
+    bot.settings = {names = true, distance = true, health = true, weapon = true, outline = true, espBox = false, espBoxFill = false, espBoxOutline = false, espHealthBar = false, espSkeleton = false, espChams = false, espChamsVisible = false}
+    bot.color = Color3.fromRGB(255, 255, 255)
+    visual:Toggle({Name = "Separate NPC settings", Flag = "npc_separate", Callback = function(v) bot.separate = v end})
+    for _, spec in ipairs({{"Names", "names"}, {"Distance", "distance"}, {"Health number", "health"}, {"Weapon", "weapon"}, {"Text outline", "outline"}, {"Boxes", "espBox"}, {"Box fill", "espBoxFill"}, {"Box outline", "espBoxOutline"}, {"Health bar", "espHealthBar"}, {"Skeleton", "espSkeleton"}, {"Chams", "espChams"}, {"Chams visible only", "espChamsVisible"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Toggle({Name = "NPC " .. label, Flag = "npc_style_" .. key, Default = bot.settings[key], Callback = function(v) bot.settings[key] = v end})
+    end
+    visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
+end
 visual:Toggle({Name = "Corpses (DroppedItems)", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
 visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})
@@ -9146,7 +9320,7 @@ local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
 visual:Toggle({Name = "Highlight high K/D (unverified)", Flag = "esp_high_kd", Callback = function(v) highKd.enabled = v end})
 visual:Label({Message = "High K/D outline"}):ColorPicker({Flag = "esp_high_kd_color", Default = highKd.color, Callback = function(v) highKd.color = v end})
 local function playerHighKd(player, now)
-    if not highKd.enabled then return false end
+    if player.isNpc or not highKd.enabled then return false end
     local cached = highKd.cache[player]
     if not cached or now - cached.time > 2 then
         local players = ReplicatedStorage:FindFirstChild("Players")
@@ -9164,6 +9338,39 @@ visual:Toggle({Name = "Names", Flag = "esp_names", Default = true, Callback = fu
 visual:Toggle({Name = "Distance", Flag = "esp_distance", Default = true, Callback = function(v) state.distance = v end})
 visual:Toggle({Name = "Health", Flag = "esp_health", Default = true, Callback = function(v) state.health = v end})
 visual:Toggle({Name = "Weapon", Flag = "esp_weapon", Default = true, Callback = function(v) state.weapon = v end})
+do
+    state.espWeaponIconColor, state.espWeaponIconSize, state.espWeaponIconOpacity = Color3.new(1, 1, 1), 22, 1
+    visual:Toggle({Name = "Weapon icon", Flag = "esp_weapon_icon", Callback = function(v) state.espWeaponIcon = v end})
+    visual:Slider({Name = "Weapon icon size", Flag = "esp_weapon_icon_size", Min = 10, Max = 50, Default = 22, Callback = function(v) state.espWeaponIconSize = v end})
+    visual:Slider({Name = "Weapon icon opacity", Flag = "esp_weapon_icon_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espWeaponIconOpacity = v / 100 end})
+    visual:Label({Message = "Weapon icon color"}):ColorPicker({Flag = "esp_weapon_icon_color", Default = state.espWeaponIconColor, Callback = function(v) state.espWeaponIconColor = v end})
+    visual:Toggle({Name = "Pixelated weapon icon", Flag = "esp_weapon_icon_pixelated", Callback = function(v) state.espWeaponIconPixelated = v end})
+    function state.updateWeaponIcon(shapes, weaponName, visible, x, y)
+        local icon
+        if state.espWeaponIcon and visible and weaponName then
+            local list = ReplicatedStorage:FindFirstChild("ItemsList")
+            local item = list and list:FindFirstChild(weaponName)
+            local props = item and item:FindFirstChild("ItemProperties")
+            local image = props and props:FindFirstChild("ItemIcon")
+            if image then pcall(function()
+                if image:IsA("ImageLabel") or image:IsA("ImageButton") then icon = image.Image
+                elseif image:IsA("StringValue") then icon = image.Value end
+            end) end
+        end
+        if not icon or icon == "" then if shapes.weaponIcon then shapes.weaponIcon.Visible = false end; return end
+        if not shapes.weaponIcon then
+            local image = Instance.new("ImageLabel")
+            image.Name, image.BackgroundTransparency, image.AnchorPoint = "OvertonightWeaponIcon", 1, Vector2.new(0.5, 0)
+            image.ZIndex, image.Parent = 30, Library.UI.ScreenGUI
+            shapes.weaponIcon = image
+        end
+        local image = shapes.weaponIcon
+        image.Image, image.ImageColor3, image.ImageTransparency = icon, state.espWeaponIconColor, 1 - state.espWeaponIconOpacity
+        image.Size, image.Position = UDim2.fromOffset(state.espWeaponIconSize, state.espWeaponIconSize), UDim2.fromOffset(x, y)
+        image.ResampleMode = state.espWeaponIconPixelated and Enum.ResamplerMode.Pixelated or Enum.ResamplerMode.Default
+        image.Visible = true
+    end
+end
 visual:Toggle({Name = "Text outline", Flag = "esp_outline", Default = true, Callback = function(v) state.outline = v end})
 visual:Label({Message = "ESP color"}):ColorPicker({Flag = "esp_color", Default = state.color, Callback = function(v) state.color = v end})
 visual:Dropdown({Name = "ESP font", Flag = "esp_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "UI", Callback = function(v)
@@ -10807,8 +11014,12 @@ Library.Unload = function(self)
     restoreMuzzleTint()
     restoreThirdPerson()
     restoreUnderground()
+    if state.extraMovement then state.extraMovement.clear() end
+    if state.waterPhysics then state.waterPhysics.restore() end
+    if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
     stopFreecam()
     if freecamDistance then pcall(function() freecamDistance:Remove() end) end
+    if state.botEsp then state.botEsp.clear() end
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     inventoryPanel:Destroy()
@@ -10917,30 +11128,35 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 playerShapes[player] = shapes
             end
             local character = player.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
+            local root = character and (character:FindFirstChild("HumanoidRootPart") or (player.isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local shown = false
-            if state.esp and root and humanoid and humanoid.Health > 0 then
+            local espEnabled = (player.isNpc and state.npcs) or (not player.isNpc and state.esp)
+            local cfg = player.isNpc and state.botEsp.separate and state.botEsp.settings or state
+            local botColor = player.isNpc and state.botEsp.separate and state.botEsp.color or nil
+            if espEnabled and root and humanoid and humanoid.Health > 0 then
                 local position, visible = camera:WorldToViewportPoint(root.Position)
                 local distance = (camera.CFrame.Position - root.Position).Magnitude
                 if visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance) then
                     objects.name.Text = state.espRealName and player.Name or player.DisplayName
                     local highKdMarked = playerHighKd(player, now)
                     if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
-                    objects.name.Visible = state.names
+                    objects.name.Visible = cfg.names
                     objects.secondaryName.Text = state.espRealName and player.DisplayName or player.Name
-                    objects.secondaryName.Visible = not not (state.espBothNames and (not state.names or player.Name ~= player.DisplayName))
+                    objects.secondaryName.Visible = not not (state.espBothNames and (not cfg.names or player.Name ~= player.DisplayName))
                     local tool = character:FindFirstChildOfClass("Tool")
                     local weaponName = tool and tool.Name
+                    local holding = character:FindFirstChild("Holding")
+                    if holding and holding:IsA("ObjectValue") and holding.Value then weaponName = holding.Value.Name end
                     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
-                    local dataPlayer = dataPlayers and dataPlayers:FindFirstChild(player.Name)
+                    local dataPlayer = not player.isNpc and dataPlayers and dataPlayers:FindFirstChild(player.Name)
                     local status = dataPlayer and dataPlayer:FindFirstChild("Status")
                     local variables = status and status:FindFirstChild("GameplayVariables")
                     local equipped = variables and variables:FindFirstChild("EquippedTool")
                     if equipped and equipped:IsA("ObjectValue") and equipped.Value then weaponName = equipped.Value.Name end
-                    objects.weapon.Text, objects.weapon.Visible = weaponName or "", state.weapon and weaponName ~= nil
-                    objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), state.distance
-                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), state.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
+                    objects.weapon.Text, objects.weapon.Visible = weaponName or "", cfg.weapon and weaponName ~= nil
+                    objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), cfg.distance
+                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
                     if (state.espVisibleOutline or state.espStyles.flagVisible.enabled) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
                         local targetPart = character:FindFirstChild("Head") or root
                         local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
@@ -10966,8 +11182,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     objects.flagTransparent.Text = "Head transparent"
                     for key, obj in pairs(objects) do
                         local style = state.espStyles[key]
-                        obj.Color, obj.Transparency = state.espColor(key), style.opacity
-                        obj.Size, obj.Outline, obj.Font = state.fontSize, state.outline and style.outline, state.espFont
+                        obj.Color, obj.Transparency = botColor or state.espColor(key), style.opacity
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, state.espFont
                         -- Some Drawing implementations do not expose OutlineColor.
                         pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
                     end
@@ -10988,9 +11204,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     end
                     local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
                     objects.name.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2)
-                    objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (state.names and state.fontSize + 1 or 0))
+                    objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (cfg.names and state.fontSize + 1 or 0))
                     objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
-                    objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (state.distance and (state.fontSize + 1) or 0))
+                    objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (cfg.distance and (state.fontSize + 1) or 0))
+                    state.updateWeaponIcon(shapes, weaponName, boxValid, boxPos.X + boxSize.X / 2, boxPos.Y + height + 3 + (cfg.distance and (state.fontSize + 1) or 0) + (objects.weapon.Visible and (state.fontSize + 1) or 0))
                     objects.health.Position = Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
                     local flagOffset = 0
                     for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do
@@ -11002,19 +11219,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
                         objects.flagKd.Visible, objects.flagVisible.Visible, objects.flagDesync.Visible, objects.flagTransparent.Visible = false, false, false, false
                     end
                     if not boxValid then objects.name.Visible, objects.secondaryName.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false, false end
-                    shapes.box.Visible = state.espBox and boxValid
-                    shapes.boxFill.Visible = state.espBoxFill and boxValid
-                    shapes.boxOutline.Visible = state.espBox and (state.espBoxOutline or highKdMarked) and boxValid
+                    shapes.box.Visible = cfg.espBox and boxValid
+                    shapes.boxFill.Visible = cfg.espBoxFill and boxValid
+                    shapes.boxOutline.Visible = cfg.espBox and (cfg.espBoxOutline or highKdMarked) and boxValid
                     shapes.boxOutline.Color = highKdMarked and highKd.color or (visibleOutline and state.espStyles.boxOutline.visibleOutlineColor or state.espStyles.boxOutline.outlineColor)
                     shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
-                    shapes.box.Color, shapes.box.Transparency = state.espColor("box"), state.espBoxAlpha
-                    shapes.boxFill.Color, shapes.boxFill.Transparency = state.espColor("boxFill"), state.espFillAlpha
+                    shapes.box.Color, shapes.box.Transparency = botColor or state.espColor("box"), state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor or state.espColor("boxFill"), state.espFillAlpha
                     state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
                     state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
                     if state.espBoxGradient then shapes.box.Visible = false end
                     if state.espFillGradient then shapes.boxFill.Visible = false end
-                    shapes.healthBar.Visible, shapes.healthBack.Visible = state.espHealthBar and boxValid, state.espHealthBar and boxValid
+                    shapes.healthBar.Visible, shapes.healthBack.Visible = cfg.espHealthBar and boxValid, cfg.espHealthBar and boxValid
                     if shapes.healthBar.Visible then
                         local x = boxPos.X - 5
                         shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
@@ -11030,18 +11247,18 @@ Library:Connection(RunService.RenderStepped, function(dt)
                         local line = shapes.lines[index]
                         local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
                         line.Visible = false
-                        if state.espSkeleton and a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                        if cfg.espSkeleton and a and b and a:IsA("BasePart") and b:IsA("BasePart") then
                             local pa, va = camera:WorldToViewportPoint(a.Position)
                             local pb, vb = camera:WorldToViewportPoint(b.Position)
                             if va and vb and pa.Z > 0 and pb.Z > 0 then
                                 line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
-                                line.Color, line.Transparency, line.Visible = state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+                                line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
                             end
                         end
                     end
                 end
             end
-            if state.espChams and state.esp and character and humanoid and humanoid.Health > 0 then
+            if cfg.espChams and espEnabled and character and humanoid and humanoid.Health > 0 then
                 if not shapes.chams then
                     shapes.chams = Instance.new("Highlight")
                     shapes.chams.Name = "GamesenseHighlight"
@@ -11049,9 +11266,9 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     shapes.chams.FillTransparency = 0.6
                     shapes.chams.Parent = Library.UI.ScreenGUI
                 end
-                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, state.espColor("chamsFill"), state.espColor("chamsOutline")
+                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, botColor or state.espColor("chamsFill"), botColor or state.espColor("chamsOutline")
                 shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
-                shapes.chams.DepthMode = state.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
+                shapes.chams.DepthMode = cfg.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
                 shapes.chams.FillTransparency = state.espChamsAlpha
                 shapes.chams.Enabled = shown
             elseif shapes.chams then
@@ -11061,6 +11278,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 for _, obj in pairs(objects) do obj.Visible = false end
                 shapes.box.Visible, shapes.boxFill.Visible, shapes.boxOutline.Visible = false, false, false
                 shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
+                if shapes.weaponIcon then shapes.weaponIcon.Visible = false end
                 state.updateHealthGlow(shapes, false, 0)
                 state.updateHealthGradient(shapes, false, 0)
                 state.updateEspBoxGradient(shapes, false, false, nil, nil)
@@ -11072,28 +11290,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
         state.visualTimers.lastWorld = now
         local seen = {}
-        local function mark(model, corpse)
-            if not model:IsA("Model") then return end
-            local humanoid = model:FindFirstChildOfClass("Humanoid")
-            local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model.PrimaryPart
-            if not humanoid or not root or (not corpse and humanoid.Health <= 0) then return end
-            seen[model] = true
-            local object = worldOverlay[model]
-            if not object then object = drawing("Text", {Center = true, Visible = false}); worldOverlay[model] = object end
-            local position, visible = camera:WorldToViewportPoint(root.Position)
-            local distance = (camera.CFrame.Position - root.Position).Magnitude
-            object.Visible = visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance)
-            if object.Visible then
-                local name = corpse and (model.Name .. "'s corpse") or model.Name
-                local text = state.names and name or ""
-                if state.distance then text = text .. " [" .. math.floor(distance) .. " studs]" end
-                if state.health and not corpse then text = text .. " " .. math.floor(humanoid.Health) .. " HP" end
-                object.Text, object.Position = text, Vector2.new(position.X, position.Y)
-                object.Color, object.Size, object.Outline, object.Font = state.color, state.fontSize, state.outline, state.espFont
-            end
-        end
         local zones = Workspace:FindFirstChild("AiZones")
-        if state.npcs and zones then for _, zone in ipairs(zones:GetChildren()) do for _, model in ipairs(zone:GetChildren()) do mark(model, false) end end end
         local dropped = Workspace:FindFirstChild("DroppedItems")
         if dropped then for _, model in ipairs(dropped:GetChildren()) do
             if model:IsA("Model") then

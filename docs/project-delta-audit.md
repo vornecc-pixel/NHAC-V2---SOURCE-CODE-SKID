@@ -84,7 +84,20 @@ difference flags; corpse-specific formatting plus dropped item, exit, vehicle,
 and MI24V markers from the original workspace paths. The observation flags
 are not evidence of cheating. Added inventory appearance/drag options and an
 incrementally populated source-item multiselect with config-pending support.
-World-object icons and exact Backtrack gradient rotation, bot ESP matrix and
-full source equivalence remain incomplete. Compile and focused Luau mocks
+World-object icons, exact Backtrack gradient rotation and the complete bot ESP
+style matrix remain incomplete, as does full source equivalence. Compile and focused Luau mocks
 pass; actual object paths, Drawing behavior, item replication, and performance
 still require a live-game test.
+
+## NPC rendering and movement checkpoint
+
+AiZones humanoid models now use the shared player renderer instead of a separate
+text-only label. Separate NPC controls cover names, distance, health, weapon,
+box, fill, outline, bar, skeleton, highlight and base color; other advanced
+styles are still shared with players. Weapon icons use the source
+ItemsList/ItemProperties/ItemIcon path and hide when no icon is available.
+Added Backtrack-derived long jump, jump height, slope and gravity controls,
+reversible swimming-state suppression and opt-in local Health/Drowning
+remote interception. These are local/experimental and may be overridden or
+rejected by the game; no server-side result or bypass is guaranteed. Mocks
+cover tracking, cleanup, configuration and hook scope; live testing is pending.
