@@ -5383,7 +5383,7 @@ do -- Library
                     Name = "Preview Section",
                     Side = "Left",
                     Fill = false,
-                    Size = UDim2.new(1, 0, 0, 40),
+                    Size = 40,
                     ParentOptions = {},
                     Icon = nil,
                     Parent = nil,
@@ -7280,7 +7280,7 @@ local function stopDesync()
     end
     desync.root, desync.humanoid, desync.real, desync.frozen, desync.autoRotate = nil, nil, nil, nil, nil
 end
-local combat = Combat:Section({Name = "Anti-aim and desync", Fill = true})
+local combat = Combat:Section({Name = "Anti-aim and desync", Fill = false})
 combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
     if v then
         local hook, err = installPositionHook()
@@ -7352,6 +7352,123 @@ Library:Connection(RunService.Heartbeat, function()
     end
     desync.spoofed = true
 end, "experimental desync")
+
+-- Project Delta FPS updateClient settings, adapted from Pin.Reta.
+-- Applied lazily and only to existing settings fields; unavailable executors
+-- leave these options off instead of installing an unverified global hook.
+local gunSettings = {rapid = false, delay = 0.05, instantAim = false, fireModes = false}
+local wrappedFrameworks = {}
+local savedGunFields = setmetatable({}, {__mode = "k"})
+local function restoreGunFields()
+    for settings, saved in pairs(savedGunFields) do
+        for key, value in pairs(saved) do pcall(function() settings[key] = value end) end
+        savedGunFields[settings] = nil
+    end
+end
+local function cleanupGunFrameworks()
+    restoreGunFields()
+    for _, entry in ipairs(wrappedFrameworks) do
+        pcall(function() if rawget(entry.owner, "updateClient") == entry.wrapper then entry.owner.updateClient = entry.original end end)
+    end
+    table.clear(wrappedFrameworks)
+end
+local function installGunFrameworks()
+    if #wrappedFrameworks > 0 then return true end
+    if type(getgc) ~= "function" then return false, "getgc is unavailable" end
+    local ok, objects = pcall(getgc, true)
+    if not ok or type(objects) ~= "table" then return false, "Could not inspect the Project Delta FPS framework" end
+    for _, owner in pairs(objects) do
+        if type(owner) == "table" then
+            local original = rawget(owner, "updateClient")
+            if type(original) == "function" then
+                local wrapper = function(...)
+                    local settings = select(1, ...)
+                    if type(settings) == "table" then
+                        local saved = savedGunFields[settings]
+                        local function setExisting(key, value)
+                            if rawget(settings, key) == nil then return end
+                            if not saved then saved = {}; savedGunFields[settings] = saved end
+                            if saved[key] == nil then saved[key] = settings[key] end
+                            settings[key] = value
+                        end
+                        local ok, err = pcall(function()
+                            if gunSettings.rapid then setExisting("FireRate", gunSettings.delay) end
+                            if gunSettings.instantAim then setExisting("AimInSpeed", 0); setExisting("AimOutSpeed", 0) end
+                            if gunSettings.fireModes then setExisting("FireModes", {"Auto", "Semi"}) end
+                        end)
+                        if not ok then warn("[gamesense] weapon settings: " .. tostring(err)) end
+                    end
+                    return original(...)
+                end
+                local setOk = pcall(function() owner.updateClient = wrapper end)
+                if setOk and rawget(owner, "updateClient") == wrapper then
+                    table.insert(wrappedFrameworks, {owner = owner, original = original, wrapper = wrapper})
+                end
+            end
+        end
+    end
+    return #wrappedFrameworks > 0, "No writable Project Delta updateClient function was found; enter the game before enabling"
+end
+local weaponMods = Combat:Section({Name = "Weapon settings", Side = "Right", Fill = false})
+local function setGunOption(flag, name, value)
+    if value then
+        local ok, err = installGunFrameworks()
+        if not ok then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+    end
+    restoreGunFields()
+    gunSettings[name] = value
+end
+weaponMods:Toggle({Name = "Rapid fire", Flag = "gun_rapid", Callback = function(v) setGunOption("gun_rapid", "rapid", v) end})
+weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 0.5, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
+weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
+weaponMods:Toggle({Name = "Unlock fire modes", Flag = "gun_fire_modes", Callback = function(v) setGunOption("gun_fire_modes", "fireModes", v) end})
+
+-- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.
+-- Wrap table members only while enabled; cached function references may not be affected.
+local springState = {recoil = false, bob = false}
+local springHooks = {}
+local function cleanupSprings()
+    for _, entry in ipairs(springHooks) do
+        pcall(function()
+            if rawget(entry.owner, "shove") == entry.shoveWrapper then entry.owner.shove = entry.shove end
+            if rawget(entry.owner, "update") == entry.updateWrapper then entry.owner.update = entry.update end
+        end)
+    end
+    table.clear(springHooks)
+end
+local function installSprings()
+    if #springHooks > 0 then return true end
+    if type(getgc) ~= "function" then return false, "getgc is unavailable" end
+    local ok, objects = pcall(getgc, true)
+    if not ok or type(objects) ~= "table" then return false, "Could not inspect spring tables" end
+    for _, owner in pairs(objects) do
+        if type(owner) == "table" then
+            local shove, update = rawget(owner, "shove"), rawget(owner, "update")
+            if type(shove) == "function" and type(update) == "function" then
+                local shoveWrapper = function(...) if springState.recoil then return true end; return shove(...) end
+                local updateWrapper = function(...) if springState.bob then return Vector3.zero end; return update(...) end
+                local changed = pcall(function() owner.shove = shoveWrapper; owner.update = updateWrapper end)
+                if changed and rawget(owner, "shove") == shoveWrapper and rawget(owner, "update") == updateWrapper then
+                    table.insert(springHooks, {owner=owner, shove=shove, update=update, shoveWrapper=shoveWrapper, updateWrapper=updateWrapper})
+                else
+                    pcall(function() if rawget(owner, "shove") == shoveWrapper then owner.shove = shove end end)
+                    pcall(function() if rawget(owner, "update") == updateWrapper then owner.update = update end end)
+                end
+            end
+        end
+    end
+    return #springHooks > 0, "No writable spring tables found; enter the game before enabling"
+end
+local function setSpringOption(flag, option, value)
+    if value then
+        local ok, err = installSprings()
+        if not ok then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+    end
+    springState[option] = value
+    if not springState.recoil and not springState.bob then cleanupSprings() end
+end
+weaponMods:Toggle({Name = "No recoil (spring)", Flag = "gun_no_recoil", Callback = function(v) setSpringOption("gun_no_recoil", "recoil", v) end})
+weaponMods:Toggle({Name = "No gun bob (spring)", Flag = "gun_no_bob", Callback = function(v) setSpringOption("gun_no_bob", "bob", v) end})
 
 local overlay = {}
 local playerShapes = {}
@@ -7425,6 +7542,71 @@ playersSection:Button({Name = "Stop spectating", Callback = function()
     local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
     if humanoid and Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = humanoid end
 end})
+
+-- Visible camera aim and target selection. This is not silent aim.
+local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
+    npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500}
+local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
+local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
+targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
+targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
+targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
+targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
+targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
+targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
+targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
+targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = {"Head", "HumanoidRootPart"}, Default = "Head", Callback = function(v) targeting.part = v end})
+targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
+targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
+local function visibleTarget(camera, character, part)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local ignored = {camera}
+    if Client.Character then table.insert(ignored, Client.Character) end
+    local noCollision = Workspace:FindFirstChild("NoCollision")
+    if noCollision then table.insert(ignored, noCollision) end
+    params.FilterDescendantsInstances, params.IgnoreWater = ignored, true
+    local result = Workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, params)
+    return not result or result.Instance:IsDescendantOf(character)
+end
+local function findAimTarget(camera)
+    local center = camera.ViewportSize / 2
+    local best, bestDistance, bestPriority = nil, math.huge, false
+    local chosen = targeting.prioritize and playerList:Get() or nil
+    local function consider(character, prioritized)
+        if not character then return end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local part = character:FindFirstChild(targeting.part)
+        if not humanoid or humanoid.Health <= 0 or not part or not part:IsA("BasePart") then return end
+        if (part.Position - camera.CFrame.Position).Magnitude > targeting.maxDistance then return end
+        local position, onScreen = camera:WorldToViewportPoint(part.Position)
+        if not onScreen or position.Z <= 0 then return end
+        local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
+        if targeting.useFov and distance > targeting.fov then return end
+        if targeting.visibility and not visibleTarget(camera, character, part) then return end
+        if (prioritized and not bestPriority) or (prioritized == bestPriority and distance < bestDistance) then
+            best, bestDistance, bestPriority = part, distance, prioritized
+        end
+    end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Client then consider(player.Character, chosen ~= nil and player.Name == chosen) end
+    end
+    local zones = targeting.npcs and Workspace:FindFirstChild("AiZones")
+    if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do consider(npc, false) end end end
+    return best
+end
+Library:Connection(RunService.RenderStepped, function(dt)
+    local camera = Workspace.CurrentCamera
+    if not camera then if targetCircle then targetCircle.Visible = false end; return end
+    if targetCircle then
+        targetCircle.Visible = targeting.showFov
+        targetCircle.Position, targetCircle.Radius = camera.ViewportSize / 2, targeting.fov
+    end
+    if targeting.enabled and not UserInputService:GetFocusedTextBox() and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+        local part = findAimTarget(camera)
+        if part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
+    end
+end, "Project Delta target selection")
 
 local movement = Misc:Section({Name = "Movement", Fill = true})
 local originalWalkSpeeds = setmetatable({}, {__mode = "k"})
@@ -7646,6 +7828,9 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
+    cleanupGunFrameworks()
+    springState.recoil, springState.bob = false, false
+    cleanupSprings()
     clearWaterPlatform()
     restoreHitSounds()
     restoreWalkSpeed()
@@ -7653,6 +7838,7 @@ Library.Unload = function(self)
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     if inventoryText then pcall(function() inventoryText:Remove() end) end
+    if targetCircle then pcall(function() targetCircle:Remove() end) end
     for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end
     for _, object in pairs(outlineLines) do pcall(function() object:Remove() end) end
     local camera = Workspace.CurrentCamera
