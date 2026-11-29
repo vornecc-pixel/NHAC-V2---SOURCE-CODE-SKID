@@ -8984,6 +8984,63 @@ do
         manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
     end, "drowning remote tracking")
 end
+-- Backtrack repeats Consume FireServer calls; defer copies until the original
+-- namecall has returned so observing it cannot corrupt another hook's method.
+do
+    local function installMultiUseHook()
+        local env, key = getgenv(), "__gamesense_delta_multiuse_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil end
+        local manager = {enabled = false, count = 3, generation = 0, installed = false, client = nil, storage = nil, last = -math.huge}
+        local original
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if not manager.enabled or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(object) == "Instance" and object.Name == "Consume" then
+                local generation, count = manager.generation, manager.count
+                pcall(task.defer, function()
+                    if not manager.enabled or manager.generation ~= generation then return end
+                    local valid = false
+                    pcall(function()
+                        local character = manager.client and manager.client.Character
+                        local remotes = manager.storage and manager.storage:FindFirstChild("Remotes")
+                        valid = object:IsA("RemoteEvent") and ((character and object:IsDescendantOf(character)) or (remotes and object:IsDescendantOf(remotes)))
+                    end)
+                    local now = os.clock()
+                    if not valid or now - manager.last < 0.1 then return end
+                    manager.last = now
+                    for _ = 2, count do
+                        if not manager.enabled or manager.generation ~= generation then break end
+                        pcall(function() object:FireServer() end)
+                    end
+                end)
+                setnamecallmethod(method)
+            end
+            return original(object, ...)
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    movement:Toggle({Name = "Multi use (experimental)", Flag = "multi_use", Callback = function(v)
+        if v then
+            local manager = installMultiUseHook()
+            if not manager then warn("[Overtonight] Multi use requires namecall hook APIs"); Library.Flags.multi_use:Set(false); return end
+            state.multiUse = manager
+            manager.client, manager.storage = Client, ReplicatedStorage
+            manager.count = state.multiUseCount or 3
+        end
+        if state.multiUse then
+            state.multiUse.generation += 1
+            state.multiUse.enabled = v
+        end
+    end})
+    movement:Slider({Name = "Multi use total attempts", Flag = "multi_use_count", Min = 2, Max = 4, Default = 3, Callback = function(v)
+        state.multiUseCount = math.clamp(math.floor(v), 2, 4)
+        if state.multiUse then state.multiUse.count = state.multiUseCount end
+    end})
+    movement:Label({Message = "Multi use sends extra Consume requests; server acceptance varies"})
+end
 -- Backtrack's DroppedItems/Remotes.Take pickup path, opt-in and rate-limited.
 do
     local pickup = {enabled = false, interval = 1, range = 8, lastScan = 0, attempted = setmetatable({}, {__mode = "k"})}
@@ -11942,6 +11999,7 @@ Library.Unload = function(self)
     if state.extraMovement then state.extraMovement.clear() end
     if state.waterPhysics then state.waterPhysics.restore() end
     if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
+    if state.multiUse then state.multiUse.enabled = false; state.multiUse.generation += 1; state.multiUse.client, state.multiUse.storage = nil, nil end
     if freecamDistance then pcall(function() freecamDistance:Remove() end) end
     if state.botEsp then state.botEsp.clear() end
     for player in pairs(overlay) do removePlayer(player) end

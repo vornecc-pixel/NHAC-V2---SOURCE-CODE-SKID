@@ -227,3 +227,16 @@ off-screen; it does not establish server damage registration. Geometry,
 projection and fading are covered by focused mocks. Roblox Drawing behavior,
 feedback timing and the previously reported damage issue remain unverified in
 game. Full source integration remains incomplete.
+
+## Multi-use follow-up
+
+Added opt-in Backtrack-inspired multi-use: a game-originated `Consume`
+FireServer call is forwarded unchanged, then up to three extra zero-argument
+requests are deferred, matching the source's repeat-call convention. Copies
+are restricted to RemoteEvents under the current character or replicated
+Remotes folder, rate-limited, and cancelled on disable/unload. This sends real
+server requests and may consume items; successful repeated use is not assumed.
+Focused mocks cover forwarding, scope, rate limiting and cancellation. The
+actual Consume location, server behavior and hook interactions still need live
+Roblox testing; this narrower scope may exclude a legitimate game remote.
+Full integration and the reported damage-registration issue remain unverified.

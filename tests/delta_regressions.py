@@ -573,7 +573,7 @@ local game={}; local state={}; local controls={}; local movement={Toggle=functio
 local callback; local Library={Flags={},Connection=function(_,_,f) callback=f end}; local RunService={Heartbeat={}}
 local remote={IsA=function(_,s) return s=='RemoteEvent' end}; local health={FindFirstChild=function(_,n) return n=='Drowning' and remote end}
 local Client={Character={FindFirstChild=function(_,n) return n=='Health' and health end}}
-''', fragment('-- Backtrack blocks the local Health/Drowning remote', "\n-- Backtrack's DroppedItems/Remotes.Take pickup path"), '''
+''', fragment('-- Backtrack blocks the local Health/Drowning remote', "\n-- Backtrack repeats Consume FireServer calls;"), '''
 controls.no_drown(true); callback(); assert(state.drownHook.remote==remote); assert(installed(remote,250)==nil and calls==0)
 assert(installed({},1)=='forwarded' and calls==1); caller=true; assert(installed(remote,1)=='forwarded' and calls==2)
 caller=false; controls.no_drown(false); assert(installed(remote,1)=='forwarded' and calls==3)
@@ -968,4 +968,41 @@ callback(); assert(markerLines[1].Visible and markerLines[1].Color=='white' and 
 visible=false; callback(); assert(not markerLines[1].Visible)
 feedback.markerPosition='Screen center'; callback(); assert(markerLines[1].Visible and markerLines[1].From.X==378)
 now=11.1; callback(); assert(not markerLines[1].Visible)
+''')
+
+run('multi use scoped deferred replay and unload cancellation', '''
+local env,hook,queue={},nil,{}
+local method,caller='FireServer',false
+local now=5; local os={clock=function() return now end}
+local game={}; local state={}; local remotes={}; local character={}
+local Client={Character=character}; local ReplicatedStorage={FindFirstChild=function(_,name) if name=='Remotes' then return remotes end end}
+local function getgenv() return env end
+local function typeof(o) return type(o)=='table' and o.instance and 'Instance' or type(o) end
+local function newcclosure(f) return f end
+local function getnamecallmethod() return method end
+local function setnamecallmethod(m) method=m end
+local function checkcaller() return caller end
+local calls={}; local function original(obj,...) table.insert(calls,table.pack(obj,...)); return 'result',nil,42 end
+local function hookmetamethod(_,_,f) hook=f; return original end
+local task={defer=function(f) table.insert(queue,f) end}
+local callbacks={}; local movement={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() end}
+local Library={Flags={}}; local function warn() end
+local function remote(name,parent)
+ local r={instance=true,Name=name,parent=parent,sent=0}; function r:IsA(c) return c=='RemoteEvent' end
+ function r:IsDescendantOf(p) return self.parent==p end
+ function r:FireServer(...) assert(select('#',...)==0); self.sent+=1 end
+ return r
+end
+local function drain() local q=queue; queue={}; for _,f in ipairs(q) do f() end end
+''', fragment('-- Backtrack repeats Consume FireServer calls;', "-- Backtrack's DroppedItems/Remotes.Take pickup path"), '''
+callbacks.multi_use_count(4); callbacks.multi_use(true)
+local good=remote('Consume',character); local other=remote('ProjectileInflict',remotes); local unrelated=remote('Consume',{})
+local a,b,c=hook(good,1,nil,3); assert(a=='result' and b==nil and c==42 and #calls==1 and calls[1].n==4 and good.sent==0)
+drain(); assert(good.sent==3)
+now=6; hook(unrelated); drain(); assert(unrelated.sent==0)
+hook(other); drain(); assert(other.sent==0)
+caller=true; hook(good); caller=false; drain(); assert(good.sent==3)
+hook(good); callbacks.multi_use(false); drain(); assert(good.sent==3)
+callbacks.multi_use(true); now=7; hook(good); drain(); assert(good.sent==6)
+now=7.01; hook(good); drain(); assert(good.sent==6)
 ''')
