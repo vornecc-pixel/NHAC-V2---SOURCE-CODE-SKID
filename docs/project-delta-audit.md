@@ -529,3 +529,22 @@ feedback/damage issue and appearance issues require live verification. Mocks
 cover texture selection, emission, cleanup scheduling, marker geometry, sound
 restoration, grouping and color callbacks; compiler and regression suite pass.
 Full three-source integration remains incomplete.
+
+## ESP presentation batch
+
+Added independent font choices for the name, secondary name, distance, weapon
+and health text, and for each of the five world ESP categories (corpse, dropped
+item, vehicle, exit and helicopter). Each world category also has an optional
+independent text size. Global font and size remain the default. The available
+fonts are the executor's four Drawing fonts rather than Backtrack's full font
+library; NPCs currently share player text settings.
+
+Added a linear animated health bar with duration, optional background and
+outline with independent colors, an optional three-color segmented gradient,
+health-number placement and a separate glow color. Added FOV line thickness.
+Health animation is a local display approximation, not server data; the
+three-color setting applies to the existing segmented gradient. Mocks cover
+font fallback/category controls, health interpolation, character replacement,
+colors and outline lifecycle. Compilation and regression tests pass; Drawing
+support, live performance and actual game rendering remain unverified. These
+are individual presentation controls, not a claim of complete source parity.

@@ -265,6 +265,7 @@ local Color3={new=function(r,g,b) return {r=r,g=g,b=b} end,fromRGB=function(r,g,
 local state={color='global'}; local controls={}; local visual={}
 function visual:Toggle(o) controls[o.Flag]=o.Callback end
 function visual:Slider(o) controls[o.Flag]=o.Callback end
+function visual:Dropdown(o) controls[o.Flag]=o.Callback end
 function visual:Label(o) return {ColorPicker=function(_,p) controls[p.Flag]=p.Callback end} end
 ''', fragment('-- Pin.Reta exposes independent opacity', '\n-- Player material chams'), '''
 assert(state.espColor('name')=='global' and state.espStyles.distance.opacity==1)
@@ -275,6 +276,7 @@ controls.esp_chams_outline_transparency(80); assert(state.espChamsOutlineAlpha==
 controls.esp_text_outline_name(false); assert(not state.espStyles.name.outline and state.espStyles.distance.outline)
 local accent={r=0.6}; controls.esp_outline_visible_color_name(accent); assert(state.espStyles.name.visibleOutlineColor==accent)
 controls.esp_separate_colors(false); assert(state.espColor('name')=='global')
+controls.esp_font_name('UI'); controls.esp_font_distance('Plex'); assert(state.espStyles.name.font==0 and state.espStyles.distance.font==2); controls.esp_font_name('Global'); assert(state.espStyles.name.font==nil)
 ''')
 
 run('ESP health glow reuse and cleanup', '''
@@ -391,7 +393,7 @@ assert(state.formatEspDistance(300)=='99m'); state.espDistanceUnit='Studs'; stat
 
 run('world ESP categories and corpse formatting', '''
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}
-local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function(d) return tostring(d)..'st' end}
 local worldOverlay={}; local Client={Name='Me'}
 local function drawing(_,props) return props end
@@ -400,10 +402,12 @@ local function point(x) return setmetatable({x=x},vec) end
 local model={Name='Me',Parent=true}; function model:IsA(t) return t=='Model' end; function model:GetPivot() return {Position=point(20)} end
 local camera={CFrame={Position=point(0)},WorldToViewportPoint=function() return {X=100,Y=200,Z=1},true end}; local seen={}
 ''', fragment('-- Backtrack world categories', '\nlocal display = Visuals:Section'), '''
-controls.world_distance_corpse(true); controls.world_corpse_self(true); state.worldEsp.mark(model,'corpse',camera,seen)
-local text=worldOverlay[model]; assert(seen[model] and text.Visible and text.Text=="Me's corpse [20st]" and text.Color==state.worldEsp.selfColor)
+controls.world_font_corpse('Plex'); controls.world_custom_size_corpse(true); controls.world_size_corpse(22); controls.world_distance_corpse(true); controls.world_corpse_self(true); state.worldEsp.mark(model,'corpse',camera,seen)
+local text=worldOverlay[model]; assert(seen[model] and text.Visible and text.Text=="Me's corpse [20st]" and text.Color==state.worldEsp.selfColor and text.Font==2 and text.Size==22)
+controls.world_font_corpse('Global'); controls.world_custom_size_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(text.Font==0 and text.Size==14)
 controls.world_name_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(text.Text=='20st')
 controls.world_distance_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(not text.Visible)
+for _,kind in ipairs({'corpse','item','vehicle','exit','heli'}) do controls['world_font_'..kind]('System'); controls['world_custom_size_'..kind](true); controls['world_size_'..kind](25); local font,size=state.worldEsp.textStyle(state.worldEsp.styles[kind],0,14); assert(font==1 and size==25) end
 controls.world_name_corpse(true); controls.world_esp_range(10); state.worldEsp.mark(model,'corpse',camera,seen); assert(not text.Visible)
 ''')
 
@@ -1277,7 +1281,7 @@ camera.WorldToViewportPoint=function() return {X=140,Y=160,Z=-1},false end; fail
 
 run('world ESP icons replicated and custom asset lifecycle', '''
 local Color3={new=function() return 'white' end,fromRGB=function() return 'colored' end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
-local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function() return 'dist' end}; local worldOverlay={}; local Client={Name='Me'}
 local function drawing(_,o) return o end; local images={}; local Instance={new=function() local x={Destroy=function(self) self.destroyed=true end}; table.insert(images,x); return x end}; local Library={UI={ScreenGUI={}}}
 local itemIcon={Image='rbxassetid://123',IsA=function(_,c) return c=='ImageLabel' end}; local props={FindFirstChild=function(_,n) if n=='ItemIcon' then return itemIcon end end}; local item={FindFirstChild=function(_,n) if n=='ItemProperties' then return props end end}; local items={FindFirstChild=function(_,n) if n=='Rifle' then return item end end}; local ReplicatedStorage={FindFirstChild=function(_,n) if n=='ItemsList' then return items end end}
@@ -1534,4 +1538,19 @@ local sound={Name='FireSound',SoundId='original',Volume=0.8,PlaybackSpeed=1.2,Pa
 gunAudio.enabled=true; gunAudio.replacementPitch=0.7; applyAudio(sound); assert(sound.SoundId==gunAudioIds.oof and sound.PlaybackSpeed==0.7)
 sound.Volume=0.4; restoreAudio(); assert(sound.SoundId=='original' and sound.PlaybackSpeed==1.2 and sound.Volume==0.4)
 gunAudio.enabled=false; gunAudio.gunVolume=50; applyAudio(sound); assert(sound.Volume==0.2 and sound.PlaybackSpeed==1.2); gunAudio.gunVolume=100; applyAudio(sound); assert(sound.Volume==0.4)
+''')
+
+run('health presentation animation colors and outline lifecycle', '''
+local function color(value) return {value=value,Lerp=function(self,other,t) return color(self.value+(other.value-self.value)*t) end} end
+local Color3={new=function() return color(0) end,fromRGB=function(r,g,b) return color((r+g+b)/255) end}; local controls={}; local state={espHealthThickness=2}
+local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local created={}; local function drawing(kind,props) table.insert(created,props); return props end
+''', fragment('-- Backtrack-inspired health-bar presentation', '-- Player material chams'), '''
+local health=state.healthOptions; local shapes={healthBack={From='top',To='bottom'}}; local char={}; assert(health.ratio(shapes,char,1,0)==1)
+controls.esp_health_animate(true); assert(health.ratio(shapes,char,0,1)==1); assert(math.abs(health.ratio(shapes,char,0,1.1)-0.5)<0.001); assert(health.ratio(shapes,char,0,1.3)==0)
+assert(health.ratio(shapes,{},0.7,1.4)==0.7); controls.esp_health_animate(false); assert(health.ratio(shapes,char,0.3,2)==0.3)
+local low,mid,high=color(0),color(0.8),color(1); controls.esp_health_middle_color(mid); controls.esp_health_middle(true); assert(health.color(low,high,0.5).value==0.8)
+controls.esp_health_bar_outline(true); health.updateOutline(shapes,true); assert(#created==1 and created[1].Visible and created[1].From=='top' and created[1].Thickness==6)
+controls.esp_health_bar_outline(false); health.updateOutline(shapes,true); assert(not created[1].Visible); controls.esp_health_background(false); assert(not health.background)
+controls.esp_health_position('Center'); assert(health.position=='Center'); controls.esp_health_glow_custom(true); assert(health.glowColorEnabled)
 ''')

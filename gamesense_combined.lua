@@ -8062,7 +8062,7 @@ local skeletonLinks = {
 local function removeShapes(player)
     local shapes = playerShapes[player]
     if not shapes then return end
-    for _, name in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack"}) do
+    for _, name in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline"}) do
         if shapes[name] then pcall(function() shapes[name]:Remove() end) end
     end
     for _, line in ipairs(shapes.lines) do pcall(function() line:Remove() end) end
@@ -8117,7 +8117,7 @@ function state.updateHealthGlow(shapes, enabled, ratio)
             local thickness = math.max(1, (state.espGlowSize or 5) * i / 6)
             local opacity = 0.3 - i * 0.04
             line.From, line.To = shapes.healthBar.From, shapes.healthBar.To
-            line.Color, line.Thickness, line.Transparency = shapes.healthBar.Color, thickness, opacity
+            line.Color, line.Thickness, line.Transparency = (state.healthOptions and state.healthOptions.glowColorEnabled) and state.healthOptions.glowColor or shapes.healthBar.Color, thickness, opacity
             top.Position, bottom.Position = line.To, line.From
             top.Radius, bottom.Radius = thickness / 2, thickness / 2
             top.Color, bottom.Color = line.Color, line.Color
@@ -8142,7 +8142,7 @@ function state.updateHealthGradient(shapes, enabled, ratio)
         if segment.Visible then
             -- healthBar.To is already clipped to the current health fraction.
             segment.From, segment.To = bar.From:Lerp(bar.To, lower / ratio), bar.From:Lerp(bar.To, upper / ratio)
-            segment.Color, segment.Thickness = low:Lerp(high, (lower + upper) / 2), state.espHealthThickness
+            segment.Color, segment.Thickness = state.healthOptions and state.healthOptions.color(low, high, (lower + upper) / 2) or low:Lerp(high, (lower + upper) / 2), state.espHealthThickness
         end
     end
 end
@@ -8423,7 +8423,10 @@ do
             local object = style[spec[1]]
             if object then
                 object.Visible = not not (visible and style[spec[2]])
-                if object.Visible then object.Position, object.Radius, object.Color, object.Transparency = position, radius, style[spec[3]], style[spec[4]] end
+                if object.Visible then
+                    object.Position, object.Radius, object.Color, object.Transparency = position, radius, style[spec[3]], style[spec[4]]
+                    if spec[1] == "outlineObject" then object.Thickness = (targeting.fovThickness or 1) + 2 end
+                end
             end
         end
     end
@@ -8437,6 +8440,7 @@ end
 targetingSection:Toggle({Name = "FOV glow", Flag = "aim_fov_glow", Callback = function(v) targeting.fovGlow = v end})
 targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_intensity", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) targeting.glowIntensity = v end})
 targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
+targetingSection:Slider({Name = "FOV line thickness", Flag = "aim_fov_thickness", Min = 1, Max = 5, Default = 1, Callback = function(v) targeting.fovThickness = v end})
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
 targetingSection:Toggle({Name = "Target friendlies", Flag = "aim_target_friendlies", Callback = function(v) state.targetPolicy.targetFriendlies = v end})
@@ -9099,6 +9103,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     if targetCircle then
         targetCircle.Visible = targeting.showFov
+        targetCircle.Thickness = targeting.fovThickness or 1
         targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
         targeting.fovStyle.update(targetCircle.Position, targetCircle.Radius, targeting.showFov)
         for i, circle in ipairs(fovGlow) do
@@ -10446,6 +10451,12 @@ do
         state.espStyles[key].color = default
         visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = default, Callback = function(v) state.espStyles[key].color = v end})
     end
+    -- Backtrack allows an independent font for each text component.
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}}) do
+        local label, key = spec[1], spec[2]
+        local item = state.espStyles[key]
+        visual:Dropdown({Name = label .. " font", Flag = "esp_font_" .. key, Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v) item.font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
+    end
     for _, spec in ipairs({{"K/D flag", "flagKd"}, {"Visible flag", "flagVisible"}, {"Position difference flag", "flagDesync"}, {"Transparent head flag", "flagTransparent"}}) do
         local label, key = spec[1], spec[2]
         local style = state.espStyles[key]
@@ -10472,6 +10483,50 @@ do
     function state.espColor(key)
         return state.espSeparateColors and state.espStyles[key].color or state.color
     end
+end
+
+-- Backtrack-inspired health-bar presentation, opt-in except the existing background.
+do
+    local health = {animate = false, duration = 0.2, background = true, backgroundColor = Color3.new(0, 0, 0), outline = false,
+        outlineColor = Color3.fromRGB(100, 100, 100), middleEnabled = false, middleColor = Color3.fromRGB(255, 255, 0), position = "Left", glowColorEnabled = false, glowColor = Color3.new(1, 1, 1)}
+    state.healthOptions = health
+    function health.ratio(shapes, character, target, now)
+        local cache = shapes.healthAnimation
+        if not cache or cache.character ~= character or not health.animate then
+            shapes.healthAnimation = {character = character, from = target, target = target, start = now}
+            return target
+        end
+        local progress = math.clamp((now - cache.start) / math.max(health.duration, 0.01), 0, 1)
+        local current = cache.from + (cache.target - cache.from) * progress
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
+        return current
+    end
+    function health.color(low, high, fraction)
+        if not health.middleEnabled then return low:Lerp(high, fraction) end
+        if fraction <= 0.5 then return low:Lerp(health.middleColor, fraction * 2) end
+        return health.middleColor:Lerp(high, (fraction - 0.5) * 2)
+    end
+    function health.updateOutline(shapes, visible)
+        if health.outline and visible and not shapes.healthOutline then shapes.healthOutline = drawing("Line", {Visible = false, ZIndex = 1}) end
+        local line = shapes.healthOutline
+        if not line then return end
+        line.Visible = not not (visible and health.outline)
+        if line.Visible then
+            line.From, line.To = shapes.healthBack.From, shapes.healthBack.To
+            line.Thickness, line.Color = state.espHealthThickness + 4, health.outlineColor
+        end
+    end
+    visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
+    visual:Slider({Name = "Health animation duration", Flag = "esp_health_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) health.duration = v end})
+    visual:Toggle({Name = "Health bar background", Flag = "esp_health_background", Default = true, Callback = function(v) health.background = v end})
+    visual:Label({Message = "Health background color"}):ColorPicker({Flag = "esp_health_background_color", Default = health.backgroundColor, Callback = function(v) health.backgroundColor = v end})
+    visual:Toggle({Name = "Health bar outline", Flag = "esp_health_bar_outline", Callback = function(v) health.outline = v end})
+    visual:Label({Message = "Health bar outline color"}):ColorPicker({Flag = "esp_health_bar_outline_color", Default = health.outlineColor, Callback = function(v) health.outlineColor = v end})
+    visual:Toggle({Name = "Three-color health gradient", Flag = "esp_health_middle", Callback = function(v) health.middleEnabled = v end})
+    visual:Label({Message = "Health middle color"}):ColorPicker({Flag = "esp_health_middle_color", Default = health.middleColor, Callback = function(v) health.middleColor = v end})
+    visual:Dropdown({Name = "Health number position", Flag = "esp_health_position", Content = {"Left", "Center"}, Default = "Left", Callback = function(v) health.position = v end})
+    visual:Toggle({Name = "Custom health glow color", Flag = "esp_health_glow_custom", Callback = function(v) health.glowColorEnabled = v end})
+    visual:Label({Message = "Health glow color"}):ColorPicker({Flag = "esp_health_glow_color", Default = health.glowColor, Callback = function(v) health.glowColor = v end})
 end
 
 -- Player material chams, independent of the Highlight and local viewmodel.
@@ -10557,12 +10612,18 @@ do
         heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
     }
     state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), highlightSelf = false, icons = {}}
+    function state.worldEsp.textStyle(style, fallbackFont, fallbackSize)
+        return style.font ~= nil and style.font or fallbackFont, style.fontSize or fallbackSize
+    end
     section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
     for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
         local label, key = spec[1], spec[2]
         local style = styles[key]
         if key ~= "corpse" then section:Toggle({Name = label .. " ESP", Flag = "world_esp_" .. key, Callback = function(v) style.enabled = v end}) end
         style.icon, style.iconAsset, style.iconColor, style.iconSize = false, "", Color3.new(1, 1, 1), 18
+        section:Dropdown({Name = label .. " font", Flag = "world_font_" .. key, Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v) style.font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
+        section:Toggle({Name = label .. " custom text size", Flag = "world_custom_size_" .. key, Callback = function(v) style.fontSize = v and (style.chosenSize or 14) or nil end})
+        section:Slider({Name = label .. " text size", Flag = "world_size_" .. key, Min = 10, Max = 30, Default = 14, Callback = function(v) style.chosenSize = v; if style.fontSize then style.fontSize = v end end})
         section:Toggle({Name = label .. " icon", Flag = "world_icon_" .. key, Callback = function(v) style.icon = v end})
         section:TextBox({Name = label .. " icon asset ID", Flag = "world_icon_asset_" .. key, Default = "", Callback = function(v)
             local id = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
@@ -10614,7 +10675,7 @@ do
         if shown then
             icon.Image, icon.ImageColor3, icon.ImageTransparency = image, own and state.worldEsp.selfColor or style.iconColor, 1 - style.opacity
             icon.Size = UDim2.fromOffset(style.iconSize, style.iconSize)
-            icon.Position = UDim2.fromOffset(point.X, point.Y + ((style.name or style.distance) and (state.fontSize + 3) or 0))
+            icon.Position = UDim2.fromOffset(point.X, point.Y + ((style.name or style.distance) and ((style.fontSize or state.fontSize) + 3) or 0))
         end
     end
     function state.worldEsp.mark(object, kind, camera, seen)
@@ -10643,7 +10704,8 @@ do
         if state.espTextCase and state.espTextCase ~= "Original" then label = state.formatEspCase(label) end
         text.Text, text.Position = label, Vector2.new(point.X, point.Y)
         text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, style.opacity
-        text.Size, text.Outline, text.Font = state.fontSize, style.outline, state.espFont
+        text.Font, text.Size = state.worldEsp.textStyle(style, state.espFont, state.fontSize)
+        text.Outline = style.outline
         pcall(function() text.OutlineColor = style.outlineColor end)
     end
 end
@@ -13133,7 +13195,7 @@ Library:Connection(RunService.RenderStepped, function()
                         if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
                         local style = state.espStyles[key]
                         obj.Color, obj.Transparency = botColor or state.espColor(key), style.opacity
-                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, state.espFont
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, style.font ~= nil and style.font or state.espFont
                         -- Some Drawing implementations do not expose OutlineColor.
                         pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
                     end
@@ -13153,12 +13215,14 @@ Library:Connection(RunService.RenderStepped, function()
                         if boxValid then boxPos, boxSize, height = projectedPos, projectedSize, projectedSize.Y end
                     end
                     local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                    if state.healthOptions then ratio = state.healthOptions.ratio(shapes, character, ratio, now) end
                     objects.name.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2)
                     objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (cfg.names and state.fontSize + 1 or 0))
                     objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
                     objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (cfg.distance and (state.fontSize + 1) or 0))
                     state.updateWeaponIcon(shapes, weaponName, boxValid, boxPos.X + boxSize.X / 2, boxPos.Y + height + 3 + (cfg.distance and (state.fontSize + 1) or 0) + (objects.weapon.Visible and (state.fontSize + 1) or 0))
-                    objects.health.Position = Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
+                    objects.health.Center = not not (state.healthOptions and state.healthOptions.position == "Center")
+                    objects.health.Position = state.healthOptions and state.healthOptions.position == "Center" and Vector2.new(boxPos.X - 5, boxPos.Y + height * (1 - ratio) - state.fontSize / 2) or Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
                     local flagOffset = 0
                     for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do
                         local flag = objects[key]
@@ -13186,10 +13250,16 @@ Library:Connection(RunService.RenderStepped, function()
                         local x = boxPos.X - 5
                         shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
                         shapes.healthBack.Thickness = state.espHealthThickness + 2
+                        if state.healthOptions then
+                            shapes.healthBack.Visible = state.healthOptions.background
+                            shapes.healthBack.Color = state.healthOptions.backgroundColor
+                            state.healthOptions.updateOutline(shapes, true)
+                        end
                         shapes.healthBar.From, shapes.healthBar.To = Vector2.new(x, boxPos.Y + height), Vector2.new(x, boxPos.Y + height * (1 - ratio))
                         shapes.healthBar.Color = state.espSeparateColors and state.espStyles.healthBottom.color:Lerp(state.espStyles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
                         shapes.healthBar.Thickness = state.espHealthThickness
                     end
+                    if state.healthOptions and not (cfg.espHealthBar and boxValid) then state.healthOptions.updateOutline(shapes, false) end
                     state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
                     state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
@@ -13232,6 +13302,7 @@ Library:Connection(RunService.RenderStepped, function()
                 for _, obj in pairs(objects) do obj.Visible = false end
                 shapes.box.Visible, shapes.boxFill.Visible, shapes.boxOutline.Visible = false, false, false
                 shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
+                if shapes.healthOutline then shapes.healthOutline.Visible = false end
                 if shapes.weaponIcon then shapes.weaponIcon.Visible = false end
                 state.updateHealthGlow(shapes, false, 0)
                 state.updateHealthGradient(shapes, false, 0)
@@ -13244,7 +13315,7 @@ Library:Connection(RunService.RenderStepped, function()
                 for _, object in pairs(objects) do pcall(function() object.Visible = false end) end
                 local shapes = playerShapes[player]
                 if shapes then
-                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "weaponIcon"}) do
+                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline", "weaponIcon"}) do
                         if shapes[key] then pcall(function() shapes[key].Visible = false end) end
                     end
                     for _, key in ipairs({"lines", "healthSegments", "boxGradient", "fillGradient", "boxGlow"}) do
