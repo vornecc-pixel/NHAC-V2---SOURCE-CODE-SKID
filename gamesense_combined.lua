@@ -8649,7 +8649,7 @@ end})
 targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
 -- Pin.Reta tracer styles, rendered locally from the shot's chosen origin.
 -- These show the intended client path, not server-confirmed ballistics.
-local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}}
+local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1}
 local function clearTracers()
     for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
     table.clear(tracer.active)
@@ -8664,8 +8664,9 @@ local function emitTracer(aimPart, target, manipulatedOrigin)
         local part = Instance.new("Part")
         part.Size, part.Transparency, part.Anchored = Vector3.new(0.05, 0.05, 0.05), 1, true
         part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
-        part.CFrame, part.Parent = CFrame.new(position), folder
+        part.CFrame, part.Parent = tracer.style == "Backtrack" and (endpoint - origin).Magnitude > 0.001 and CFrame.new(position, position + (endpoint - origin)) or CFrame.new(position), folder
         local attachment = Instance.new("Attachment"); attachment.Parent = part
+        if tracer.style == "Backtrack" then attachment.CFrame = CFrame.Angles(0, math.pi / 2, 0) end
         return attachment
     end
     local from, to = anchor(origin), anchor(endpoint)
@@ -8684,7 +8685,15 @@ local function emitTracer(aimPart, target, manipulatedOrigin)
     elseif tracer.style == "Tracer 2" then
         beam.Color = ColorSequence.new(tracer.color, tracer.color2)
         table.insert(beams, makeBeam(tracer.thickness * 2, ColorSequence.new(tracer.color2)))
+    elseif tracer.style == "Backtrack" then
+        local textures = {DNA = "rbxassetid://119094363918228", Energy = "rbxassetid://6091329339", Laser = "rbxassetid://7136858729", Lightning = "rbxassetid://7151778302", Neon = "rbxassetid://2950987173", Pulsing = "rbxassetid://5889875399"}
+        beam.Color = ColorSequence.new(tracer.color, tracer.color2)
+        beam.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - tracer.opacity1), NumberSequenceKeypoint.new(1, 1 - tracer.opacity2)})
+        beam.Texture, beam.TextureSpeed, beam.TextureMode = textures[tracer.texture] or textures.Neon, tracer.textureSpeed, Enum.TextureMode.Wrap
+        local function curve(value) return tracer.randomCurve and (math.random(0, 1) == 0 and -math.abs(value) or math.abs(value)) or value end
+        beam.CurveSize0, beam.CurveSize1, beam.Segments = curve(tracer.curve1), curve(tracer.curve2), tracer.segments
     end
+    if #tracer.active >= 100 then pcall(function() table.remove(tracer.active, 1):Destroy() end) end
     table.insert(tracer.active, folder)
     for _, effect in ipairs(beams) do
         TweenService:Create(effect, TweenInfo.new(tracer.lifetime, Enum.EasingStyle.Linear), {Width0 = 0, Width1 = 0}):Play()
@@ -8705,7 +8714,15 @@ targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_t
     tracer.enabled = v
     if not v then if bulletHook then bulletHook.onBullet = nil end; clearTracers() end
 end})
-targetingSection:Dropdown({Name = "Tracer style", Flag = "tracer_style", Content = {"Tracer 1", "Tracer 2", "Beam"}, Default = "Tracer 1", Callback = function(v) tracer.style = v end})
+targetingSection:Dropdown({Name = "Tracer style", Flag = "tracer_style", Content = {"Tracer 1", "Tracer 2", "Beam", "Backtrack"}, Default = "Tracer 1", Callback = function(v) tracer.style = v end})
+targetingSection:Dropdown({Name = "Backtrack tracer texture", Flag = "tracer_texture", Content = {"DNA", "Energy", "Laser", "Lightning", "Neon", "Pulsing"}, Default = "Neon", Callback = function(v) tracer.texture = v end})
+targetingSection:Slider({Name = "Tracer texture speed", Flag = "tracer_texture_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.textureSpeed = v end})
+targetingSection:Toggle({Name = "Randomize tracer curves", Flag = "tracer_random_curve", Callback = function(v) tracer.randomCurve = v end})
+targetingSection:Slider({Name = "Tracer near curve", Flag = "tracer_curve1", Min = -20, Max = 20, Decimal = 0.1, Default = 0, Callback = function(v) tracer.curve1 = v end})
+targetingSection:Slider({Name = "Tracer far curve", Flag = "tracer_curve2", Min = -20, Max = 20, Decimal = 0.1, Default = 0, Callback = function(v) tracer.curve2 = v end})
+targetingSection:Slider({Name = "Tracer curve segments", Flag = "tracer_segments", Min = 1, Max = 75, Default = 10, Callback = function(v) tracer.segments = math.floor(v) end})
+targetingSection:Slider({Name = "Tracer start opacity", Flag = "tracer_opacity1", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) tracer.opacity1 = v / 100 end})
+targetingSection:Slider({Name = "Tracer end opacity", Flag = "tracer_opacity2", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) tracer.opacity2 = v / 100 end})
 targetingSection:Label({Message = "Tracer second color"}):ColorPicker({Flag = "tracer_color2", Default = tracer.color2, Callback = function(v) tracer.color2 = v end})
 targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
 targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})

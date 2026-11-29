@@ -304,3 +304,15 @@ means a large physics displacement can prevent return to the saved position.
 These options physically move the local character and may be unsafe or rejected
 by the server; test only deliberately. Focused mocks cover pulses, timeout,
 cancellation and ownership, not live physics, replication or anti-cheat.
+
+## Backtrack tracer options
+
+Added a separate Backtrack-inspired beam tracer style with the source texture
+IDs, two colors and endpoint opacities, near/far curves, optional curve sign
+randomization, segment count and texture speed. Existing Pin.Reta styles and
+manipulated-origin selection remain available. Active tracer folders are
+capped at 100 and are cleaned up on disable/unload. The beam is a local
+visualization of the intended path, not a server-confirmed projectile. Mocks
+cover settings, manipulated origin and bounded cleanup; actual curve direction,
+texture availability and rendering need Roblox testing. Full integration and
+the damage-registration report remain unresolved.

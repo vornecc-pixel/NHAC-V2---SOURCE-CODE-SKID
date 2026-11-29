@@ -1171,3 +1171,20 @@ p.update(3,false,false,false); callbacks.target_peek(true); p.update(4,false,tru
 p.update(4.1,false,true,true); assert(not p.active and root.CFrame==old)
 p.update(5,false,false,false); p.update(6,true,false,false); root.CFrame=CFrame.new(Vector3.new(0,99,0)); p.stop(); assert(root.Position.y==99)
 ''')
+
+run('Backtrack tracer curves texture opacity and bounded cleanup', '''
+local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.abs(t.x) end end; vec.__add=function(a,b) return setmetatable({x=a.x+b.x},vec) end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end; vec.__mul=function(a,b) return setmetatable({x=a.x*b},vec) end
+local function v(x) return setmetatable({x=x},vec) end
+local records={}; local Instance={new=function(c) local o={class=c}; function o:Destroy() self.destroyed=true end; table.insert(records,o); return o end}
+local Vector3={new=function(x) return v(x) end}; local CFrame={new=function(p,look) return {position=p,look=look} end,Angles=function() return 'rotated' end}
+local Color3={new=function() return 'white' end,fromRGB=function() return 'green' end}; local ColorSequence={new=function(a,b) return {a,b} end}
+local NumberSequence={new=function(x) return x end}; local NumberSequenceKeypoint={new=function(t,x) return {t,x} end}
+local Enum={TextureMode={Wrap='wrap'},EasingStyle={Linear='linear'}}; local TweenInfo={new=function() return {} end}; local TweenService={Create=function() return {Play=function() end} end}
+local Workspace={}; local Debris={AddItem=function() end}; local task={delay=function() end}
+''', fragment('local tracer = {enabled = false', 'targetingSection:Toggle({Name = "Bullet tracer'), '''
+tracer.enabled=true; tracer.style='Backtrack'; tracer.texture='DNA'; tracer.curve1=-3; tracer.curve2=4; tracer.segments=20; tracer.opacity1=0.8; tracer.opacity2=0.4
+local aim={Position=v(1),CFrame={LookVector=v(1)}}; local target={Position=v(10)}; emitTracer(aim,target,v(4))
+local beam=records[6]; assert(beam.Texture=='rbxassetid://119094363918228' and beam.CurveSize0==-3 and beam.CurveSize1==4 and beam.Segments==20)
+assert(math.abs(beam.Transparency[1][2]-0.2)<0.001 and math.abs(beam.Transparency[2][2]-0.6)<0.001 and records[2].CFrame.position.x==4 and records[3].CFrame=='rotated')
+for i=1,100 do emitTracer(aim,target,v(4)) end; assert(#tracer.active==100 and records[1].destroyed); clearTracers(); assert(#tracer.active==0)
+''')
