@@ -1409,10 +1409,13 @@ m.aimOriginMode='Pin.Reta'; wrapped({},'ammo',aim); assert(seen.origin.x==10 and
 ''')
 
 run('Tomboy-inspired highlight color and pulse effects', '''
-local state={espChamsAlpha=0.6,espChamsOutlineAlpha=0.2}; local controls={}; local visual={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}; local Color3={fromHSV=function(h,s,v) return {h=h,s=s,v=v} end}
+local state={espChamsAlpha=0.6,espChamsOutlineAlpha=0.2}; local controls={}; local visual={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}; local Color3={fromHSV=function(h,s,v) return {h=h,s=s,v=v} end,fromRGB=function(r,g,b) return {r=r,g=g,b=b} end}; local Enum={HighlightDepthMode={AlwaysOnTop="top"}}
 ''', fragment('-- Tomboy-inspired optional animated/health-reactive Highlight chams', 'visual:Toggle({Name = "Use account name"'), '''
 local effects=state.chamsEffects; local h={FillColor='original',FillTransparency=0.6,OutlineTransparency=0.2}
 effects.apply(h,50,100,0); assert(h.FillColor=='original' and h.FillTransparency==0.6)
 controls.esp_chams_effect('Health'); controls.esp_chams_saturation(40); effects.apply(h,50,100,0); assert(math.abs(h.FillColor.h-1/6)<0.001 and h.FillColor.s==0.4)
 controls.esp_chams_effect('Rainbow'); controls.esp_chams_pulse(true); controls.esp_chams_outline_pulse(true); effects.apply(h,20,100,0); assert(h.FillColor.h==0 and h.FillTransparency>0.6 and h.OutlineTransparency>0.2)
+controls.esp_chams_effect('Static'); controls.esp_chams_split(true); controls.esp_chams_occluded_color('hidden'); h.FillColor='base'; effects.apply(h,20,100,0,false); assert(h.FillColor=='hidden' and h.DepthMode=='top')
+h.FillColor='base'; controls.esp_chams_effect('Team'); effects.apply(h,20,100,0,true,'team'); assert(h.FillColor=='team')
+controls.esp_chams_strobe(true); effects.apply(h,20,100,0.3,true,'team'); assert(h.FillTransparency==1)
 ''')

@@ -441,3 +441,17 @@ chams modes and other source-specific behaviors have not been fully ported or
 verified. Mock tests and compilation do not establish in-game behavior, server
 registration, executor compatibility or anti-cheat bypass; full three-source
 parity remains incomplete.
+
+## Tomboy chams follow-up
+
+Added optional visibility-split coloring, team color mode and fill strobing to
+the existing Highlight chams. Visibility split uses the same per-character,
+quarter-second raycast cache as the ESP visible flag, and forces AlwaysOnTop
+while enabled. Rainbow and health colors take precedence over the split;
+split takes precedence over team color when occluded. Team color falls back to
+the configured fill for NPCs. Strobe takes precedence over fill pulse while
+it is off. These are local Highlight effects, not the original material pass;
+visibility and actual rendering need in-game verification. The replicated item
+finder already exists in this build, despite the preceding comparison listing
+it among incomplete Tomboy behaviors; its UI and display differ from Tomboy's.
+Full source integration remains incomplete.

@@ -10198,19 +10198,25 @@ visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback
 visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
 -- Tomboy-inspired optional animated/health-reactive Highlight chams.
 do
-    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, speed = 2, saturation = 1}
+    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, strobe = false, split = false, occludedColor = Color3.fromRGB(255, 50, 50), speed = 2, saturation = 1}
     state.chamsEffects = effects
-    function effects.apply(highlight, health, maxHealth, now)
+    function effects.apply(highlight, health, maxHealth, now, visible, teamColor)
         if effects.colorMode == "Rainbow" then highlight.FillColor = Color3.fromHSV((now * 0.15) % 1, effects.saturation, 1)
         elseif effects.colorMode == "Health" then
             local ratio = math.clamp(health / math.max(maxHealth, 1), 0, 1)
             highlight.FillColor = Color3.fromHSV(ratio / 3, effects.saturation, 1)
-        end
+        elseif effects.split and not visible then highlight.FillColor = effects.occludedColor
+        elseif effects.colorMode == "Team" and teamColor then highlight.FillColor = teamColor end
         local phase = (math.sin(now * effects.speed) + 1) / 2
         if effects.pulse then highlight.FillTransparency = math.clamp(state.espChamsAlpha + (1 - state.espChamsAlpha) * phase * 0.8, 0, 0.99) end
+        if effects.strobe and math.floor(now * effects.speed * 2) % 2 == 1 then highlight.FillTransparency = 1 end
         if effects.outlinePulse then highlight.OutlineTransparency = math.clamp(state.espChamsOutlineAlpha + (1 - state.espChamsOutlineAlpha) * phase * 0.8, 0, 0.99) end
+        if effects.split then highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end
     end
-    visual:Dropdown({Name = "Chams color effect", Flag = "esp_chams_effect", Content = {"Static", "Rainbow", "Health"}, Default = "Static", Callback = function(v) effects.colorMode = v end})
+    visual:Dropdown({Name = "Chams color effect", Flag = "esp_chams_effect", Content = {"Static", "Rainbow", "Health", "Team"}, Default = "Static", Callback = function(v) effects.colorMode = v end})
+    visual:Toggle({Name = "Chams visibility split", Flag = "esp_chams_split", Callback = function(v) effects.split = v end})
+    visual:Label({Message = "Occluded chams color"}):ColorPicker({Flag = "esp_chams_occluded_color", Default = effects.occludedColor, Callback = function(v) effects.occludedColor = v end})
+    visual:Toggle({Name = "Strobe chams fill", Flag = "esp_chams_strobe", Callback = function(v) effects.strobe = v end})
     visual:Toggle({Name = "Pulse chams fill", Flag = "esp_chams_pulse", Callback = function(v) effects.pulse = v end})
     visual:Toggle({Name = "Pulse chams outline", Flag = "esp_chams_outline_pulse", Callback = function(v) effects.outlinePulse = v end})
     visual:Slider({Name = "Chams pulse speed", Flag = "esp_chams_pulse_speed", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) effects.speed = v end})
@@ -12906,7 +12912,7 @@ Library:Connection(RunService.RenderStepped, function()
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", cfg.weapon and weaponName ~= nil
                     objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), cfg.distance
                     objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
-                    if (state.espVisibleOutline or state.espStyles.flagVisible.enabled) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
+                    if (state.espVisibleOutline or state.espStyles.flagVisible.enabled or (cfg.espChams and state.chamsEffects.split)) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
                         local targetPart = character:FindFirstChild("Head") or root
                         local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
                         shapes.visibilityCharacter, shapes.visibilityTime = character, now
@@ -13020,7 +13026,10 @@ Library:Connection(RunService.RenderStepped, function()
                 shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
                 shapes.chams.DepthMode = cfg.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
                 shapes.chams.FillTransparency = state.espChamsAlpha
-                if state.chamsEffects then state.chamsEffects.apply(shapes.chams, humanoid.Health, humanoid.MaxHealth, now) end
+                if state.chamsEffects then
+                    local teamColor = not isNpc and player.TeamColor and player.TeamColor.Color or nil
+                    state.chamsEffects.apply(shapes.chams, humanoid.Health, humanoid.MaxHealth, now, shapes.isVisible, teamColor)
+                end
                 shapes.chams.Enabled = shown
             elseif shapes.chams then
                 shapes.chams.Enabled = false
