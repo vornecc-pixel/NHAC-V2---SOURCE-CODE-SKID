@@ -174,3 +174,12 @@ audio is muted and restored rather than forcibly stopping it; property
 restoration respects subsequent external changes. The highlight does not change
 weapon textures or projectile hooks. Focused mocks pass, but paths and actual
 visual effects require live verification. Full source parity is still incomplete.
+
+## Hit impact and whiz follow-up
+
+Added a Backtrack-inspired hit-position marker with material, color, opacity
+and lifetime controls, driven by the existing deferred projectile observer and
+client confirmation sounds. It is not a general ballistic impact trace or
+proof of server damage. Added a reversible volume override for replicated
+`SFX/Whiz` sound templates. Focused mocks cover opt-in behavior, bounded
+marker cleanup and volume restoration; gameplay and audio remain unverified.

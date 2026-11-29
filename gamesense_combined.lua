@@ -10038,6 +10038,45 @@ do
     end, "game UI removals")
 end
 
+-- Backtrack whiz volume override on the replicated SFX/Whiz templates.
+do
+    local whiz = {enabled = false, volume = 0.5, saved = setmetatable({}, {__mode = "k"})}
+    state.whiz = whiz
+    function whiz.clear()
+        for sound, saved in pairs(whiz.saved) do
+            pcall(function() if sound.Parent and sound.Volume == saved.applied then sound.Volume = saved.original end end)
+            whiz.saved[sound] = nil
+        end
+    end
+    function whiz.update()
+        if not whiz.enabled then whiz.clear(); return end
+        local sfx = ReplicatedStorage:FindFirstChild("SFX")
+        local folder = sfx and sfx:FindFirstChild("Whiz")
+        local seen = {}
+        if folder then for _, sound in ipairs(folder:GetChildren()) do
+            if sound:IsA("Sound") then
+                seen[sound] = true
+                local saved = whiz.saved[sound]
+                if not saved then saved = {original = sound.Volume}; whiz.saved[sound] = saved
+                elseif sound.Volume ~= saved.applied then saved.original = sound.Volume end
+                sound.Volume, saved.applied = whiz.volume, whiz.volume
+            end
+        end end
+        for sound, saved in pairs(whiz.saved) do
+            if not seen[sound] then
+                pcall(function() if sound.Parent and sound.Volume == saved.applied then sound.Volume = saved.original end end)
+                whiz.saved[sound] = nil
+            end
+        end
+    end
+    deltaVisuals:Toggle({Name = "Override bullet whiz volume", Flag = "whiz_override", Callback = function(v) whiz.enabled = v; whiz.update() end})
+    deltaVisuals:Slider({Name = "Bullet whiz volume", Flag = "whiz_volume", Min = 0, Max = 2, Decimal = 0.1, Default = 0.5, Callback = function(v) whiz.volume = v; whiz.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not whiz.enabled or os.clock() - (whiz.last or 0) < 0.5 then return end
+        whiz.last = os.clock(); whiz.update()
+    end, "bullet whiz volume")
+end
+
 -- Reversible world settings. Only capture values when an option first takes
 -- control, so changing a slider does not corrupt the original snapshot.
 local Lighting = game:GetService("Lighting")
@@ -10723,7 +10762,8 @@ end, "client skin display")
 -- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
-    pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100}
+    pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100,
+    impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {}}
 local hitLogHook
 local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
@@ -10738,6 +10778,8 @@ end
 local function clearFeedback()
     for _, log in ipairs(feedback.active) do removeLog(log) end
     table.clear(feedback.active); table.clear(feedback.pending)
+    for _, object in ipairs(feedback.impactActive) do pcall(function() object:Destroy() end) end
+    table.clear(feedback.impactActive)
     for _, line in ipairs(markerLines) do line.Visible = false end
     for _, line in ipairs(markerOutline) do line.Visible = false end
     feedback.lastMarker = 0
@@ -10795,8 +10837,8 @@ local function updateHitHook(flag, field, value)
         end
     end
     feedback[field] = value
-    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker or feedback.stars end
-    if not feedback.logs and not feedback.marker and not feedback.stars then clearFeedback() end
+    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker or feedback.stars or feedback.impacts end
+    if not feedback.logs and not feedback.marker and not feedback.stars and not feedback.impacts then clearFeedback() end
 end
 Library:Connection(RunService.Heartbeat, function()
     if hitLogHook and hitLogHook.enabled then hitLogHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
@@ -10804,6 +10846,13 @@ end, "hit feedback remote tracking")
 hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
 hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
 hitFeedback:Toggle({Name = "Hit stars (experimental)", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})
+-- Unlike Backtrack's target-position effect, this marker only represents an
+-- observed hit with a matching client confirmation sound; it is not server proof.
+hitFeedback:Toggle({Name = "Confirmed hit impact (experimental)", Flag = "hit_impact", Callback = function(v) updateHitHook("hit_impact", "impacts", v) end})
+hitFeedback:Dropdown({Name = "Hit impact material", Flag = "hit_impact_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "Neon", Callback = function(v) feedback.impactMaterial = v end})
+hitFeedback:Label({Message = "Hit impact color"}):ColorPicker({Flag = "hit_impact_color", Default = feedback.impactColor, Callback = function(v) feedback.impactColor = v end})
+hitFeedback:Slider({Name = "Hit impact lifetime", Flag = "hit_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) feedback.impactLifetime = v end})
+hitFeedback:Slider({Name = "Hit impact opacity", Flag = "hit_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.impactOpacity = v / 100 end})
 hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
 hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
 hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
@@ -10811,10 +10860,24 @@ hitFeedback:Dropdown({Name = "Hit log font", Flag = "hit_font", Content = {"UI",
 hitFeedback:Slider({Name = "Hit log text size", Flag = "hit_size", Min = 10, Max = 30, Default = 14, Callback = function(v) feedback.size = v end})
 hitFeedback:Slider({Name = "Hit log Y", Flag = "hit_y", Min = 0, Max = 1500, Default = 500, Callback = function(v) feedback.y = v end})
 Library:Connection(game.DescendantAdded, function(object)
-    if not (feedback.logs or feedback.marker or feedback.stars) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
+    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
     local entry = table.remove(feedback.pending, 1)
     if entry then
         addFeedback(entry, true); feedback.lastMarker = os.clock()
+        if feedback.impacts and entry.position then
+            local marker = Instance.new("Part")
+            marker.Name, marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = "OvertonightHitImpact", true, false, false, false
+            marker.Size, marker.Position = Vector3.new(0.5, 0.5, 0.5), entry.position
+            marker.Material, marker.Color, marker.Transparency = Enum.Material[feedback.impactMaterial] or Enum.Material.Neon, feedback.impactColor, 1 - feedback.impactOpacity
+            marker.Parent = Workspace:FindFirstChild("NoCollision") or Workspace
+            table.insert(feedback.impactActive, marker)
+            if #feedback.impactActive > 100 then local old = table.remove(feedback.impactActive, 1); pcall(function() old:Destroy() end) end
+            Debris:AddItem(marker, feedback.impactLifetime)
+            task.delay(feedback.impactLifetime, function()
+                local index = table.find(feedback.impactActive, marker)
+                if index then table.remove(feedback.impactActive, index) end
+            end)
+        end
         if feedback.stars and entry.position then
             local anchor = Instance.new("Part")
             anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = "GamesenseHitEffect", true, false, false, false
@@ -11454,6 +11517,7 @@ Library.Unload = function(self)
     restoreMuzzle()
     restoreMuzzleTint()
     if state.uiRemovals then state.uiRemovals.clear() end
+    if state.whiz then state.whiz.clear() end
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()

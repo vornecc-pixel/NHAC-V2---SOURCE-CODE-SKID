@@ -834,11 +834,35 @@ local decor=node({Visible=true}); local frame=node({ClassName='Frame',Background
 local main=node({Enabled=true},{MainFrame=node({}, {BackpackFrame=backpack})}); local server=node({Enabled=true}); local noInset=node({}, {MainFrame=node({}, {ScreenEffects=effects})})
 local gui=node({}, {MainGui=main,ServerInfo=server,NoInsetGui=noInset}); local Client={FindFirstChildOfClass=function() return gui end}; local blur=node({Enabled=true}); local Lighting=node({}, {InventoryBlur=blur}); local game={GetService=function() return Lighting end}
 local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,MultiBox=function(_,o) callbacks[o.Flag]=o.Callback end}; local state={}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
-''', fragment('-- Backtrack\'s local GUI removals, restricted', '\n-- Reversible world settings.'), '''
+''', fragment('-- Backtrack\'s local GUI removals, restricted', '\n-- Backtrack whiz volume override'), '''
 local r=state.uiRemovals; callbacks.ui_removals({'Visor','Gas Mask','Flashbang','Inventory Blur','Inventory Background','Inventory Decoration'})
 callbacks.ui_removals_enabled(true); assert(not visor.Visible and not helmet.Visible and not flash.Visible and gas.Volume==0 and not blur.Enabled and frame.BackgroundTransparency==1 and not decor.Visible)
 callbacks.hide_game_elements({'MainGui','ServerInfo'}); callbacks.hide_game_ui(true); assert(not main.Enabled and not server.Enabled)
 callbacks.ui_removals({'Parallax'}); assert(visor.Visible and not helmet.Visible and flash.Visible and gas.Volume==0.8 and blur.Enabled and frame.BackgroundTransparency==0.15 and decor.Visible and not parallax.Visible)
 parallax.Visible=true; callbacks.ui_removals_enabled(false); assert(parallax.Visible)
 r.clear(); assert(main.Enabled and server.Enabled and next(r.saved)==nil)
+''')
+
+run('confirmed impact markers are opt-in and bounded', '''
+local feedback={logs=false,marker=false,stars=false,impacts=true,impactColor='color',impactMaterial='Neon',impactLifetime=2,impactOpacity=0.75,impactActive={},pending={{position='pos'}}}
+local confirmedSoundIds={hit=true}; local game={DescendantAdded={}}; local callback
+local Library={Connection=function(_,_,f) callback=f end}; local Workspace={FindFirstChild=function() return nil end}
+local created={}; local Instance={new=function() local p={Destroy=function(self) self.destroyed=true end}; table.insert(created,p); return p end}
+local Vector3={new=function(x,y,z) return {x,y,z} end}; local Enum={Material={Neon='neon'}}; local Debris={AddItem=function(_,p,t) p.debris=t end}; local delayed={}; local task={delay=function(_,f) table.insert(delayed,f) end}
+local function addFeedback() end
+''', fragment('Library:Connection(game.DescendantAdded, function(object)\n    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts)', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local now = os.clock()'), '''
+local sound={SoundId='hit',IsA=function(_,s) return s=='Sound' end}; callback(sound)
+assert(#created==1 and #feedback.impactActive==1 and created[1].Position=='pos' and created[1].Transparency==0.25 and not created[1].CanQuery and created[1].debris==2)
+delayed[1](); assert(#feedback.impactActive==0)
+feedback.impacts=false; feedback.pending={{position='second'}}; callback(sound); assert(#created==1 and #feedback.pending==1)
+''')
+
+run('Backtrack whiz override restores original and external updates', '''
+local sound={Parent=true,Volume=2,IsA=function(_,kind) return kind=='Sound' end}; local list={sound}; local folder={GetChildren=function() return list end}; local sfx={FindFirstChild=function() return folder end}; local ReplicatedStorage={FindFirstChild=function() return sfx end}
+local state={}; local controls={}; local deltaVisuals={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack whiz volume override', '\n-- Reversible world settings.'), '''
+local w=state.whiz; controls.whiz_override(true); assert(sound.Volume==0.5)
+sound.Volume=1.25; w.update(); assert(sound.Volume==0.5); controls.whiz_volume(0.1); assert(sound.Volume==0.1)
+list={}; w.update(); assert(sound.Volume==1.25 and next(w.saved)==nil)
+list={sound}; w.update(); sound.Volume=1.75; controls.whiz_override(false); assert(sound.Volume==1.75)
 ''')
