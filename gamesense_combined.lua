@@ -8798,6 +8798,39 @@ targetingSection:Label({Message = "Tracer second color"}):ColorPicker({Flag = "t
 targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
 targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})
 targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
+-- Backtrack auto-shoot uses a delay, scan interval and short mouse pulse.
+-- Share the existing trigger ownership so disabling never leaves a held click.
+do
+    local auto = {enabled = false, delay = 0.01, interval = 0.2, last = -math.huge, target = nil, ready = nil, untilTime = nil}
+    targeting.autoShoot = auto
+    function auto.reset()
+        auto.target, auto.ready, auto.untilTime = nil, nil, nil
+    end
+    function auto.update(now, part, allowed)
+        if not auto.enabled or not allowed or not part then auto.reset(); return false end
+        if auto.target ~= part then auto.target, auto.ready, auto.untilTime = part, now + auto.delay, nil end
+        if auto.untilTime then
+            if now < auto.untilTime then return true end
+            auto.untilTime = nil
+            return false
+        end
+        if now >= auto.ready and now - auto.last >= math.max(auto.interval, 0.05) then
+            auto.last, auto.untilTime = now, now + 0.05
+            return true
+        end
+        return false
+    end
+    targetingSection:Toggle({Name = "Auto shoot (experimental)", Flag = "auto_shoot", Callback = function(v)
+        if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+            warn("[gamesense] Auto shoot requires mouse1press and mouse1release"); Library.Flags.auto_shoot:Set(false); return
+        end
+        auto.enabled = v
+        if not v then auto.reset(); if not targeting.trigger and not tpRequestFire then releaseTrigger() end end
+    end})
+    targetingSection:Slider({Name = "Auto shoot delay", Flag = "auto_shoot_delay", Min = 0, Max = 1, Decimal = 0.01, Default = 0.01, Callback = function(v) auto.delay = v end})
+    targetingSection:Slider({Name = "Auto shoot interval", Flag = "auto_shoot_interval", Min = 0.01, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) auto.interval = v end})
+    targetingSection:Label({Message = "Requires silent aim and visible target; sends mouse input"})
+end
 targetingSection:Toggle({Name = "Triggerbot (visible targets)", Flag = "triggerbot", Callback = function(v)
     if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
         warn("[gamesense] Triggerbot requires mouse1press and mouse1release")
@@ -8819,6 +8852,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if instantHitHook then instantHitHook.target = nil end
         if targeting.wallbang.manager then targeting.wallbang.manager.target = nil end
         targeting.currentTarget = nil
+        if targeting.autoShoot then targeting.autoShoot.reset() end
         releaseTrigger(); return
     end
     if targetCircle then
@@ -8860,12 +8894,17 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     end
     if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
-    local canShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
+    local manualShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
+    local auto = targeting.autoShoot
+    local autoAllowed = auto.enabled and targeting.silent and not focused and Library.UI.Faded and not manualShoot and part and part.Parent and visibleTarget(camera, part.Parent, part)
+    local autoShoot = auto.update(os.clock(), part, autoAllowed)
+    local canShoot = manualShoot or autoShoot
     if canShoot and not triggerHeld then
         local ok, err = pcall(mouse1press)
         if ok then triggerHeld = true else
             warn("[gamesense] triggerbot: " .. tostring(err))
             Library.Flags.triggerbot:Set(false)
+            if auto.enabled then Library.Flags.auto_shoot:Set(false) end
             if tpRequestFire and Library.Flags.tpkill_auto_trigger then Library.Flags.tpkill_auto_trigger:Set(false) end
             tpRequestFire = false
         end
@@ -10080,6 +10119,14 @@ function state.espBoundingBox(camera, character, root)
     end
     return nil
 end
+-- Backtrack text casing, optional so existing names remain unchanged by default.
+function state.formatEspCase(text)
+    if state.espTextCase == "Uppercase" then return string.upper(text) end
+    if state.espTextCase == "Lowercase" then return string.lower(text) end
+    if state.espTextCase == "Titlecase" then return (string.lower(text):gsub("(%a)([%w']*)", function(first, rest) return string.upper(first) .. rest end)) end
+    return text
+end
+visual:Dropdown({Name = "ESP text case", Flag = "esp_text_case", Content = {"Original", "Uppercase", "Lowercase", "Titlecase"}, Default = "Original", Callback = function(v) state.espTextCase = v end})
 visual:Dropdown({Name = "Distance unit", Flag = "esp_distance_unit", Content = {"Meters", "Studs"}, Default = "Meters", Callback = function(v) state.espDistanceUnit = v end})
 visual:Toggle({Name = "Show distance unit", Flag = "esp_distance_suffix", Default = true, Callback = function(v) state.espDistanceSuffix = v end})
 function state.formatEspDistance(distance)
@@ -10266,6 +10313,7 @@ do
         local label = style.name and name or ""
         if style.distance then label ..= (label ~= "" and " [" or "") .. state.formatEspDistance(distance) .. (label ~= "" and "]" or "") end
         local own = kind == "corpse" and state.worldEsp.highlightSelf and object.Name == Client.Name
+        if state.espTextCase and state.espTextCase ~= "Original" then label = state.formatEspCase(label) end
         text.Text, text.Position = label, Vector2.new(point.X, point.Y)
         text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, style.opacity
         text.Size, text.Outline, text.Font = state.fontSize, style.outline, state.espFont
@@ -12366,6 +12414,7 @@ Library.Unload = function(self)
     stopTpKill()
     tpBar:Destroy()
     releaseTrigger()
+    if targeting.autoShoot then targeting.autoShoot.enabled = false; targeting.autoShoot.reset() end
     if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
     if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
@@ -12599,6 +12648,7 @@ Library:Connection(RunService.RenderStepped, function()
                     objects.flagTransparent.Visible = not not (state.espStyles.flagTransparent.enabled and flagHead and flagHead:IsA("BasePart") and flagHead.Transparency >= 1)
                     objects.flagTransparent.Text = "Head transparent"
                     for key, obj in pairs(objects) do
+                        if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
                         local style = state.espStyles[key]
                         obj.Color, obj.Transparency = botColor or state.espColor(key), style.opacity
                         obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, state.espFont

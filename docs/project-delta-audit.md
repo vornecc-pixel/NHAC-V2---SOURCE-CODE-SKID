@@ -344,3 +344,18 @@ visibility, distance and FOV checks; an empty selection yields no target.
 Corrected the `HeadTopHitBox` casing in the picker. Mocks cover classification,
 refresh, priority and hitbox filtering, but real clan schema and targeting
 behavior require live verification. Full source integration is still incomplete.
+
+## Auto shoot and ESP text case
+
+Added Backtrack-inspired auto shoot with configurable acquisition delay and
+interval, using short simulated mouse pulses. It requires silent aim, a
+visible selected target, no focused text input, and a closed menu; it shares
+click ownership with the existing trigger/TP controls and cancels on disable or
+missing camera. It generates real mouse input and does not guarantee a
+server-accepted shot. The 50 ms pulse and frame-driven timing approximate the
+source rather than duplicating its yielding click task. Added optional Original,
+Uppercase, Lowercase and Titlecase formatting for player/NPC and world ESP
+labels; capitalization uses Lua's basic string casing. Mocks cover timing,
+cancellation and formatting. Real executor input, event timing, ESP rendering,
+and the reported damage issue still require live testing; full source parity
+remains incomplete.

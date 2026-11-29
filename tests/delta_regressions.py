@@ -382,7 +382,7 @@ local root={Position=Vector3.new(100,100,10)}
 local camera={WorldToViewportPoint=function(_,p) return p,true end}
 local part={Size=Vector3.new(2,2,2),CFrame={PointToWorldSpace=function(_,v) return root.Position+v end},IsA=function() return true end}
 local char={FindFirstChild=function(_,name) return name=='Head' and part or nil end}
-''', fragment('function state.espBoundingBox(', '\n-- Pin.Reta exposes independent opacity').split('visual:Dropdown({Name = "Distance unit"')[0] + '\n' + fragment('function state.formatEspDistance(', '\n-- Pin.Reta exposes independent opacity'), '''
+''', fragment('function state.espBoundingBox(', '\n-- Pin.Reta exposes independent opacity').split('-- Backtrack text casing, optional')[0] + '\n' + fragment('function state.formatEspDistance(', '\n-- Pin.Reta exposes independent opacity'), '''
 local pos,size=state.espBoundingBox(camera,char,root); assert(math.abs(size.Y-6)<0.001 and math.abs(size.X-4.32)<0.001)
 state.espBoxSizing='Dynamic'; state.espDynamicPadding=1; pos,size=state.espBoundingBox(camera,char,root)
 assert(pos.X==99 and pos.Y==99 and size.X==2 and size.Y==4)
@@ -1237,4 +1237,26 @@ local state={}; local playerList={}; local aimParts={'Head','UpperTorso'}; local
 assert(findAimTarget(camera)==torso); targeting.visibility=true; assert(findAimTarget(camera)==head)
 targeting.visibility=false; targeting.selectedParts={'Head'}; assert(findAimTarget(camera)==head)
 targeting.selectedParts={}; assert(findAimTarget(camera)==nil); targeting.multiParts=false; assert(findAimTarget(camera)==head)
+''')
+
+run('Backtrack auto shoot timing cancellation and click release', '''
+local targeting={trigger=false}; local tpRequestFire=false; local released=0; local function releaseTrigger() released+=1 end
+local function mouse1press() end; local function mouse1release() end
+local controls={}; local targetingSection={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local Library={Flags={}}; local function warn() end
+''', fragment('-- Backtrack auto-shoot uses a delay', 'targetingSection:Toggle({Name = "Triggerbot (visible targets)"'), '''
+local a=targeting.autoShoot; controls.auto_shoot(true); controls.auto_shoot_delay(0.1); controls.auto_shoot_interval(0.2)
+local target={}; assert(not a.update(1,target,true)); assert(a.update(1.1,target,true)); assert(a.update(1.12,target,true)); assert(not a.update(1.16,target,true))
+assert(not a.update(1.29,target,true)); assert(a.update(1.31,target,true)); assert(not a.update(1.32,target,false) and a.target==nil)
+local other={}; assert(not a.update(2,other,true)); assert(a.update(2.11,other,true)); controls.auto_shoot(false); assert(released==1 and not a.enabled and not a.untilTime)
+controls.auto_shoot(true); targeting.trigger=true; controls.auto_shoot(false); assert(released==1)
+''')
+
+run('ESP case formatting', '''
+local state={}; local controls={}; local visual={Dropdown=function(_,o) controls[o.Flag]=o.Callback end}
+''', fragment('-- Backtrack text casing, optional', 'visual:Dropdown({Name = "Distance unit"'), '''
+assert(state.formatEspCase('Alice SMG')=='Alice SMG'); controls.esp_text_case('Uppercase'); assert(state.formatEspCase('Alice SMG')=='ALICE SMG')
+controls.esp_text_case('Lowercase'); assert(state.formatEspCase('Alice SMG')=='alice smg')
+controls.esp_text_case('Titlecase'); assert(state.formatEspCase("ALICE'S CORPSE") == "Alice's Corpse")
+controls.esp_text_case('Original'); assert(state.formatEspCase('aBc')=='aBc')
 ''')
