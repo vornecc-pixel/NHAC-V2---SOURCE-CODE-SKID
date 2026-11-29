@@ -480,3 +480,31 @@ selection too, avoiding display of a previous target's origin. Drawing
 creation, states, positioning, hide and cleanup have mock coverage; actual
 Rendering and manipulation/damage require a live test. Source integration
 remains incomplete.
+
+## Backtrack transform, inventory and menu integration
+
+Added independent opt-in local-space position and rotation spoofers, static
+rotation on three axes, and independently enabled pitch, yaw and roll spin with
+speed controls. The rotation is composed with the existing desync transform;
+shot-time manipulation takes precedence. Fly, TP kill, peek, underground and
+third-person transform owners are kept from running concurrently. Spoofed
+transforms use the existing restore/index hook and remain experimental: they
+may conflict with game replication, other scripts or anti-cheat, and are not a
+verified bypass. Spin speed is frame-time normalized rather than the source's
+per-render-frame increment. Avoid enabling these while testing damage unless
+the interaction is intentional.
+
+The inventory viewer now has Backtrack-inspired Hotbar, Armor, Miscellaneous
+and Containers visibility filters based on replicated Slot and Inventory data,
+optional attachment rows, and alphabetical display sorting. Nested container
+contents still require Include clothing contents; the panel can only show
+replicated items, and the estimated value remains the whole scanned inventory,
+not just visible rows. Classification and layout approximate Backtrack rather
+than reproducing its grouped/stacked sections.
+
+Added optional menu-open blur and menu tween easing style/direction settings;
+blur is independently created and removed, and the Original easing settings
+preserve existing behavior. New helpers, preference application, cleanup,
+section classification and spoof math have focused mocks and the script
+compiles. Real executor, rendering, transform timing and server behavior remain
+untested. Full three-source integration remains incomplete.

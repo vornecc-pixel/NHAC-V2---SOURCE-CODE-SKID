@@ -259,6 +259,9 @@ do -- Library
     function Library:TweenObject(Object, Info, Goal, Callback)
         if not Object then return end
         --
+        if Library.UI.TweenStyle or Library.UI.TweenDirection then
+            Info = TweenInfo.new(Info.Time, Library.UI.TweenStyle or Info.EasingStyle, Library.UI.TweenDirection or Info.EasingDirection, Info.RepeatCount, Info.Reverses, Info.DelayTime)
+        end
         local Tween = TweenService:Create(Object, Info, Goal)
         --
         Library:Connection(Tween.Completed, Callback or function() end)
@@ -7407,6 +7410,46 @@ local function stopDesync()
     desync.root, desync.humanoid, desync.real, desync.frozen, desync.autoRotate = nil, nil, nil, nil, nil
 end
 local combat = Combat:Section({Name = "Anti-aim and desync", Fill = false})
+-- Backtrack-style independent local-space position and rotation spoofers.
+do
+    local spoofer = {position = false, rotation = false, x = 0, y = 0, z = 0,
+        pitch = 0, yaw = 0, roll = 0, spinPitch = false, spinYaw = false, spinRoll = false,
+        pitchSpeed = 1, yawSpeed = 1, rollSpeed = 1, angles = {pitch = 0, yaw = 0, roll = 0}}
+    state.transformSpoof = spoofer
+    function spoofer.apply(cf, dt)
+        if spoofer.position then cf += cf:VectorToWorldSpace(Vector3.new(spoofer.x, spoofer.y, spoofer.z)) end
+        if spoofer.rotation then
+            for _, axis in ipairs({"pitch", "yaw", "roll"}) do
+                local title = axis:sub(1, 1):upper() .. axis:sub(2)
+                if spoofer["spin" .. title] then spoofer.angles[axis] = (spoofer.angles[axis] + spoofer[axis .. "Speed"] * 60 * math.clamp(dt, 0, 0.1)) % 360 end
+            end
+            cf *= CFrame.Angles(math.rad(spoofer.spinPitch and spoofer.angles.pitch or spoofer.pitch), math.rad(spoofer.spinYaw and spoofer.angles.yaw or spoofer.yaw), math.rad(spoofer.spinRoll and spoofer.angles.roll or spoofer.roll))
+        end
+        return cf
+    end
+    for _, spec in ipairs({{"Position spoofer (experimental)", "transform_position", "position"}, {"Rotation spoofer (experimental)", "transform_rotation", "rotation"}}) do
+        local flag, key = spec[2], spec[3]
+        combat:Toggle({Name = spec[1], Flag = flag, Callback = function(v)
+            if v then
+                local hook, err = installPositionHook()
+                if not hook then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+                positionHook = hook
+            end
+            spoofer[key] = v
+            if not spoofer.position and not spoofer.rotation and not state.aaEnabled and not state.fakeLag then stopDesync() end
+        end})
+    end
+    for _, spec in ipairs({{"X", "x", -10, 10}, {"Y", "y", -4, 6}, {"Z", "z", -10, 10}}) do
+        local key = spec[2]
+        combat:Slider({Name = "Spoof position " .. spec[1], Flag = "transform_" .. key, Min = spec[3], Max = spec[4], Decimal = 0.1, Default = 0, Callback = function(v) spoofer[key] = v end})
+    end
+    for _, axis in ipairs({"pitch", "yaw", "roll"}) do
+        local title = axis:sub(1, 1):upper() .. axis:sub(2)
+        combat:Slider({Name = "Spoof " .. title, Flag = "transform_" .. axis, Min = -180, Max = 180, Default = 0, Callback = function(v) spoofer[axis] = v end})
+        combat:Toggle({Name = "Spin " .. title, Flag = "transform_spin_" .. axis, Callback = function(v) spoofer["spin" .. title] = v end})
+        combat:Slider({Name = title .. " spin speed", Flag = "transform_spin_speed_" .. axis, Min = 0.1, Max = 25, Decimal = 0.1, Default = 1, Callback = function(v) spoofer[axis .. "Speed"] = v end})
+    end
+end
 combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
     if v then
         local hook, err = installPositionHook()
@@ -7414,7 +7457,7 @@ combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
         positionHook = hook
     end
     state.aaEnabled = v
-    if not state.aaEnabled and not state.fakeLag then stopDesync() end
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 combat:Dropdown({Name = "Anti-aim mode", Flag = "aa_mode", Default = "Reverse", Content = {"Reverse", "Spin", "Random", "FlatRandom", "None"}, Callback = function(v) state.aaMode = v end})
 combat:Slider({Name = "Yaw offset", Flag = "aa_yaw", Min = -360, Max = 360, Default = 0, Callback = function(v) state.aaYaw = v end})
@@ -7428,7 +7471,7 @@ combat:Toggle({Name = "Fake lag desync", Flag = "fake_lag", Callback = function(
         positionHook = hook
     end
     state.fakeLag = v
-    if not state.aaEnabled and not state.fakeLag then stopDesync() end
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 combat:Slider({Name = "Fake lag interval", Flag = "fake_lag_interval", Min = 0.1, Max = 0.7, Decimal = 0.1, Default = 0.4, Callback = function(v) state.fakeLagInterval = v end})
 combat:Toggle({Name = "Visualize fake-lag position", Flag = "fake_lag_ghost", Callback = function(v) state.ghostEnabled = v end})
@@ -7575,9 +7618,9 @@ end
 -- Restore before physics and rendering, following the supplied Pin.Reta logic.
 Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics restore")
 Library:Connection(RunService.RenderStepped, restoreRealPosition, "desync visual restore")
-Library:Connection(RunService.Heartbeat, function()
+Library:Connection(RunService.Heartbeat, function(dt)
     local manipShot = manipulation.enabled and manipulation.origin and os.clock() - manipulation.fireTime < 0.05
-    if not state.aaEnabled and not state.fakeLag and not manipShot then
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation and not manipShot then
         if desync.root then stopDesync() end
         return
     end
@@ -7633,6 +7676,10 @@ Library:Connection(RunService.Heartbeat, function()
         root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw + math.rad(state.aaYaw), 0) * CFrame.Angles(pitch, 0, 0)
     elseif desync.frozen then
         root.CFrame = desync.frozen
+    end
+    -- Shot-time manipulation takes precedence over extra transform spoofing.
+    if not manipShot and (state.transformSpoof.position or state.transformSpoof.rotation) then
+        root.CFrame = state.transformSpoof.apply(root.CFrame, dt)
     end
     desync.spoofed = true
 end, "experimental desync")
@@ -8825,7 +8872,7 @@ targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manip
         instantHitHook.enabled = v or instantHitState
         if not v then instantHitHook.origin, instantHitHook.onFire = nil, nil end
     end
-    if not v and not state.aaEnabled and not state.fakeLag then stopDesync() end
+    if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
 targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"Tomboy", "Pin.Reta"}, Default = "Tomboy", Callback = function(v) manipulation.method = v end})
@@ -9221,8 +9268,8 @@ tpSection:Toggle({Name = "TP kill (5 seconds, experimental)", Flag = "tpkill", C
     local character, camera = Client.Character, Workspace.CurrentCamera
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled or (state.peek and state.peek.active) then
-        warn("[gamesense] Disable fly, anti-aim, fake lag, manipulation and peeking before TP kill")
+    if state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or (state.peek and state.peek.active) then
+        warn("[gamesense] Disable fly, anti-aim, transform spoofers, fake lag, manipulation and peeking before TP kill")
         Library.Flags.tpkill:Set(false); return
     end
     if os.clock() - tpKill.lastUsed < 5 or not root or not humanoid or humanoid.Health <= 0 or not camera then
@@ -9255,7 +9302,7 @@ Library:Connection(RunService.Heartbeat, function()
     if tpKill.active then
         local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
         local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
-        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled then
+        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled then
             Library.Flags.tpkill:Set(false)
             return
         end
@@ -9745,7 +9792,7 @@ movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", C
 movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
 Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
-    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
+    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
     if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
     if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
     local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
@@ -9805,7 +9852,7 @@ do
     movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
     movement:Label({Message = "Moves your character; may be rejected or unsafe"})
     Library:Connection(RunService.Heartbeat, function()
-        local blocked = state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
+        local blocked = state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
         peek.update(os.clock(), UserInputService:IsKeyDown(peek.skyKey), UserInputService:IsKeyDown(peek.targetKey), blocked)
     end, "peek pulses")
 end
@@ -9887,7 +9934,7 @@ function thirdPerson.update()
     if thirdPerson.mouseSaved == nil then thirdPerson.mouseSaved = UserInputService.MouseBehavior end
     UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
     -- Avoid fighting transform-owning options and skip vertical look vectors.
-    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
+    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
         local look = camera.CFrame.LookVector
         local horizontal = Vector3.new(look.X, 0, look.Z)
         if horizontal.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + horizontal) end
@@ -12304,6 +12351,31 @@ inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view"
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
 inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
 inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
+-- Backtrack inventory sections classified by replicated Slot attributes.
+do
+    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false}
+    state.inventoryFilters = filters
+    local armor = {ClothingHeadware=true, ClothingChestRig=true, ClothingGloves=true, ClothingMask=true, ClothingBackpack=true, ClothingLegArmor=true, ClothingPants=true, ClothingShirt=true}
+    local misc = {EquipmentGPS=true, EquipmentCompass=true, EquipmentLighter=true, EquipmentMap=true}
+    function filters.category(item)
+        local slot = item:GetAttribute("Slot")
+        if armor[slot] then return "Armor" end
+        if misc[slot] then return "Miscellaneous" end
+        if item:FindFirstChild("Inventory") then return "Containers" end
+        return "Hotbar"
+    end
+    function filters.includes(category)
+        return table.find(filters.selected, category) ~= nil
+    end
+    function filters.children(folder)
+        local children = folder:GetChildren()
+        if filters.sort then table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end) end
+        return children
+    end
+    inventorySection:MultiBox({Name = "Inventory sections", Flag = "inventory_sections", Content = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Default = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Callback = function(v) filters.selected = v end})
+    inventorySection:Toggle({Name = "Show item attachments", Flag = "inventory_attachments", Callback = function(v) filters.attachments = v end})
+    inventorySection:Toggle({Name = "Sort inventory display", Flag = "inventory_sort_display", Callback = function(v) filters.sort = v end})
+end
 inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max = 2000, Default = 200, Callback = function(v) state.inventoryX = v end})
 inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
 inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) state.inventoryScale = v end})
@@ -12523,7 +12595,7 @@ Library:Connection(RunService.Heartbeat, function()
     local inventory = (live and #live:GetChildren() > 0 and live) or replicated or live
     local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
     local items, value = {}, 0
-    local function collect(item, depth)
+    local function collect(item, depth, showItem)
         local name = item.Name
         local ref = itemList and itemList:FindFirstChild(name)
         if not ref and item:IsA("ObjectValue") and item.Value then
@@ -12539,8 +12611,17 @@ Library:Connection(RunService.Heartbeat, function()
             if iconObject:IsA("ImageLabel") or iconObject:IsA("ImageButton") then icon = iconObject.Image
             elseif iconObject:IsA("StringValue") then icon = iconObject.Value end
         end) end
-        if #items < 200 then
+        if showItem and #items < 200 then
             table.insert(items, {text = string.rep("  ", depth) .. name .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon})
+        end
+        if showItem and state.inventoryFilters.attachments then
+            local attachments = item:FindFirstChild("Attachments")
+            if attachments then for _, attachment in ipairs(state.inventoryFilters.children(attachments)) do
+                if #items >= 200 then break end
+                local attachmentName = attachment.Name
+                if attachment:IsA("ObjectValue") and attachment.Value then attachmentName = attachment.Value.Name end
+                table.insert(items, {text = string.rep("  ", depth + 1) .. "↳ " .. attachmentName})
+            end end
         end
         if state.inventoryValue then
             local price = properties and tonumber(properties:GetAttribute("Price")) or 0
@@ -12554,13 +12635,13 @@ Library:Connection(RunService.Heartbeat, function()
         end
         if state.inventoryFull and depth < 4 then
             local nested = item:FindFirstChild("Inventory")
-            if nested then for _, child in ipairs(nested:GetChildren()) do collect(child, depth + 1) end end
+            if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers")) end end
         end
     end
     if inventory then
-        for _, item in ipairs(inventory:GetChildren()) do collect(item, 0) end
+        for _, item in ipairs(state.inventoryFilters.children(inventory)) do collect(item, 0, state.inventoryFilters.includes(state.inventoryFilters.category(item))) end
     elseif character then
-        for _, item in ipairs(character:GetChildren()) do if item:IsA("Tool") then collect(item, 0) end end
+        for _, item in ipairs(state.inventoryFilters.children(character)) do if item:IsA("Tool") then collect(item, 0, state.inventoryFilters.includes("Hotbar")) end end
     end
     local title = player and player.Name or character.Name .. " corpse"
     if state.inventoryValue then title ..= " | est. " .. math.floor(value) end
@@ -12645,6 +12726,32 @@ Library:Connection(RunService.Heartbeat, function()
 end, "replicated inventory finder")
 
 local style = Settings:Section({Name = "Style", Fill = true})
+-- Backtrack-style optional menu-only blur and tween customization.
+do
+    local appearance = {blurEnabled = false, blurSize = 20, blur = nil}
+    state.menuAppearance = appearance
+    function appearance.update()
+        if appearance.blurEnabled and not Library.UI.Faded then
+            if not appearance.blur then
+                local ok, effect = pcall(Instance.new, "BlurEffect")
+                if not ok then return end
+                effect.Name, effect.Size, effect.Parent = "OvertonightMenuBlur", appearance.blurSize, Lighting
+                appearance.blur = effect
+            end
+            appearance.blur.Size = appearance.blurSize
+            appearance.blur.Enabled = true
+        elseif appearance.blur then appearance.blur.Enabled = false end
+    end
+    function appearance.clear()
+        if appearance.blur then pcall(function() appearance.blur:Destroy() end); appearance.blur = nil end
+        Library.UI.TweenStyle, Library.UI.TweenDirection = nil, nil
+    end
+    style:Toggle({Name = "Blur while menu open", Flag = "menu_blur", Callback = function(v) appearance.blurEnabled = v; appearance.update() end})
+    style:Slider({Name = "Menu blur size", Flag = "menu_blur_size", Min = 0, Max = 56, Default = 20, Callback = function(v) appearance.blurSize = v; appearance.update() end})
+    style:Dropdown({Name = "Menu tween style", Flag = "menu_tween_style", Content = {"Original", "Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Original", Callback = function(v) Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})
+    style:Dropdown({Name = "Menu tween direction", Flag = "menu_tween_direction", Content = {"Original", "In", "Out", "InOut"}, Default = "Original", Callback = function(v) Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil end})
+    Library:Connection(RunService.RenderStepped, appearance.update, "menu blur")
+end
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
@@ -12723,6 +12830,8 @@ Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
     if intro then intro.destroy() end
     state.aaEnabled, state.fakeLag = false, false
+    state.transformSpoof.position, state.transformSpoof.rotation = false, false
+    if state.menuAppearance then state.menuAppearance.clear() end
     stopDesync()
     restoreResolvedRoots()
     clearFakeLagGhosts()
