@@ -578,3 +578,54 @@ controls.no_drown(true); callback(); assert(state.drownHook.remote==remote); ass
 assert(installed({},1)=='forwarded' and calls==1); caller=true; assert(installed(remote,1)=='forwarded' and calls==2)
 caller=false; controls.no_drown(false); assert(installed(remote,1)=='forwarded' and calls==3)
 ''')
+
+run('player ESP renders strict Roblox-like players and isolates failures', '''
+local vec2={new=function(x,y) return {X=x,Y=y} end}; local Vector2=vec2
+local vector={}; vector.__index=function(t,k) if k=='Magnitude' then return 10 end end
+vector.__sub=function(a,b) return setmetatable({},vector) end
+vector.__add=function(a,b) return setmetatable({},vector) end
+local v=setmetatable({},vector); local Vector3={new=function() return v end}
+local Color3={new=function() return 'color' end,fromRGB=function() return 'color' end}
+local drawCount=0; local function drawing(_,p) drawCount+=1; p.TextBounds={X=10}; return p end
+local function text() return {TextBounds={X=10}} end
+local function objects() return {name=text(),secondaryName=text(),flagKd=text(),flagVisible=text(),flagDesync=text(),flagTransparent=text(),distance=text(),weapon=text(),health=text()} end
+local good, bad = {}, {}
+local root={Position=v}; local head={Position=v,Transparency=0,IsA=function() return true end}
+local hum={Health=75,MaxHealth=100}; local char={FindFirstChild=function(_,n) if n=='HumanoidRootPart' then return root elseif n=='Head' then return head end end,FindFirstChildOfClass=function(_,n) if n=='Humanoid' then return hum end end}
+setmetatable(good,{__index=function(_,k) if k=='Character' then return char elseif k=='Name' then return 'Good' elseif k=='DisplayName' then return 'Good' end; error('invalid member: '..k) end})
+setmetatable(bad,{__index=function() error('broken player') end})
+local realType=type; local function type(x) if x==good or x==bad then return 'userdata' end; return realType(x) end
+local a,b=objects(),objects(); local overlay={[bad]=b,[good]=a}; local playerShapes={}; local skeletonLinks={}
+local style={opacity=1,outline=true,outlineColor='black',visibleOutlineColor='black'}
+local styles={name=style,secondaryName=style,distance=style,weapon=style,health=style,flagKd={enabled=false,opacity=1,outline=true},flagVisible={enabled=false,opacity=1,outline=true},flagDesync={enabled=false,opacity=1,outline=true},flagTransparent={enabled=false,opacity=1,outline=true},boxOutline=style,skeleton=style}
+local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={},names=true,distance=true,health=true,weapon=true,outline=true,espStyles=styles,espFont=0,fontSize=14,maxDistance=1000,espBox=true,espHealthBar=true,espHealthThickness=2,espBoxAlpha=1,espFillAlpha=0.5,espColor=function() return 'color' end,formatEspDistance=function() return '10' end,updateWeaponIcon=function() end,updateEspBoxGradient=function() end,updateEspBoxGlow=function() end,updateHealthGlow=function() end,updateHealthGradient=function() end}
+local camera={CFrame={Position=v},WorldToViewportPoint=function(_,p) return {X=100,Y=(p==v and 100 or 110),Z=10},true end}; local Workspace={CurrentCamera=camera}
+-- Distinguish projected top and bottom to produce a valid box.
+local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2 and 80 or i%3==0 and 120 or 100),Z=10},true end
+local ReplicatedStorage={FindFirstChild=function() return nil end}; local Library={Errors={},Connection=function(_,_,f) f() end}; local RunService={RenderStepped={}}
+local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
+local function warn(msg) print(msg) end
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
+assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
+''')
+
+run('target line fallback and visibility', '''
+local callbacks={}; local Library={Connection=function(_,_,f) table.insert(callbacks,f) end}; local RunService={RenderStepped={}}
+local vec={}; vec.__div=function(a,b) return {X=a.X/b,Y=a.Y/b} end
+local Vector2={new=function(x,y) return {X=x,Y=y} end}
+local camera={ViewportSize=setmetatable({X=800,Y=600},vec),WorldToViewportPoint=function() return {X=500,Y=320,Z=1},true end}
+local Workspace={CurrentCamera=camera}; local targeting={line=true}; local targetLine={}; local part={Parent={},Position={}}
+local fallback=true; local function findAimTarget(_,info) if info and fallback then return part end end
+''', fragment('-- Keep the line independent from aim/trigger updates.', '\n-- error cannot permanently stop the panel from refreshing.'), '''
+callbacks[1](); assert(targetLine.Visible and targetLine.From.X==400 and targetLine.To.X==500)
+fallback=false; callbacks[1](); assert(not targetLine.Visible)
+fallback=true; targeting.line=false; callbacks[1](); assert(not targetLine.Visible)
+''')
+
+run('drawing defaults opacity explicitly', '''
+local Drawing={new=function() return {} end}
+''', fragment('local function drawing(kind, properties)', '\n-- Pin.Reta'), '''
+local o=drawing('Line',{Visible=true}); assert(o.Transparency==1 and o.Visible)
+local p=drawing('Square',{Transparency=0.3}); assert(p.Transparency==0.3)
+''')

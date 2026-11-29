@@ -101,3 +101,16 @@ reversible swimming-state suppression and opt-in local Health/Drowning
 remote interception. These are local/experimental and may be overridden or
 rejected by the game; no server-side result or bypass is guaranteed. Mocks
 cover tracking, cleanup, configuration and hook scope; live testing is pending.
+
+## Drawing update regression fix
+
+The NPC integration had accessed `isNpc` on Roblox Player instances; nonexistent
+Instance members throw, interrupting player rendering. NPC proxy checks now
+avoid reading custom fields from instances, and each player is isolated on
+error. Crosshair, player/world ESP, camera/viewmodel and watermark updates run
+in independent connections. Drawing opacity is initialized explicitly, and the
+target line has its own update with an on-screen visual-only fallback when aim
+filters find no target (this fallback does not alter the combat target). A
+missing Drawing API is reported in the UI and console. Strict-instance, drawing
+opacity, line fallback, and renderer-isolation mocks pass; Real/Roblox rendering
+still needs live verification.

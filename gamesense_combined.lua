@@ -7882,9 +7882,16 @@ local playerList
 local crosshair = {}
 local outlineLines = {}
 local initialFov = Workspace.CurrentCamera and Workspace.CurrentCamera.FieldOfView
-local drawingSupported = type(Drawing) == "table" and type(Drawing.new) == "function"
+local drawingSupported = false
+do
+    -- Some executors expose Drawing as userdata rather than a Lua table.
+    local ok, constructor = pcall(function() return Drawing and Drawing.new end)
+    drawingSupported = ok and type(constructor) == "function"
+end
 local function drawing(kind, properties)
     local object = Drawing.new(kind)
+    -- Drawing transparency is opacity (1 is opaque); executors differ in defaults.
+    object.Transparency = 1
     for key, value in pairs(properties) do object[key] = value end
     return object
 end
@@ -8605,13 +8612,6 @@ Library:Connection(RunService.RenderStepped, function(dt)
             statusFill.Color = visibleTarget(camera, part.Parent, part) and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
         end
     end
-    if targetLine then
-        targetLine.Visible = targeting.line and part ~= nil
-        if targetLine.Visible then
-            local point = camera:WorldToViewportPoint(part.Position)
-            targetLine.From, targetLine.To = camera.ViewportSize / 2, Vector2.new(point.X, point.Y)
-        end
-    end
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
     if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
@@ -8636,6 +8636,23 @@ Library:Connection(RunService.RenderStepped, function(dt)
         end
     elseif not canShoot then releaseTrigger() end
 end, "Project Delta target selection")
+
+-- Keep the line independent from aim/trigger updates. If aim filters find no
+-- target, show the closest on-screen character as a visual-only fallback.
+Library:Connection(RunService.RenderStepped, function()
+    if not targetLine then return end
+    local camera = Workspace.CurrentCamera
+    if not camera or not targeting.line then targetLine.Visible = false; return end
+    local ok, part = pcall(findAimTarget, camera)
+    if not ok or not part then
+        local fallbackOk, fallback = pcall(findAimTarget, camera, true)
+        part = fallbackOk and fallback or nil
+    end
+    if not part or not part.Parent then targetLine.Visible = false; return end
+    local point, visible = camera:WorldToViewportPoint(part.Position)
+    targetLine.Visible = visible and point.Z > 0
+    if targetLine.Visible then targetLine.From, targetLine.To = camera.ViewportSize / 2, Vector2.new(point.X, point.Y) end
+end, "target line drawing")
 
 -- Keep the HUD independent of the combat update loop so a transient aiming
 -- error cannot permanently stop the panel from refreshing.
@@ -9320,7 +9337,7 @@ local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
 visual:Toggle({Name = "Highlight high K/D (unverified)", Flag = "esp_high_kd", Callback = function(v) highKd.enabled = v end})
 visual:Label({Message = "High K/D outline"}):ColorPicker({Flag = "esp_high_kd_color", Default = highKd.color, Callback = function(v) highKd.color = v end})
 local function playerHighKd(player, now)
-    if player.isNpc or not highKd.enabled then return false end
+    if not highKd.enabled or (type(player) == "table" and player.isNpc) then return false end
     local cached = highKd.cache[player]
     if not cached or now - cached.time > 2 then
         local players = ReplicatedStorage:FindFirstChild("Players")
@@ -11080,6 +11097,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
             viewmodelJoints[joint] = nil
         end
     end
+end, "camera and viewmodel visuals")
+Library:Connection(RunService.RenderStepped, function(dt)
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
     local center = camera.ViewportSize / 2
     if drawingSupported then
         if state.crosshairPosition == "Mouse" then center = UserInputService:GetMouseLocation() end
@@ -11113,10 +11134,15 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
         crosshair.logo.Transparency = math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
     end
+end, "crosshair drawing")
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera or not drawingSupported then return end
     local now = os.clock()
     if now - state.visualTimers.lastUpdate >= state.refresh then
         state.visualTimers.lastUpdate = now
         for player, objects in pairs(overlay) do
+            local ok, err = pcall(function()
             local shapes = playerShapes[player]
             if not shapes then
                 shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 3}),
@@ -11128,12 +11154,13 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 playerShapes[player] = shapes
             end
             local character = player.Character
-            local root = character and (character:FindFirstChild("HumanoidRootPart") or (player.isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
+            local isNpc = type(player) == "table" and player.isNpc == true
+            local root = character and (character:FindFirstChild("HumanoidRootPart") or (isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local shown = false
-            local espEnabled = (player.isNpc and state.npcs) or (not player.isNpc and state.esp)
-            local cfg = player.isNpc and state.botEsp.separate and state.botEsp.settings or state
-            local botColor = player.isNpc and state.botEsp.separate and state.botEsp.color or nil
+            local espEnabled = (isNpc and state.npcs) or (not isNpc and state.esp)
+            local cfg = isNpc and state.botEsp.separate and state.botEsp.settings or state
+            local botColor = isNpc and state.botEsp.separate and state.botEsp.color or nil
             if espEnabled and root and humanoid and humanoid.Health > 0 then
                 local position, visible = camera:WorldToViewportPoint(root.Position)
                 local distance = (camera.CFrame.Position - root.Position).Magnitude
@@ -11149,7 +11176,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local holding = character:FindFirstChild("Holding")
                     if holding and holding:IsA("ObjectValue") and holding.Value then weaponName = holding.Value.Name end
                     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
-                    local dataPlayer = not player.isNpc and dataPlayers and dataPlayers:FindFirstChild(player.Name)
+                    local dataPlayer = not isNpc and dataPlayers and dataPlayers:FindFirstChild(player.Name)
                     local status = dataPlayer and dataPlayer:FindFirstChild("Status")
                     local variables = status and status:FindFirstChild("GameplayVariables")
                     local equipped = variables and variables:FindFirstChild("EquippedTool")
@@ -11285,8 +11312,30 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 state.updateEspBoxGlow(shapes, false, nil, nil)
                 for _, line in ipairs(shapes.lines) do line.Visible = false end
             end
+            end)
+            if not ok then
+                for _, object in pairs(objects) do pcall(function() object.Visible = false end) end
+                local shapes = playerShapes[player]
+                if shapes then
+                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "weaponIcon"}) do
+                        if shapes[key] then pcall(function() shapes[key].Visible = false end) end
+                    end
+                    for _, key in ipairs({"lines", "healthSegments", "boxGradient", "fillGradient", "boxGlow"}) do
+                        for _, object in ipairs(shapes[key] or {}) do pcall(function() object.Visible = false end) end
+                    end
+                    if shapes.chams then pcall(function() shapes.chams.Enabled = false end) end
+                    pcall(state.updateHealthGlow, shapes, false, 0)
+                end
+                local key = "ESP: " .. tostring(err)
+                if not Library.Errors[key] then Library.Errors[key] = true; warn("[Overtonight] " .. key) end
+            end
         end
     end
+end, "player ESP drawing")
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera or not drawingSupported then return end
+    local now = os.clock()
     if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
         state.visualTimers.lastWorld = now
         local seen = {}
@@ -11309,6 +11358,9 @@ Library:Connection(RunService.RenderStepped, function(dt)
             if not seen[model] then object:Remove(); worldOverlay[model] = nil end
         end
     end
+end, "world ESP drawing")
+Library:Connection(RunService.RenderStepped, function(dt)
+    local now = os.clock()
     if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
         state.visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
@@ -11321,8 +11373,11 @@ Library:Connection(RunService.RenderStepped, function(dt)
         for _, name in ipairs(state.watermarkFields) do if values[name] then table.insert(fields, values[name]) end end
         Library:UpdateWatermark(table.concat(fields, " | "))
     end
-end, "visual updates")
-if not drawingSupported then warn("[gamesense] Drawing API is unavailable; ESP and crosshair are disabled") end
+end, "watermark update")
+if not drawingSupported then
+    warn("[Overtonight] Drawing API is unavailable; ESP, crosshair and target line cannot render in this executor")
+    pcall(function() Library:Notify({Message = "Drawing API unavailable: ESP and target line disabled", Delay = 8}) end)
+end
 
 -- Feature loops installed. The welcome is scheduled when the interface is ready,
 -- so an unrelated later feature error cannot suppress it.
