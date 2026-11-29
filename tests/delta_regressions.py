@@ -266,7 +266,7 @@ local state={color='global'}; local controls={}; local visual={}
 function visual:Toggle(o) controls[o.Flag]=o.Callback end
 function visual:Slider(o) controls[o.Flag]=o.Callback end
 function visual:Label(o) return {ColorPicker=function(_,p) controls[p.Flag]=p.Callback end} end
-''', fragment('-- Pin.Reta exposes independent opacity', '\nlocal display = Visuals:Section'), '''
+''', fragment('-- Pin.Reta exposes independent opacity', '\n-- Player material chams'), '''
 assert(state.espColor('name')=='global' and state.espStyles.distance.opacity==1)
 controls.esp_opacity_name(25); assert(state.espStyles.name.opacity==0.25 and state.espStyles.distance.opacity==1)
 local custom={r=0.2}; controls.esp_component_name(custom); controls.esp_separate_colors(true)
@@ -309,4 +309,63 @@ for i=6,10 do assert(not created[i].Visible) end
 assert(created[1].Color.x < created[5].Color.x)
 state.updateHealthGradient(shapes,true,0.5); assert(#created==10)
 state.updateHealthGradient(shapes,false,0); for _,line in ipairs(created) do assert(not line.Visible) end
+''')
+
+run('player material chams reversible lifecycle', '''
+local state={espColor=function() return 'chams' end}
+local Enum={Material={Neon='neon',ForceField='force',Glass='glass',SmoothPlastic='plastic'}}
+local controls={}; local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end}
+local heartbeat={}; local removing={}; local Library={}
+function Library:Connection(signal,fn) signal.fn=fn end
+local RunService={Heartbeat=heartbeat}; local Players={PlayerRemoving=removing,GetPlayers=function() return {} end}; local Client={}
+local function makePart(name,material,color,transparency,tool)
+ local p={Name=name,Material=material,Color=color,Transparency=transparency,tool=tool,Parent=true}
+ function p:IsA(s) return s=='BasePart' end
+ function p:FindFirstAncestorOfClass(s) return self.tool and s=='Tool' end
+ return p
+end
+local body=makePart('Torso','cloth','old',0,false)
+local hidden=makePart('Invisible','cloth','hidden',1,false)
+local root=makePart('HumanoidRootPart','cloth','root',0,false)
+local tool=makePart('Gun','cloth','gun',0,true)
+local character={Parent=true}; function character:GetDescendants() return {body,hidden,root,tool} end
+local player={Character=character}
+''', fragment('-- Player material chams, independent', '\nlocal display = Visuals:Section'), '''
+controls.esp_material_chams(true); local r=state.playerMaterial; r.apply(player,character)
+assert(body.Material=='neon' and body.Color=='chams' and hidden.Color=='hidden' and root.Color=='root' and tool.Color=='gun')
+body.Color='external'; r.apply(player,character); assert(body.Color=='chams')
+controls.esp_material_type('Glass'); r.apply(player,character); assert(body.Material=='glass')
+controls.esp_material_chams(false); assert(body.Material=='cloth' and body.Color=='external' and r.players[player]==nil)
+controls.esp_material_chams(true); r.apply(player,character); body.Color='other-feature'; r.clear(); assert(body.Color=='other-feature' and body.Material=='cloth')
+r.apply(player,character); body.tool=true; r.apply(player,character); assert(body.Material=='cloth' and body.Color=='other-feature')
+body.tool=false; r.apply(player,character); removing.fn(player); assert(body.Material=='cloth' and body.Color=='other-feature')
+''')
+
+run('Pin.Reta crosshair geometry', '''
+local state={}
+''', fragment('function state.pinCrosshairDistances(', '\ndisplay:Label({Message = "Crosshair color"}'), '''
+local inner,outer=state.pinCrosshairDistances(25,5,0,false,false); assert(inner==5 and outer==25)
+inner,outer=state.pinCrosshairDistances(25,5,0,true,false); assert(inner==4 and outer==25)
+inner,outer=state.pinCrosshairDistances(25,0,0,true,false); assert(inner==inner and inner~=math.huge and inner~=-math.huge)
+inner,outer=state.pinCrosshairDistances(25,5,0,false,true); assert(inner==4 and outer==25)
+''')
+
+run('targeted Backtrack weapon spring overrides', '''
+local now=10; local os={clock=function() return now end}; local state={}; local gunSettings={obstruction=false}; local function warn() end
+local zero={}; local originalPosition={}; local Vector3={zero=zero}
+local function typeof(v) return (v==zero or v==originalPosition) and 'Vector3' or type(v) end
+local sway={Force=3,Speed=4,Position=originalPosition}; local wall={Force=8,Speed=9}; local lean={Force=50,Speed=4}
+local springs={sway=sway,wallTouchTilt=wall,leanAlpha=lean}; local owner={springs=springs}
+local objects={owner}; local function getgc() return objects end
+local controls={}; local weaponMods={Toggle=function(_,o) controls[o.Flag]=o.Callback end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack identifies the weapon framework', '\nlocal overlay = {}'), '''
+local r=state.weaponSpring
+controls.gun_spring_no_sway(true); controls.gun_spring_instant_lean(true); gunSettings.obstruction=true; r.update()
+assert(sway.Force==0 and sway.Speed==0 and sway.Position==zero and wall.Force==0 and lean.Force==25 and lean.Speed==50)
+wall.Force=11; r.update(); assert(wall.Force==0)
+controls.gun_spring_no_sway(false); assert(sway.Force==3 and sway.Speed==4 and sway.Position==originalPosition and wall.Force==0)
+gunSettings.obstruction=false; controls.gun_spring_instant_lean(false); assert(wall.Force==11 and wall.Speed==9 and lean.Force==50 and lean.Speed==4)
+controls.gun_spring_no_sway(true); now=now+4; r.update(); assert(sway.Force==0)
+objects={}; now=now+4; r.update(); assert(sway.Force==3 and sway.Position==originalPosition and next(r.saved)==nil)
 ''')

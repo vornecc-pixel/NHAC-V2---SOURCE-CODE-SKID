@@ -7744,6 +7744,96 @@ end
 weaponMods:Toggle({Name = "No recoil (spring)", Flag = "gun_no_recoil", Callback = function(v) setSpringOption("gun_no_recoil", "recoil", v) end})
 weaponMods:Toggle({Name = "No gun bob (spring)", Flag = "gun_no_bob", Callback = function(v) setSpringOption("gun_no_bob", "bob", v) end})
 
+-- Backtrack identifies the weapon framework by its springs.sway.Position.
+-- These targeted property overrides are separate from Pin.Reta's wrappers.
+do
+    local runtime = {sway = false, lean = false, frameworks = setmetatable({}, {__mode = "k"}), saved = {}, lastScan = -math.huge, lastUpdate = 0}
+    state.weaponSpring = runtime
+    function runtime.write(spring, key, value)
+        if type(spring) ~= "table" then return end
+        pcall(function()
+            local current = spring[key]
+            if current == nil then return end
+            local fields = runtime.saved[spring]
+            if not fields then fields = {}; runtime.saved[spring] = fields end
+            local entry = fields[key]
+            if not entry then entry = {original = current}; fields[key] = entry
+            elseif current ~= entry.applied then entry.original = current end
+            spring[key] = value
+            entry.applied = value
+        end)
+    end
+    function runtime.restore(spring, key)
+        local fields = runtime.saved[spring]
+        local entry = fields and fields[key]
+        if not entry then return end
+        pcall(function() if spring[key] == entry.applied then spring[key] = entry.original end end)
+        fields[key] = nil
+        if next(fields) == nil then runtime.saved[spring] = nil end
+    end
+    function runtime.clear()
+        for spring, fields in pairs(runtime.saved) do
+            for key in pairs(fields) do runtime.restore(spring, key) end
+        end
+        table.clear(runtime.frameworks)
+        runtime.lastScan = -math.huge
+    end
+    function runtime.discover()
+        if type(getgc) ~= "function" then return false end
+        local ok, objects = pcall(getgc, true)
+        if not ok or type(objects) ~= "table" then return false end
+        local found, activeSprings = setmetatable({}, {__mode = "k"}), {}
+        for _, owner in pairs(objects) do
+            if type(owner) == "table" then
+                local springs = rawget(owner, "springs")
+                if type(springs) == "table" then
+                    local sway, wall, lean = rawget(springs, "sway"), rawget(springs, "wallTouchTilt"), rawget(springs, "leanAlpha")
+                    if type(sway) == "table" and type(wall) == "table" and type(lean) == "table" and typeof(rawget(sway, "Position")) == "Vector3" then
+                        found[springs] = true
+                        activeSprings[sway], activeSprings[wall], activeSprings[lean] = true, true, true
+                    end
+                end
+            end
+        end
+        runtime.frameworks = found
+        for spring, fields in pairs(runtime.saved) do
+            if not activeSprings[spring] then for key in pairs(fields) do runtime.restore(spring, key) end end
+        end
+        return true
+    end
+    function runtime.update()
+        local active = runtime.sway or runtime.lean or gunSettings.obstruction
+        if not active then if next(runtime.saved) or next(runtime.frameworks) then runtime.clear() end; return end
+        local now = os.clock()
+        if now - runtime.lastScan >= 3 then
+            runtime.lastScan = now
+            local inspected = runtime.discover()
+            if (not inspected or not next(runtime.frameworks)) and not runtime.warned then
+                runtime.warned = true
+                warn("[Overtonight] Weapon spring framework not found; overrides will retry")
+            elseif inspected and next(runtime.frameworks) then runtime.warned = false end
+        end
+        for springs in pairs(runtime.frameworks) do
+            local sway, wall, lean = rawget(springs, "sway"), rawget(springs, "wallTouchTilt"), rawget(springs, "leanAlpha")
+            if runtime.sway then
+                runtime.write(sway, "Force", 0); runtime.write(sway, "Speed", 0); runtime.write(sway, "Position", Vector3.zero)
+            elseif type(sway) == "table" then
+                runtime.restore(sway, "Force"); runtime.restore(sway, "Speed"); runtime.restore(sway, "Position")
+            end
+            if gunSettings.obstruction then runtime.write(wall, "Force", 0); runtime.write(wall, "Speed", 0)
+            elseif type(wall) == "table" then runtime.restore(wall, "Force"); runtime.restore(wall, "Speed") end
+            if runtime.lean then runtime.write(lean, "Force", 25); runtime.write(lean, "Speed", 50)
+            elseif type(lean) == "table" then runtime.restore(lean, "Force"); runtime.restore(lean, "Speed") end
+        end
+    end
+    weaponMods:Toggle({Name = "No sway (framework springs)", Flag = "gun_spring_no_sway", Callback = function(v) runtime.sway = v; if not v then runtime.update() end end})
+    weaponMods:Toggle({Name = "Instant lean (framework springs)", Flag = "gun_spring_instant_lean", Callback = function(v) runtime.lean = v; if not v then runtime.update() end end})
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - runtime.lastUpdate < 0.15 then return end
+        runtime.lastUpdate = os.clock(); runtime.update()
+    end, "weapon framework spring overrides")
+end
+
 local overlay = {}
 local playerShapes = {}
 local skeletonLinks = {
@@ -9033,8 +9123,93 @@ do
     end
 end
 
+-- Player material chams, independent of the Highlight and local viewmodel.
+-- SurfaceAppearance is deliberately left intact rather than destroyed.
+do
+    local runtime = {enabled = false, material = "Neon", players = {}, lastScan = 0}
+    state.playerMaterial = runtime
+    function runtime.restore(player)
+        local entry = runtime.players[player]
+        if not entry then return end
+        for part, saved in pairs(entry.parts) do
+            pcall(function()
+                if part.Parent then
+                    if part.Material == saved.appliedMaterial then part.Material = saved.material end
+                    if part.Color == saved.appliedColor then part.Color = saved.color end
+                end
+            end)
+        end
+        runtime.players[player] = nil
+    end
+    function runtime.clear()
+        for player in pairs(runtime.players) do runtime.restore(player) end
+    end
+    function runtime.apply(player, character)
+        local entry = runtime.players[player]
+        if entry and entry.character ~= character then runtime.restore(player); entry = nil end
+        if not character or not character.Parent then runtime.restore(player); return end
+        if not entry then entry = {character = character, parts = {}}; runtime.players[player] = entry end
+        local material = Enum.Material[runtime.material] or Enum.Material.Neon
+        local color = state.espColor("chamsFill")
+        local eligible = {}
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" and not part:FindFirstAncestorOfClass("Tool") then
+                eligible[part] = true
+                pcall(function()
+                    local saved = entry.parts[part]
+                    if not saved and part.Transparency < 1 then
+                        saved = {material = part.Material, color = part.Color}
+                        entry.parts[part] = saved
+                    end
+                    if saved then
+                        -- Keep external changes as the new restore baseline.
+                        if saved.appliedMaterial and part.Material ~= saved.appliedMaterial then saved.material = part.Material end
+                        if saved.appliedColor and part.Color ~= saved.appliedColor then saved.color = part.Color end
+                        part.Material, part.Color = material, color
+                        saved.appliedMaterial, saved.appliedColor = material, color
+                    end
+                end)
+            end
+        end
+        for part, saved in pairs(entry.parts) do
+            if not part.Parent or not eligible[part] then
+                pcall(function()
+                    if part.Parent then
+                        if part.Material == saved.appliedMaterial then part.Material = saved.material end
+                        if part.Color == saved.appliedColor then part.Color = saved.color end
+                    end
+                end)
+                entry.parts[part] = nil
+            end
+        end
+    end
+    visual:Toggle({Name = "Player material chams (local)", Flag = "esp_material_chams", Callback = function(v) runtime.enabled = v; if not v then runtime.clear() end end})
+    visual:Dropdown({Name = "Player chams material", Flag = "esp_material_type", Content = {"Neon", "ForceField", "Glass", "SmoothPlastic"}, Default = "Neon", Callback = function(v) runtime.material = v end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not runtime.enabled or os.clock() - runtime.lastScan < 0.5 then return end
+        runtime.lastScan = os.clock()
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then runtime.apply(player, player.Character) end
+        end
+    end, "player material chams")
+    Library:Connection(Players.PlayerRemoving, runtime.restore, "player material chams cleanup")
+end
+
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
+display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
+display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
+-- Source formulas with a zero-gap guard. The legacy geometry stays default.
+function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
+    if animated then
+        local base = radius - 20
+        local c = math.cos(angle)
+        local inner = base - (divide and (base * c / 4) or (base * c - 4))
+        return inner, radius + radius * math.sin(angle) / 9
+    end
+    local base = radius - 20
+    return base - (divide and (base / math.max(gap, 0.1)) or (base - gap)), radius
+end
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
 display:Toggle({Name = "Outline", Flag = "crosshair_outline", Default = true, Callback = function(v) state.crosshairOutline = v end})
 display:Toggle({Name = "Center dot", Flag = "crosshair_dot", Callback = function(v) state.dot = v end})
@@ -9051,10 +9226,10 @@ display:Toggle({Name = "Separate crosshair text color", Flag = "crosshair_text_s
 display:Label({Message = "Crosshair text color"}):ColorPicker({Flag = "crosshair_text_color", Default = state.crosshairLabelColor, Callback = function(v) state.crosshairLabelColor = v end})
 display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Callback = function(v) state.crosshairTextValue = v end})
 display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
-display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 30, Default = 5, Callback = function(v) state.gap = v end})
-display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 40, Default = 10, Callback = function(v) state.radius = v end})
+display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 50, Default = 5, Callback = function(v) state.gap = v end})
+display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 100, Default = 10, Callback = function(v) state.radius = v end})
 display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = 0, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
-display:Slider({Name = "Thickness", Flag = "crosshair_thickness", Min = 1, Max = 8, Default = 1, Callback = function(v) state.thickness = v end})
+display:Slider({Name = "Thickness", Flag = "crosshair_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.thickness = v end})
 display:Toggle({Name = "Override FOV", Flag = "fov_enabled", Callback = function(v)
     state.fovEnabled = v
     if not v and not state.zoom and initialFov and Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView = initialFov end
@@ -10358,6 +10533,7 @@ Library.Unload = function(self)
     if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
     springState.recoil, springState.bob = false, false
     cleanupSprings()
+    if state.weaponSpring then state.weaponSpring.sway, state.weaponSpring.lean = false, false; state.weaponSpring.clear() end
     clearWaterPlatform()
     restoreHitSounds()
     restoreAudio()
@@ -10368,6 +10544,7 @@ Library.Unload = function(self)
     for _, line in ipairs(markerOutline) do pcall(function() line:Remove() end) end
     restoreWalkSpeed()
     restoreVisualProperties()
+    if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
     restoreWorldSettings()
     restoreVmParts()
     restoreMuzzle()
@@ -10438,17 +10615,22 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local center = camera.ViewportSize / 2
     if drawingSupported then
+        if state.crosshairPosition == "Mouse" then center = UserInputService:GetMouseLocation() end
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
         state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
         local sine, cosine = math.sin(state.visualTimers.crosshairAngle), math.cos(state.visualTimers.crosshairAngle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
+        local inner, outer = g, g + r
+        if state.crosshairGeometry == "Pin.Reta" then
+            inner, outer = state.pinCrosshairDistances(state.radius, state.gap, state.visualTimers.crosshairAngle, state.crosshairDivideGap, state.crosshairPulse)
+        end
         for i, direction in ipairs(directions) do
             local line = crosshair[i]
             line.Visible = state.crosshair
-            line.From = center + direction * g
-            line.To = center + direction * (g + r)
+            line.From = center + direction * inner
+            line.To = center + direction * outer
             line.Color, line.Thickness = crosshairColor, state.thickness
             local outline = outlineLines[i]
             outline.Visible = state.crosshair and state.crosshairOutline

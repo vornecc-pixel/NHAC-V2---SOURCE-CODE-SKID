@@ -12,9 +12,9 @@ require in-game testing after game updates.
 | Area | Current implementation | Important limits |
 | --- | --- | --- |
 | UI/configs | Gamesense UI, Backtrack-inspired Overtonight startup, Pin.Reta-inspired welcome, scrollable sections and configs in `gamesense/Configs` | Startup shows actual stages; the welcome is local and is not an anti-cheat bypass claim. One-shot TP kill is not activated by a config. |
-| Player ESP | Backtrack-inspired layout, per-component color and opacity controls, Pin.Reta high K/D marker | Not every Backtrack ESP control or Pin.Reta material/visibility style has an equivalent. K/D is not proof of cheating. |
+| Player ESP | Backtrack-inspired layout, per-component color and opacity controls, Pin.Reta high K/D marker | Optional player material chams avoid destroying textures and skip invisible/root/tool parts, so appearance differs from Pin.Reta. K/D is not proof of cheating. |
 | Target selection/HUD | Pin.Reta-style target acquisition and HUD, restyled to match Gamesense | Display-only fallback may show a player outside aim FOV; combat filters remain separate. |
-| Gun/aim | Pin.Reta CreateBullet and FireProjectile hooks; Backtrack wallbang and obstruction/sprint attribute behavior | Experimental. Cached functions and changed APIs may prevent hooks working; server may reject shots. Wallbang only intercepts Bullet-stack raycasts. The wall-tilt spring override is not implemented. |
+| Gun/aim | Pin.Reta CreateBullet and FireProjectile hooks; Backtrack wallbang and obstruction/sprint attribute behavior | Experimental. Cached functions and changed APIs may prevent hooks working; server may reject shots. Wallbang only intercepts Bullet-stack raycasts. Targeted wall-tilt, sway and lean spring overrides depend on discovering the matching framework and may be overwritten between update ticks. |
 | Tracers | Pin.Reta-inspired tracer styles, shot origin follows the client-selected manipulated origin | Visualization is an intended client path, not proof of server trajectory or a confirmed hit. |
 | Inventory | Pin.Reta selection strategy, replicated inventory, item icons and nested contents; Gamesense-style panel | Cannot read items the game has not replicated. Item valuation is an estimate. |
 | Skin selection | Pin.Reta local unlock folders and ChangeSkin interception with guarded UpdateSkin calls and appearance rollback | Client-only, does not grant ownership; current game UpdateSkin contract and correct asset replication are unknown. A successful Lua call alone does not prove a skin rendered. |
@@ -25,8 +25,8 @@ require in-game testing after game updates.
 ## Known gaps, not an exhaustive parity claim
 
 The source contains additional controls and implementation detail that are not
-fully integrated: Backtrack's complete ESP option matrix, Pin.Reta's exact
-crosshair geometry and animation, and player material chams. Visibility-colored outlines depend on Drawing API
+fully integrated: Backtrack's complete ESP option matrix and Pin.Reta's exact
+crosshair timing and alternate geometry. Visibility-colored outlines depend on Drawing API
 `OutlineColor` support; the health glow and gradient are approximations. The crosshair logo is branded Overtonight, not Pin.Reta. Some previously supplied requests explicitly removed
 session-data and output windows; those have not been restored. Unimplemented
 and source-version-dependent behavior should not be represented as complete.
@@ -63,3 +63,15 @@ health gradients with reusable glow drawings. The primary and second name lines 
 account-name switch chooses which appears on each line. Glow and
 gradient drawing lifecycle and control callbacks pass mock tests; Drawing API
 rendering and visibility checks still need verification in Project Delta.
+
+## Material chams and weapon spring follow-up
+
+Added optional local player material chams (Neon, ForceField, Glass,
+SmoothPlastic) with ownership-aware restoration, avoiding destructive removal
+of SurfaceAppearance and ignoring invisible/root/tool parts. Existing surface
+textures can obscure the effect; this intentionally differs from the source.
+Added targeted Backtrack framework spring controls for no sway and instant
+lean, and connected wall-touch spring suppression to obstruction removal.
+Added a Pin.Reta-style normal crosshair geometry option and mouse positioning.
+Mock tests cover restoration, framework discovery and geometry arithmetic;
+none of these establish in-game compatibility or full source parity.
