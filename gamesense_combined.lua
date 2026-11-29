@@ -7606,8 +7606,13 @@ end})
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
     npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
-    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false}
+    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false,
+    status = false, statusWidth = 100, statusHeight = 6, statusOffset = 32, fovGlow = false, glowIntensity = 1, fovColor = Color3.new(1, 1, 1)}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
+local statusBg = drawingSupported and drawing("Square", {Visible = false, Filled = true, Color = Color3.fromRGB(20, 20, 20), ZIndex = 2}) or nil
+local statusFill = drawingSupported and drawing("Square", {Visible = false, Filled = true, ZIndex = 3}) or nil
+local fovGlow = {}
+if drawingSupported then for i = 1, 20 do fovGlow[i] = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, ZIndex = 1}) end end
 local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1)}) or nil
 -- Pin.Reta's target panel layout, restyled to match the Gamesense menu.
 local targetInfo = Instance.new("Frame")
@@ -7660,6 +7665,9 @@ local targetAvatarId = 0
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
 targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
+targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_color", Default = targeting.fovColor, Callback = function(v) targeting.fovColor = v end})
+targetingSection:Toggle({Name = "FOV glow", Flag = "aim_fov_glow", Callback = function(v) targeting.fovGlow = v end})
+targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_intensity", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) targeting.glowIntensity = v end})
 targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
@@ -7670,6 +7678,10 @@ targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimPa
 targetingSection:Toggle({Name = "Random aim part", Flag = "aim_random_part", Callback = function(v) targeting.randomPart = v end})
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
+targetingSection:Toggle({Name = "Crosshair target status", Flag = "target_status", Callback = function(v) targeting.status = v end})
+targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Min = 10, Max = 300, Default = 100, Callback = function(v) targeting.statusWidth = v end})
+targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
+targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
 targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
 targetingSection:Slider({Name = "Target info X", Flag = "target_info_x", Min = 0, Max = 2000, Default = 20, Callback = function(v) targeting.infoX = v end})
@@ -7719,6 +7731,60 @@ local function findAimTarget(camera)
     if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do consider(npc, false) end end end
     return best
 end
+-- Pin.Reta's replicated LastVerifiedPos resolver and hitbox lifting. Only
+-- restore a transform if it still matches our last local write, so a new
+-- replication update is not overwritten during cleanup.
+local resolver = {enabled = false, lift = false, height = 2, roots = setmetatable({}, {__mode = "k"})}
+local function restoreResolvedRoots()
+    for root, saved in pairs(resolver.roots) do
+        pcall(function()
+            if root.Parent and (root.Position - saved.applied.Position).Magnitude < 0.05 then root.CFrame = saved.base end
+        end)
+        resolver.roots[root] = nil
+    end
+end
+targetingSection:Toggle({Name = "Resolve replicated position (experimental)", Flag = "resolve_desync", Callback = function(v)
+    resolver.enabled = v
+    if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
+end})
+targetingSection:Toggle({Name = "Lift enemy hitboxes (experimental)", Flag = "lift_hitboxes", Callback = function(v)
+    resolver.lift = v
+    if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
+end})
+targetingSection:Slider({Name = "Hitbox lift height", Flag = "lift_height", Min = 1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) resolver.height = v end})
+Library:Connection(RunService.RenderStepped, function()
+    if not resolver.enabled and not resolver.lift then return end
+    local replicated = ReplicatedStorage:FindFirstChild("Players")
+    local seen = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Client then
+            local character = player.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if root and root:IsA("BasePart") then
+                seen[root] = true
+                local current = root.CFrame
+                local last = resolver.roots[root]
+                local base = current
+                if last and (current.Position - last.applied.Position).Magnitude < 0.05 then
+                    base = (current - current.Position) + last.base.Position
+                end
+                local unmodifiedBase = base
+                if resolver.enabled and replicated then
+                    local data = replicated:FindFirstChild(player.Name)
+                    local status = data and data:FindFirstChild("Status")
+                    local uac = status and status:FindFirstChild("UAC")
+                    local verified = uac and uac:GetAttribute("LastVerifiedPos")
+                    if typeof(verified) == "Vector3" then base = (base - base.Position) + verified end
+                end
+                local applied = resolver.lift and base + Vector3.new(0, resolver.height, 0) or base
+                resolver.roots[root] = {base = unmodifiedBase, applied = applied}
+                root.CFrame = applied
+            end
+        end
+    end
+    for root in pairs(resolver.roots) do if not seen[root] then resolver.roots[root] = nil end end
+end, "Pin.Reta replicated position resolver")
+
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
 local bulletHookKey = "__gamesense_delta_bullet_hook_v2"
@@ -7888,6 +7954,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if not camera then
         if targetCircle then targetCircle.Visible = false end
         if targetLine then targetLine.Visible = false end
+        if statusBg then statusBg.Visible, statusFill.Visible = false, false end
+        for _, circle in ipairs(fovGlow) do circle.Visible = false end
         if targetInfo then targetInfo.Visible = false end
         if bulletHook then bulletHook.target = nil end
         if instantHitHook then instantHitHook.target = nil end
@@ -7895,11 +7963,28 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     if targetCircle then
         targetCircle.Visible = targeting.showFov
-        targetCircle.Position, targetCircle.Radius = camera.ViewportSize / 2, targeting.fov
+        targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
+        for i, circle in ipairs(fovGlow) do
+            local layer = ((i - 1) % 10) + 1
+            local radiusOffset = layer * targeting.glowIntensity * 0.5
+            circle.Position, circle.Radius = camera.ViewportSize / 2, math.max(0, targeting.fov + (i <= 10 and radiusOffset or -radiusOffset))
+            circle.Color, circle.Transparency, circle.Thickness = targeting.fovColor, math.max(0, 0.2 - layer * 0.02), 1 + targeting.glowIntensity * 0.5
+            circle.Visible = targeting.showFov and targeting.useFov and targeting.fovGlow
+        end
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or instantHitState) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or instantHitState) and findAimTarget(camera) or nil
+    if statusBg then
+        local showStatus = targeting.status and part ~= nil
+        statusBg.Visible, statusFill.Visible = showStatus, showStatus
+        if showStatus then
+            local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
+            statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
+            statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
+            statusFill.Color = visibleTarget(camera, part.Parent, part) and Color3.new(0, 1, 0) or Color3.new(0, 0, 0)
+        end
+    end
     if targetLine then
         targetLine.Visible = targeting.line and part ~= nil
         if targetLine.Visible then
@@ -8979,6 +9064,7 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
+    restoreResolvedRoots()
     clearFakeLagGhosts()
     releaseTrigger()
     if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.onBullet = nil end
@@ -9010,6 +9096,8 @@ Library.Unload = function(self)
     if finderText then pcall(function() finderText:Remove() end) end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
     if targetLine then pcall(function() targetLine:Remove() end) end
+    if statusBg then pcall(function() statusBg:Remove(); statusFill:Remove() end) end
+    for _, circle in ipairs(fovGlow) do pcall(function() circle:Remove() end) end
     targetInfo:Destroy()
     for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end
     for _, object in pairs(outlineLines) do pcall(function() object:Remove() end) end
