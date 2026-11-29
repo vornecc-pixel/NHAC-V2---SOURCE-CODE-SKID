@@ -455,3 +455,16 @@ visibility and actual rendering need in-game verification. The replicated item
 finder already exists in this build, despite the preceding comparison listing
 it among incomplete Tomboy behaviors; its UI and display differ from Tomboy's.
 Full source integration remains incomplete.
+
+## Instant equip camera models
+
+Adjusted the opt-in Pin.Reta instant-equip implementation using Tomboy's
+camera-child model discovery: it now checks all camera-owned models rather
+than only the first model, excludes the local character, and finds animators
+that arrive after the model. Only playing tracks named Equip are advanced.
+On disable/unload it restores a track's previous speed only if the current
+speed is still the value this feature applied, so later external changes are
+not overwritten. This is client animation manipulation; server equip timing,
+actual viewmodel structure, and possible effects on other camera-owned models
+remain unverified. Mocks cover multiple models, exclusion, unrelated tracks,
+and restoration. Full integration remains incomplete.

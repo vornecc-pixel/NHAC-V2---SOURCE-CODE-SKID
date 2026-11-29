@@ -1419,3 +1419,26 @@ controls.esp_chams_effect('Static'); controls.esp_chams_split(true); controls.es
 h.FillColor='base'; controls.esp_chams_effect('Team'); effects.apply(h,20,100,0,true,'team'); assert(h.FillColor=='team')
 controls.esp_chams_strobe(true); effects.apply(h,20,100,0.3,true,'team'); assert(h.FillTransparency==1)
 ''')
+
+run('instant equip scans camera models and restores only owned speeds', '''
+local callback, toggle
+local weaponMods={Toggle=function(_,o) toggle=o.Callback end}
+local RunService={RenderStepped={}}
+local Library={Connection=function(_,signal,fn) callback=fn end}
+local function track(name,speed)
+ local t={Animation={Name=name},Speed=speed,Length=2,TimePosition=0}
+ function t:AdjustSpeed(v) self.Speed=v end
+ return t
+end
+local first=track('Equip',1); local second=track('Equip',2); local other=track('Fire',1); local own=track('Equip',1)
+local function model(name, tracks)
+ local animator={GetPlayingAnimationTracks=function() return tracks end}
+ local humanoid={FindFirstChildOfClass=function(_,c) if c=='Animator' then return animator end end}
+ return {Name=name,IsA=function(_,c) return c=='Model' end,FindFirstChildOfClass=function(_,c) if c=='Humanoid' then return humanoid end end}
+end
+local localModel=model('Self',{own}); local a=model('Other',{first,other}); local b=model('ViewModel',{second})
+local Client={Name='Self',Character=localModel}; local Workspace={CurrentCamera={GetChildren=function() return {localModel,a,b} end}}
+''', fragment('-- Pin.Reta/Tomboy advance camera viewmodel Equip tracks', '-- Backtrack accelerates the viewmodel'), '''
+toggle(true); callback(); assert(first.Speed==15 and second.Speed==15 and other.Speed==1 and own.Speed==1); assert(first.TimePosition==1.99 and second.TimePosition==1.99)
+second.Speed=3; toggle(false); assert(first.Speed==1 and second.Speed==3); callback(); assert(first.Speed==1)
+''')

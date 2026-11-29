@@ -7719,11 +7719,11 @@ weaponMods:Toggle({Name = "Rapid fire", Flag = "gun_rapid", Callback = function(
 weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 0.5, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
 weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
 weaponMods:Toggle({Name = "Unlock fire modes", Flag = "gun_fire_modes", Callback = function(v) setGunOption("gun_fire_modes", "fireModes", v) end})
--- Pin.Reta advances the ViewModel's Equip animation; do not alter other tracks.
+-- Pin.Reta/Tomboy advance camera viewmodel Equip tracks; do not alter other tracks.
 local instantEquip, modifiedEquipTracks = false, setmetatable({}, {__mode = "k"})
 local function restoreEquipTracks()
     for track, speed in pairs(modifiedEquipTracks) do
-        pcall(function() track:AdjustSpeed(speed) end)
+        pcall(function() if track.Speed == 15 then track:AdjustSpeed(speed) end end)
         modifiedEquipTracks[track] = nil
     end
 end
@@ -7734,18 +7734,25 @@ end})
 Library:Connection(RunService.RenderStepped, function()
     if not instantEquip then return end
     local camera = Workspace.CurrentCamera
-    local vm = camera and (camera:FindFirstChild("ViewModel") or camera:FindFirstChildOfClass("Model"))
-    local humanoid = vm and vm:FindFirstChildOfClass("Humanoid")
-    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-    if not animator then return end
-    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-        local animation = track.Animation
-        if animation and animation.Name == "Equip" and not modifiedEquipTracks[track] then
-            modifiedEquipTracks[track] = track.Speed
-            pcall(function()
-                track:AdjustSpeed(15)
-                if track.Length > 0.01 then track.TimePosition = track.Length - 0.01 end
-            end)
+    if not camera then return end
+    for _, vm in ipairs(camera:GetChildren()) do
+        -- Camera may contain other models; Tomboy excludes the local character.
+        if vm:IsA("Model") and vm ~= Client.Character and vm.Name ~= Client.Name then
+            local humanoid = vm:FindFirstChildOfClass("Humanoid")
+            local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+            if animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    local animation = track.Animation
+                    if animation and animation.Name == "Equip" and not modifiedEquipTracks[track] then
+                        local original = track.Speed
+                        local ok = pcall(function() track:AdjustSpeed(15) end)
+                        if ok then
+                            modifiedEquipTracks[track] = original
+                            pcall(function() if track.Length > 0.01 then track.TimePosition = track.Length - 0.01 end end)
+                        end
+                    end
+                end
+            end
         end
     end
 end, "Project Delta instant equip")
