@@ -7166,8 +7166,9 @@ local state = {
     inventoryFull = false, inventoryValue = false, inventoryTarget = "Selected player", screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
     customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
-    aaEnabled = false, aaMode = "Reverse", aaYaw = 0,
-    fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
+    aaEnabled = false, aaMode = "Reverse", aaYaw = 0, aaPitch = 0, aaOffset = false, aaOffsetRadius = 5,
+    ghostEnabled = false, ghostColor = Color3.fromRGB(153, 196, 39), ghostTransparency = 0.4,
+    bunnyPower = 22, fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
 }
 -- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
 -- general anti-cheat bypass. The metamethod hook remains installed but inert
@@ -7227,7 +7228,10 @@ combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
     if not state.aaEnabled and not state.fakeLag then stopDesync() end
 end})
 combat:Dropdown({Name = "Anti-aim mode", Flag = "aa_mode", Default = "Reverse", Content = {"Reverse", "Spin", "Random", "FlatRandom", "None"}, Callback = function(v) state.aaMode = v end})
-combat:Slider({Name = "Yaw offset", Flag = "aa_yaw", Min = -180, Max = 180, Default = 0, Callback = function(v) state.aaYaw = v end})
+combat:Slider({Name = "Yaw offset", Flag = "aa_yaw", Min = -360, Max = 360, Default = 0, Callback = function(v) state.aaYaw = v end})
+combat:Slider({Name = "Look direction tilt", Flag = "aa_pitch", Min = -250, Max = 250, Default = 0, Callback = function(v) state.aaPitch = v end})
+combat:Toggle({Name = "Custom position offset", Flag = "aa_offset", Callback = function(v) state.aaOffset = v end})
+combat:Slider({Name = "Position offset radius", Flag = "aa_offset_radius", Min = 1, Max = 5, Decimal = 0.1, Default = 5, Callback = function(v) state.aaOffsetRadius = v end})
 combat:Toggle({Name = "Fake lag desync", Flag = "fake_lag", Callback = function(v)
     if v then
         local hook, err = installPositionHook()
@@ -7238,9 +7242,41 @@ combat:Toggle({Name = "Fake lag desync", Flag = "fake_lag", Callback = function(
     if not state.aaEnabled and not state.fakeLag then stopDesync() end
 end})
 combat:Slider({Name = "Fake lag interval", Flag = "fake_lag_interval", Min = 0.1, Max = 0.7, Decimal = 0.1, Default = 0.4, Callback = function(v) state.fakeLagInterval = v end})
+combat:Toggle({Name = "Visualize fake-lag position", Flag = "fake_lag_ghost", Callback = function(v) state.ghostEnabled = v end})
+combat:Label({Message = "Fake-lag ghost color"}):ColorPicker({Flag = "fake_lag_ghost_color", Default = state.ghostColor, Callback = function(v) state.ghostColor = v end})
+combat:Slider({Name = "Ghost transparency", Flag = "fake_lag_ghost_transparency", Min = 0, Max = 100, Default = 40, Callback = function(v) state.ghostTransparency = v / 100 end})
 combat:Toggle({Name = "Floor clip", Flag = "aa_floor_clip", Callback = function(v) state.floorClip = v end})
 combat:Slider({Name = "Floor depth", Flag = "aa_floor_depth", Min = 0, Max = 5, Decimal = 0.1, Default = 3, Callback = function(v) state.floorDepth = v end})
 combat:Label({Message = "Experimental; not a universal bypass"})
+
+local fakeLagGhosts = {}
+local function clearFakeLagGhosts()
+    for _, ghost in ipairs(fakeLagGhosts) do pcall(function() ghost:Destroy() end) end
+    table.clear(fakeLagGhosts)
+end
+local function spawnFakeLagGhost(character, frame)
+    local wasArchivable = character.Archivable
+    local ok, ghost = pcall(function() character.Archivable = true; return character:Clone() end)
+    character.Archivable = wasArchivable
+    if not ok or not ghost then return end
+    ghost.Name = "FakeLagGhost_ESP_IGNORE"
+    for _, object in ipairs(ghost:GetDescendants()) do
+        if object:IsA("BasePart") then
+            object.Material, object.Color, object.Transparency = Enum.Material.ForceField, state.ghostColor, state.ghostTransparency
+            object.CanCollide, object.CanTouch, object.CanQuery, object.Anchored = false, false, false, true
+        elseif object:IsA("Decal") or object:IsA("Texture") or object:IsA("Clothing") or object:IsA("Accessory") or object:IsA("Script") or object:IsA("LocalScript") or object:IsA("SurfaceAppearance") or object:IsA("Humanoid") then
+            object:Destroy()
+        end
+    end
+    ghost.Parent = Workspace.Terrain
+    pcall(function() ghost:PivotTo(frame) end)
+    table.insert(fakeLagGhosts, ghost)
+    Debris:AddItem(ghost, 0.5)
+    task.delay(0.5, function() local index = table.find(fakeLagGhosts, ghost); if index then table.remove(fakeLagGhosts, index) end end)
+    for _, part in ipairs(ghost:GetDescendants()) do
+        if part:IsA("BasePart") then TweenService:Create(part, TweenInfo.new(0.5, Enum.EasingStyle.Linear), {Transparency = 1}):Play() end
+    end
+end
 
 -- Restore before physics and rendering, following the supplied Pin.Reta logic.
 Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics restore")
@@ -7268,6 +7304,7 @@ Library:Connection(RunService.Heartbeat, function()
         local now = os.clock()
         if not desync.frozen or now - desync.lastFreeze >= state.fakeLagInterval then
             desync.frozen, desync.lastFreeze = desync.real, now
+            if state.ghostEnabled then spawnFakeLagGhost(character, desync.frozen) end
         end
     else
         desync.frozen = nil
@@ -7275,6 +7312,16 @@ Library:Connection(RunService.Heartbeat, function()
     local position = (desync.frozen or desync.real).Position
     if state.aaEnabled then
         position += Vector3.new(0, state.floorClip and -state.floorDepth or 0.2, 0)
+        if state.aaOffset then
+            local direction = Vector3.new(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1)
+            if direction.Magnitude > 0 then
+                local offset = direction.Unit * math.random() * state.aaOffsetRadius
+                local params = RaycastParams.new()
+                params.FilterType, params.FilterDescendantsInstances, params.IgnoreWater = Enum.RaycastFilterType.Exclude, {character, camera}, true
+                local hit = Workspace:Raycast(desync.real.Position, offset, params)
+                position += hit and direction.Unit * math.max(0, (hit.Position - desync.real.Position).Magnitude - 0.5) or offset
+            end
+        end
         local look = camera.CFrame.LookVector
         local yaw = -math.atan2(look.Z, look.X) + math.rad(-90)
         if state.aaMode == "Reverse" then yaw += math.pi
@@ -7288,6 +7335,16 @@ Library:Connection(RunService.Heartbeat, function()
     end
     desync.spoofed = true
 end, "experimental desync")
+local lastTilt = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not state.aaEnabled or state.fly or os.clock() - lastTilt < 0.1 then return end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local remote = remotes and remotes:FindFirstChild("UpdateTilt")
+    if remote and remote:IsA("RemoteEvent") then
+        lastTilt = os.clock()
+        pcall(function() remote:FireServer(state.aaMode == "FlatRandom" and 250 or state.aaPitch) end)
+    end
+end, "anti-aim look tilt")
 
 -- Project Delta FPS updateClient settings, adapted from Pin.Reta.
 -- Applied lazily and only to existing settings fields; unavailable executors
@@ -7909,6 +7966,7 @@ movement:Toggle({Name = "Speed", Flag = "move_speed", Callback = function(v)
 end})
 movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
 movement:Toggle({Name = "Bunnyhop (hold Space)", Flag = "bunnyhop", Callback = function(v) state.bunnyhop = v end})
+movement:Slider({Name = "Bunnyhop jump power", Flag = "bunnyhop_power", Min = 1, Max = 28, Default = 22, Callback = function(v) state.bunnyPower = v end})
 movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
 movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
 movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
@@ -7992,6 +8050,17 @@ Library:Connection(RunService.RenderStepped, function(dt)
     freecam.frame = CFrame.new(freecam.frame.Position + move * freecam.speed * math.min(dt, 0.1)) * orientation
     camera.CameraType, camera.CFrame = Enum.CameraType.Scriptable, freecam.frame
 end, "free camera")
+local lastBunnyHop = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not state.bunnyhop or UserInputService:GetFocusedTextBox() or not UserInputService:IsKeyDown(Enum.KeyCode.Space) or os.clock() - lastBunnyHop < 0.5 then return end
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if root and humanoid and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
+        root.AssemblyLinearVelocity = Vector3.new(0, state.bunnyPower, 0)
+        lastBunnyHop = os.clock()
+    end
+end, "Pin.Reta bunnyhop")
 local waterPlatform
 local waterRayParams = RaycastParams.new()
 waterRayParams.FilterType = Enum.RaycastFilterType.Include
@@ -8041,6 +8110,85 @@ Library:Connection(RunService.Heartbeat, function(dt)
         else clearWaterPlatform() end
     else clearWaterPlatform() end
 end, "Project Delta movement")
+
+-- Pin.Reta streaming and detector checks use replicated UAC/status data only.
+-- Signals are heuristics, not evidence that a player is staff or cheating.
+local detectors = {stream = false, mods = false, suspicious = false, lastScan = 0, lastStream = 0}
+local detectorAlerts, streamRequests = {}, {}
+local detectorSection = Misc:Section({Name = "Streaming and detectors", Side = "Right", Fill = true})
+detectorSection:Toggle({Name = "Request streamed players", Flag = "force_render", Callback = function(v) detectors.stream = v end})
+detectorSection:Toggle({Name = "Staff signals (unverified)", Flag = "mod_detector", Callback = function(v) detectors.mods = v end})
+detectorSection:Toggle({Name = "Suspicious statistics", Flag = "cheat_detector", Callback = function(v) detectors.suspicious = v end})
+detectorSection:Label({Message = "Indicators are not proof"})
+local function detectorAlert(player, reason)
+    local key = tostring(player.UserId) .. ":" .. reason
+    if detectorAlerts[key] then return end
+    detectorAlerts[key] = true
+    Library:Notify({Message = player.Name .. ": " .. reason .. " (unverified)", Delay = 8})
+end
+Library:Connection(RunService.Heartbeat, function()
+    local now = os.clock()
+    local replicated = ReplicatedStorage:FindFirstChild("Players")
+    if not replicated then return end
+    if detectors.stream and now - detectors.lastStream >= 0.5 then
+        detectors.lastStream = now
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            local count = 0
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= Client and (not player.Character or not player.Character:FindFirstChild("HumanoidRootPart")) and now - (streamRequests[player] or -math.huge) >= 1.5 then
+                    local data = replicated:FindFirstChild(player.Name)
+                    local status = data and data:FindFirstChild("Status")
+                    local uac = status and status:FindFirstChild("UAC")
+                    local position = uac and uac:GetAttribute("LastVerifiedPos")
+                    if typeof(position) == "Vector3" and (position - root.Position).Magnitude <= 12000 then
+                        streamRequests[player] = now
+                        task.spawn(function() pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end) end)
+                        count += 1
+                        if count >= 3 then break end
+                    end
+                end
+            end
+        end
+    end
+    if (detectors.mods or detectors.suspicious) and now - detectors.lastScan >= 3 then
+        detectors.lastScan = now
+        local report = ReplicatedStorage:FindFirstChild("ReportList")
+        local bodyParts = {Head=true, LeftFoot=true, LeftHand=true, LeftLowerArm=true, LeftLowerLeg=true, LeftUpperArm=true, LeftUpperLeg=true, LowerTorso=true, RightFoot=true, RightHand=true, RightLowerArm=true, RightLowerLeg=true, RightUpperArm=true, RightUpperLeg=true, UpperTorso=true}
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then
+                local data = replicated:FindFirstChild(player.Name)
+                local status = data and data:FindFirstChild("Status")
+                if detectors.mods then
+                    local variables = status and status:FindFirstChild("GameplayVariables")
+                    local premium = variables and variables:GetAttribute("PremiumLevel")
+                    if type(premium) == "number" and premium >= 4 then detectorAlert(player, "high premium level") end
+                    if player.Character then for _, part in ipairs(player.Character:GetChildren()) do
+                        if bodyParts[part.Name] and part:IsA("BasePart") and part.Transparency >= 1 then detectorAlert(player, "invisible body part"); break end
+                    end end
+                end
+                if detectors.suspicious then
+                    local journey = status and status:FindFirstChild("Journey")
+                    local wipe = journey and journey:FindFirstChild("WipeStatistics")
+                    local kills = wipe and tonumber(wipe:GetAttribute("Kills")) or 0
+                    local deaths = wipe and tonumber(wipe:GetAttribute("Deaths")) or 0
+                    if kills >= 15 and kills / math.max(deaths, 1) >= 5 then detectorAlert(player, "high K/D") end
+                    local mostWanted = report and report:FindFirstChild("MostWanted")
+                    local recent = report and report:FindFirstChild("Recent")
+                    local entry = (mostWanted and mostWanted:FindFirstChild(player.Name)) or (recent and recent:FindFirstChild(player.Name))
+                    if entry then
+                        local hsr = tonumber(entry:GetAttribute("HSR")) or 0
+                        local flags = tonumber(entry:GetAttribute("TotalFlags")) or 0
+                        local age = tonumber(entry:GetAttribute("Age")) or 0
+                        if kills >= 15 and hsr >= 95 then detectorAlert(player, "high headshot ratio") end
+                        if flags >= 75 and age <= 50 then detectorAlert(player, "report-list flags") end
+                    end
+                end
+            end
+        end
+    end
+end, "Project Delta streaming and detectors")
+Library:Connection(Players.PlayerRemoving, function(player) streamRequests[player] = nil end, "stream request cleanup")
 
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
 visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
@@ -8372,6 +8520,167 @@ hitFeedback:Button({Name = "Test gun sound", Callback = function()
 end})
 Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
 
+-- Pin.Reta client-only skin inventory. These local folders do not grant
+-- ownership on the server and are removed on disable if still empty.
+local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastScan = 0, lastPaint = 0}
+local skinHook
+local function cleanupSkins()
+    skinState.enabled = false
+    if skinHook then skinHook.enabled = false; skinHook.change = nil end
+    for model, previous in pairs(skinState.painted) do
+        pcall(function()
+            if model.Parent and skinState.original then skinState.original(skinState.library, nil, model, previous.skin) end
+            if model.Parent then model:SetAttribute("GamesenseSkin", previous.marker) end
+        end)
+        skinState.painted[model] = nil
+    end
+    for active, saved in pairs(skinState.active) do
+        pcall(function() if active.Parent then active:SetAttribute("Skin", saved.value) end end)
+        skinState.active[active] = nil
+    end
+    if skinState.library and skinState.wrapper then
+        pcall(function() if skinState.library.UpdateSkin == skinState.wrapper then skinState.library.UpdateSkin = skinState.original end end)
+    end
+    skinState.library, skinState.wrapper, skinState.original = nil, nil, nil
+    for object, previous in pairs(skinState.modified) do
+        pcall(function() if object.Parent then object:SetAttribute("SpoofedSkin", previous.has and previous.value or nil) end end)
+        skinState.modified[object] = nil
+    end
+    for i = #skinState.created, 1, -1 do
+        local object = skinState.created[i]
+        pcall(function() if object.Parent and #object:GetChildren() == 0 then object:Destroy() end end)
+    end
+    table.clear(skinState.created)
+end
+local function installSkinHook()
+    local env, key = getgenv(), "__gamesense_delta_skin_hook_v1"
+    if type(env[key]) == "table" and env[key].installed then return env[key] end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then
+        return nil, "Client skin selection requires namecall hook APIs"
+    end
+    local manager = {enabled = false, change = nil, installed = false}
+    local original
+    local ok, old = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(remote, ...)
+            local method = getnamecallmethod()
+            local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+            if manager.enabled and manager.change and not checkcaller() and (method == "InvokeServer" or method == "FireServer") and typeof(remote) == "Instance" and remote.Name == "ChangeSkin" and remote.Parent == remotes then
+                local handled, result = pcall(manager.change, ...)
+                if handled and result then return true end
+            end
+            return original(remote, ...)
+        end))
+    end)
+    if not ok or type(old) ~= "function" then return nil, "Could not install skin hook: " .. tostring(old) end
+    original, manager.installed = old, true
+    env[key] = manager
+    return manager
+end
+local function skinFolder(parent, name)
+    local child = parent:FindFirstChild(name)
+    if child then return child end
+    child = Instance.new("Folder"); child.Name, child.Parent = name, parent
+    table.insert(skinState.created, child)
+    return child
+end
+local function getSkinInventory()
+    local players = ReplicatedStorage:FindFirstChild("Players")
+    local data = players and players:FindFirstChild(Client.Name)
+    local status = data and data:FindFirstChild("Status")
+    return data and data:FindFirstChild("Inventory"), status and status:FindFirstChild("Purchases"), data
+end
+local function populateSkins()
+    local _, purchases = getSkinInventory()
+    if not purchases then return end
+    local skins = skinFolder(purchases, "Skins")
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins"}) do
+        local definitions = ReplicatedStorage:FindFirstChild(folderName)
+        if definitions then for _, weapon in ipairs(definitions:GetChildren()) do
+            local weaponFolder = skinFolder(skins, weapon.Name)
+            for _, skin in ipairs(weapon:GetChildren()) do skinFolder(weaponFolder, skin.Name) end
+        end end
+    end
+end
+local function wrapSkinLibrary()
+    if skinState.wrapper then return end
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local module = modules and modules:FindFirstChild("FunctionLibraryExtension")
+    if not module then return end
+    local ok, lib = pcall(require, module)
+    if not ok or type(lib) ~= "table" or type(lib.UpdateSkin) ~= "function" then return end
+    local original = lib.UpdateSkin
+    local wrapper = function(self, reference, model, skin, ...)
+        if skinState.enabled and typeof(reference) == "Instance" and reference:IsA("ObjectValue") then
+            local inventory = getSkinInventory()
+            if inventory then for _, item in ipairs(inventory:GetChildren()) do
+                if item:IsA("ObjectValue") and item.Value == reference.Value then
+                    local forced = item:GetAttribute("SpoofedSkin")
+                    if forced ~= nil then skin = forced ~= "" and forced or nil end
+                    break
+                end
+            end end
+        end
+        return original(self, reference, model, skin, ...)
+    end
+    local changed = pcall(function() lib.UpdateSkin = wrapper end)
+    if changed and lib.UpdateSkin == wrapper then skinState.library, skinState.original, skinState.wrapper = lib, original, wrapper end
+end
+hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", Callback = function(v)
+    if not v then cleanupSkins(); return end
+    local manager, err = installSkinHook()
+    if not manager then warn("[gamesense] " .. err); Library.Flags.unlock_skins:Set(false); return end
+    skinHook, skinState.enabled = manager, true
+    manager.change = function(item, skin)
+        if typeof(item) ~= "Instance" or not item:IsA("ObjectValue") then return false end
+        if not skinState.modified[item] then
+            local before = item:GetAttribute("SpoofedSkin")
+            skinState.modified[item] = {has = before ~= nil, value = before}
+        end
+        item:SetAttribute("SpoofedSkin", tostring(skin) == "Default" and "" or tostring(skin))
+        return true
+    end
+    manager.enabled = true
+    populateSkins(); wrapSkinLibrary()
+end})
+Library:Connection(RunService.Heartbeat, function()
+    if not skinState.enabled then return end
+    local now = os.clock()
+    if now - skinState.lastScan >= 2 then skinState.lastScan = now; populateSkins(); wrapSkinLibrary() end
+    if now - skinState.lastPaint < 0.25 then return end
+    skinState.lastPaint = now
+    local inventory, _, data = getSkinInventory()
+    local holding = data and data:FindFirstChild("Holding")
+    local active = holding and holding.Value
+    if not (inventory and active and active:IsA("ObjectValue")) then return end
+    for _, item in ipairs(inventory:GetChildren()) do
+        if item:IsA("ObjectValue") and item.Value == active.Value then
+            local forced = item:GetAttribute("SpoofedSkin")
+            if forced ~= nil then
+                local wanted = forced ~= "" and forced or nil
+                if not skinState.active[active] then skinState.active[active] = {value = active:GetAttribute("Skin")} end
+                if active:GetAttribute("Skin") ~= wanted then active:SetAttribute("Skin", wanted) end
+                local weaponName = active.Value and active.Value.Name
+                if wanted and weaponName and skinState.library then
+                    local containers = {}
+                    if Client.Character then table.insert(containers, Client.Character) end
+                    if Workspace.CurrentCamera then table.insert(containers, Workspace.CurrentCamera) end
+                    for _, container in ipairs(containers) do
+                        if container then
+                            local model = container:FindFirstChild(weaponName, true)
+                            if model and model:IsA("Model") and model:GetAttribute("GamesenseSkin") ~= wanted then
+                                if not skinState.painted[model] then skinState.painted[model] = {skin = skinState.active[active].value, marker = model:GetAttribute("GamesenseSkin")} end
+                                local ok = pcall(function() skinState.library:UpdateSkin(nil, model, wanted) end)
+                                if ok then model:SetAttribute("GamesenseSkin", wanted) end
+                            end
+                        end
+                    end
+                end
+            end
+            break
+        end
+    end
+end, "client skin display")
+
 -- ProjectileInflict observations and recognized confirmation sounds, following
 -- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
@@ -8629,6 +8938,7 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
+    clearFakeLagGhosts()
     releaseTrigger()
     if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.onBullet = nil end
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil end
@@ -8641,6 +8951,7 @@ Library.Unload = function(self)
     clearWaterPlatform()
     restoreHitSounds()
     restoreAudio()
+    cleanupSkins()
     if hitLogHook then hitLogHook.enabled = false; hitLogHook.onProjectile = nil end
     clearFeedback()
     for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
@@ -8680,9 +8991,6 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if humanoid and state.speedEnabled then
         if originalWalkSpeeds[humanoid] == nil then originalWalkSpeeds[humanoid] = humanoid.WalkSpeed end
         humanoid.WalkSpeed = state.walkSpeed
-    end
-    if humanoid and state.bunnyhop and UserInputService:IsKeyDown(Enum.KeyCode.Space) and humanoid.FloorMaterial ~= Enum.Material.Air and not UserInputService:GetFocusedTextBox() then
-        humanoid.Jump = true
     end
     local playerGui = Client:FindFirstChildOfClass("PlayerGui")
     local noInsetGui = playerGui and playerGui:FindFirstChild("NoInsetGui")
