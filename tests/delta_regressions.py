@@ -403,8 +403,8 @@ local function point(x) return setmetatable({x=x},vec) end
 local model={Name='Me',Parent=true}; function model:IsA(t) return t=='Model' end; function model:GetPivot() return {Position=point(20)} end
 local camera={CFrame={Position=point(0)},WorldToViewportPoint=function() return {X=100,Y=200,Z=1},true end}; local seen={}
 ''', fragment('-- Backtrack world categories', '\nlocal display = Visuals:Section'), '''
-controls.world_font_corpse('Plex'); controls.world_custom_size_corpse(true); controls.world_size_corpse(22); controls.world_distance_corpse(true); controls.world_corpse_self(true); state.worldEsp.mark(model,'corpse',camera,seen)
-local text=worldOverlay[model]; assert(seen[model] and text.Visible and text.Text=="Me's corpse [20st]" and text.Color==state.worldEsp.selfColor and text.Font==2 and text.Size==22)
+controls.world_corpse_self_opacity(40); controls.world_font_corpse('Plex'); controls.world_custom_size_corpse(true); controls.world_size_corpse(22); controls.world_distance_corpse(true); controls.world_corpse_self(true); state.worldEsp.mark(model,'corpse',camera,seen)
+local text=worldOverlay[model]; assert(seen[model] and text.Visible and text.Text=="Me's corpse [20st]" and text.Color==state.worldEsp.selfColor and text.Font==2 and text.Size==22 and text.Transparency==0.4)
 controls.world_font_corpse('Global'); controls.world_custom_size_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(text.Font==0 and text.Size==14)
 controls.world_name_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(text.Text=='20st')
 controls.world_distance_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(not text.Visible)
@@ -610,7 +610,7 @@ local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2
 local ReplicatedStorage={FindFirstChild=function() return nil end}; local renderCallback; local Library={Errors={},Connection=function(_,_,f) renderCallback=f; f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
 local cleaned=0; state.boxChams={clear=function() cleaned+=1 end}; Workspace.CurrentCamera=nil; renderCallback(); assert(cleaned==2)
@@ -1291,9 +1291,11 @@ local vec={}; vec.__sub=function() return {Magnitude=10} end; local pos=setmetat
 ''', fragment('-- Backtrack world categories', '\nlocal display = Visuals:Section'), '''
 controls.world_icon_item(true); controls.world_name_item(false); local seen={}; state.worldEsp.mark(obj,'item',camera,seen); local icon=images[1]
 assert(icon.Visible and icon.Image=='rbxassetid://123' and icon.Position[2]==200 and not worldOverlay[obj].Visible)
-controls.world_icon_asset_item('rbxassetid://456'); controls.world_icon_size_item(22); state.worldEsp.mark(obj,'item',camera,seen); assert(#images==1 and icon.Image=='rbxassetid://456' and icon.Size[1]==22)
+controls.world_icon_asset_item('rbxassetid://456'); controls.world_icon_size_item(22); controls.world_icon_opacity_item(25); state.worldEsp.mark(obj,'item',camera,seen); assert(#images==1 and icon.Image=='rbxassetid://456' and icon.Size[1]==22 and icon.ImageTransparency==0.75)
 controls.world_icon_asset_item('invalid'); state.worldEsp.mark(obj,'item',camera,seen); assert(icon.Image=='rbxassetid://123')
-controls.world_icon_item(false); state.worldEsp.mark(obj,'item',camera,seen); assert(not icon.Visible); state.worldEsp.clearIcon(obj); assert(icon.destroyed and not state.worldEsp.icons[obj])
+for _,kind in ipairs({'corpse','item','vehicle','exit','heli'}) do controls['world_icon_opacity_'..kind](45); assert(state.worldEsp.styles[kind].iconOpacity==0.45) end
+controls.world_corpse_self_icon_color('self-icon'); controls.world_corpse_self_icon_opacity(30); controls.world_icon_corpse(true); controls.world_icon_asset_corpse('789'); obj.Name='Me'; controls.world_corpse_self(true); state.worldEsp.mark(obj,'corpse',camera,seen); assert(icon.ImageColor3=='self-icon' and icon.ImageTransparency==0.7)
+controls.world_icon_corpse(false); state.worldEsp.mark(obj,'corpse',camera,seen); assert(not icon.Visible); state.worldEsp.clearIcon(obj); assert(icon.destroyed and not state.worldEsp.icons[obj])
 ''')
 
 run('viewmodel arm gun transparency and restoration', '''
@@ -1705,4 +1707,13 @@ tracer.enabled=true; manager.onBullet({},target,nil); assert(tracerCalls==1 and 
 controls.shot_impact(false); assert(manager.onBullet and made[1].destroyed and made[2].destroyed); manager.onBullet({},target,nil); assert(tracerCalls==2 and #made==2)
 tracer.enabled=false; impact.sync(); assert(manager.onBullet==nil)
 controls.shot_impact(true); for i=1,101 do manager.onBullet({},target,nil) end; assert(#impact.active==100 and made[3].destroyed); controls.shot_impact(false); assert(#impact.active==0)
+''')
+
+run('world ESP hides text and icons when camera is unavailable', '''
+local objects={a={Visible=true},b={Visible=true}}; local worldOverlay=objects
+local count=0; local state={worldEsp={hideIcons=function() count+=1 end}}; local camera=nil; local drawingSupported=true
+local function update()
+''', fragment('    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay)', '    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+end
+update(); assert(count==1 and not objects.a.Visible and not objects.b.Visible)
 ''')

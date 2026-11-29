@@ -645,3 +645,16 @@ cleanup and the no-target case; the Luau compiler and regression suite pass.
 The existing bullet hook and effects must still be tested in the live game,
 including whether damage registers with each enabled. This batch is fewer than
 20 independent mechanics and does not complete source parity.
+
+### World ESP styling follow-up
+
+Added separate icon opacity for each Backtrack world ESP category (corpse,
+dropped item, vehicle, exit and helicopter), plus independent own-corpse text
+opacity and icon color/opacity. As in the prior implementation, own-corpse
+identification assumes the replicated corpse model is named for the local
+player; non-item icons still need asset IDs. World ESP text now hides alongside
+icons if the camera or Drawing API is unavailable. The new icon opacities are
+independent of text opacity. Mocks cover every category's control, own-corpse
+styling and camera-loss hiding; compiler and full regression suite pass. These
+are style controls and a cleanup fix, not 20 new mechanics. Actual replication,
+asset availability and rendering remain unverified in Project Delta.

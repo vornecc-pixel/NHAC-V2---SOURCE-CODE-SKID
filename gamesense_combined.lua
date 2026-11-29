@@ -10763,7 +10763,7 @@ do
         exit = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
         heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
     }
-    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), highlightSelf = false, icons = {}}
+    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), selfOpacity = 1, selfIconColor = Color3.fromRGB(255, 98, 127), selfIconOpacity = 1, highlightSelf = false, icons = {}}
     function state.worldEsp.textStyle(style, fallbackFont, fallbackSize)
         return style.font ~= nil and style.font or fallbackFont, style.fontSize or fallbackSize
     end
@@ -10772,7 +10772,7 @@ do
         local label, key = spec[1], spec[2]
         local style = styles[key]
         if key ~= "corpse" then section:Toggle({Name = label .. " ESP", Flag = "world_esp_" .. key, Callback = function(v) style.enabled = v end}) end
-        style.icon, style.iconAsset, style.iconColor, style.iconSize = false, "", Color3.new(1, 1, 1), 18
+        style.icon, style.iconAsset, style.iconColor, style.iconSize, style.iconOpacity = false, "", Color3.new(1, 1, 1), 18, 1
         section:Dropdown({Name = label .. " font", Flag = "world_font_" .. key, Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v) style.font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
         section:Toggle({Name = label .. " custom text size", Flag = "world_custom_size_" .. key, Callback = function(v) style.fontSize = v and (style.chosenSize or 14) or nil end})
         section:Slider({Name = label .. " text size", Flag = "world_size_" .. key, Min = 10, Max = 30, Default = 14, Callback = function(v) style.chosenSize = v; if style.fontSize then style.fontSize = v end end})
@@ -10783,6 +10783,7 @@ do
         end})
         section:Label({Message = label .. " icon color"}):ColorPicker({Flag = "world_icon_color_" .. key, Default = style.iconColor, Callback = function(v) style.iconColor = v end})
         section:Slider({Name = label .. " icon size", Flag = "world_icon_size_" .. key, Min = 10, Max = 50, Default = 18, Callback = function(v) style.iconSize = v end})
+        section:Slider({Name = label .. " icon opacity", Flag = "world_icon_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.iconOpacity = v / 100 end})
         section:Toggle({Name = label .. " name", Flag = "world_name_" .. key, Default = true, Callback = function(v) style.name = v end})
         section:Toggle({Name = label .. " distance", Flag = "world_distance_" .. key, Callback = function(v) style.distance = v end})
         section:Toggle({Name = label .. " outline", Flag = "world_outline_" .. key, Default = style.outline, Callback = function(v) style.outline = v end})
@@ -10793,6 +10794,9 @@ do
     end
     section:Toggle({Name = "Highlight own corpse", Flag = "world_corpse_self", Callback = function(v) state.worldEsp.highlightSelf = v end})
     section:Label({Message = "Own corpse color"}):ColorPicker({Flag = "world_corpse_self_color", Default = state.worldEsp.selfColor, Callback = function(v) state.worldEsp.selfColor = v end})
+    section:Slider({Name = "Own corpse text opacity", Flag = "world_corpse_self_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.worldEsp.selfOpacity = v / 100 end})
+    section:Label({Message = "Own corpse icon color"}):ColorPicker({Flag = "world_corpse_self_icon_color", Default = state.worldEsp.selfIconColor, Callback = function(v) state.worldEsp.selfIconColor = v end})
+    section:Slider({Name = "Own corpse icon opacity", Flag = "world_corpse_self_icon_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.worldEsp.selfIconOpacity = v / 100 end})
     section:Label({Message = "Icons require asset IDs; dropped items can use replicated item icons"})
     function state.worldEsp.clearIcon(object)
         local icon = state.worldEsp.icons[object]
@@ -10825,7 +10829,7 @@ do
         if not icon then return end
         icon.Visible = not not shown
         if shown then
-            icon.Image, icon.ImageColor3, icon.ImageTransparency = image, own and state.worldEsp.selfColor or style.iconColor, 1 - style.opacity
+            icon.Image, icon.ImageColor3, icon.ImageTransparency = image, own and state.worldEsp.selfIconColor or style.iconColor, 1 - (own and state.worldEsp.selfIconOpacity or style.iconOpacity)
             icon.Size = UDim2.fromOffset(style.iconSize, style.iconSize)
             icon.Position = UDim2.fromOffset(point.X, point.Y + ((style.name or style.distance) and ((style.fontSize or state.fontSize) + 3) or 0))
         end
@@ -10855,7 +10859,7 @@ do
         if style.distance then label ..= (label ~= "" and " [" or "") .. state.formatEspDistance(distance) .. (label ~= "" and "]" or "") end
         if state.espTextCase and state.espTextCase ~= "Original" then label = state.formatEspCase(label) end
         text.Text, text.Position = label, Vector2.new(point.X, point.Y)
-        text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, style.opacity
+        text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, own and state.worldEsp.selfOpacity or style.opacity
         text.Font, text.Size = state.worldEsp.textStyle(style, state.espFont, state.fontSize)
         text.Outline = style.outline
         pcall(function() text.OutlineColor = style.outlineColor end)
@@ -13722,7 +13726,11 @@ Library:Connection(RunService.RenderStepped, function()
 end, "player ESP drawing")
 Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
-    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end
+    if not camera or not drawingSupported then
+        if state.worldEsp then state.worldEsp.hideIcons() end
+        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end
+        return
+    end
     local now = os.clock()
     if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
         state.visualTimers.lastWorld = now
