@@ -7628,7 +7628,7 @@ local function findAimTarget(camera)
 end
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
-local bulletHookKey = "__gamesense_delta_bullet_hook_v1"
+local bulletHookKey = "__gamesense_delta_bullet_hook_v2"
 local bulletHook
 local function installBulletHook()
     local env = getgenv()
@@ -7646,14 +7646,18 @@ local function installBulletHook()
         return hookfunction(framework.CreateBullet, newcclosure(function(self, ...)
             local args = table.pack(...)
             local target = manager.enabled and manager.target
-            if target and target.Parent and math.random(1, 100) <= manager.hitChance then
-                local aimPart, loadedAmmo
-                local ammoTypes = ReplicatedStorage:FindFirstChild("AmmoTypes")
+            local aimPart, loadedAmmo
+            local ammoTypes = ReplicatedStorage:FindFirstChild("AmmoTypes")
+            if target or manager.onBullet then
                 for i = 1, args.n do
                     local value = args[i]
                     if typeof(value) == "Instance" and value.Name == "AimPart" and value:IsA("BasePart") then aimPart = value end
                     if type(value) == "string" and ammoTypes and ammoTypes:FindFirstChild(value) then loadedAmmo = true end
                 end
+            end
+            local redirect = target and target.Parent and math.random(1, 100) <= manager.hitChance
+            if aimPart and loadedAmmo and manager.onBullet then pcall(manager.onBullet, aimPart, redirect and target or nil) end
+            if redirect then
                 if aimPart and loadedAmmo then
                     local oldCFrame = aimPart.CFrame
                     local redirected = pcall(function() aimPart.CFrame = CFrame.new(aimPart.Position, target.Position) end)
@@ -7691,6 +7695,50 @@ targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim"
     if bulletHook then bulletHook.enabled = v; if not v then bulletHook.target = nil end end
 end})
 targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
+local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), active = {}}
+local function clearTracers()
+    for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
+    table.clear(tracer.active)
+end
+local function emitTracer(aimPart, target)
+    if not tracer.enabled then return end
+    local origin = aimPart.Position
+    local endpoint = target and target.Position or (origin + aimPart.CFrame.LookVector * 1000)
+    local folder = Instance.new("Folder")
+    folder.Name, folder.Parent = "GamesenseTracer", Workspace
+    local function anchor(position)
+        local part = Instance.new("Part")
+        part.Size, part.Transparency, part.Anchored = Vector3.new(0.05, 0.05, 0.05), 1, true
+        part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+        part.CFrame, part.Parent = CFrame.new(position), folder
+        local attachment = Instance.new("Attachment"); attachment.Parent = part
+        return attachment
+    end
+    local from, to = anchor(origin), anchor(endpoint)
+    local beam = Instance.new("Beam")
+    beam.Attachment0, beam.Attachment1 = from, to
+    beam.Color, beam.Width0, beam.Width1 = ColorSequence.new(tracer.color), tracer.thickness, tracer.thickness
+    beam.FaceCamera, beam.LightEmission, beam.Parent = true, 1, folder
+    table.insert(tracer.active, folder)
+    Debris:AddItem(folder, tracer.lifetime)
+    task.delay(tracer.lifetime, function()
+        local index = table.find(tracer.active, folder)
+        if index then table.remove(tracer.active, index) end
+    end)
+end
+targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_tracer", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.bullet_tracer:Set(false); return end
+        bulletHook = manager
+        manager.onBullet = emitTracer
+    end
+    tracer.enabled = v
+    if not v then if bulletHook then bulletHook.onBullet = nil end; clearTracers() end
+end})
+targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
+targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})
+targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
 targetingSection:Toggle({Name = "Triggerbot (visible targets)", Flag = "triggerbot", Callback = function(v)
     if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
         warn("[gamesense] Triggerbot requires mouse1press and mouse1release")
@@ -8486,7 +8534,8 @@ Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
     releaseTrigger()
-    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil end
+    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.onBullet = nil end
+    tracer.enabled = false; clearTracers()
     cleanupGunFrameworks()
     if noSpreadHook then noSpreadHook.enabled = false end
     springState.recoil, springState.bob = false, false
