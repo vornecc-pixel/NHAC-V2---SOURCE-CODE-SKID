@@ -134,3 +134,88 @@ Toggle:Set(false); assert(not Toggle.State and calls==2)
 ''')
 
 run("potato restore and NPC exclusion", 'local flags={}; local world={}; function world:Toggle(o) flags[o.Flag]=o.Callback end\nlocal worldState={potato=false}; local applyCalls=0; local function applyWorldSettings() applyCalls+=1 end\nlocal task={spawn=function(fn) fn() end,wait=function() end}\nlocal Enum={Material={SmoothPlastic="smooth"}}\nlocal terrain={WaterWaveSize=2,WaterWaveSpeed=3,WaterReflectance=4,WaterTransparency=0.5}\nlocal part={Name="rock",Parent=true,Material="rock",Reflectance=0.5,CastShadow=true}\nfunction part:IsA(class) return class=="BasePart" end\nfunction part:IsDescendantOf(_) return false end; function part:FindFirstAncestor(_) return nil end\nlocal decal={Name="decal",Parent=true,Transparency=0.3}\nfunction decal:IsA(class) return class=="Decal" end\nfunction decal:IsDescendantOf(_) return false end; function decal:FindFirstAncestor(_) return nil end\nlocal effect={Parent=true,Enabled=true}; function effect:IsA(c) return c=="PostEffect" end\nlocal Lighting={GetChildren=function() return {effect} end}\nlocal Workspace={Terrain=terrain,DescendantAdded={},GetDescendants=function() return {part,decal} end}\nlocal Players={GetPlayers=function() return {} end}\nlocal Library={}; function Library:Connection(signal,cb) signal.fn=cb end\n\nlocal npc={Name="body",Parent=true,Material="npc",Reflectance=0.1,CastShadow=true}\nfunction npc:IsA(c) return c=="BasePart" end\nfunction npc:IsDescendantOf(_) return false end\nfunction npc:FindFirstAncestor(name) if name=="AiZones" then return true end end\nfunction Workspace:GetDescendants() return {part,decal,npc} end\n', fragment("-- Pin.Reta potato mode", "local foliageTick = 0"), 'flags.world_potato(true); assert(worldState.potato and part.Material=="smooth" and decal.Transparency==1 and effect.Enabled==false and terrain.WaterWaveSize==0)\nflags.world_potato(false); assert(not worldState.potato and part.Material=="rock" and decal.Transparency==0.3 and effect.Enabled==true and terrain.WaterWaveSize==2)\nprint("potato map mock restoration passed")\n\nassert(npc.Material=="npc" and npc.CastShadow==true)\n')
+
+run('startup screen lifecycle', '''
+local env, scheduled, objects={}, {}, {}
+local oldDestroyed=false
+env.__OvertonightIntro={destroy=function() oldDestroyed=true end}
+local function getgenv() return env end
+local function warn(msg) error(msg) end
+local Instance={new=function(kind) local o={kind=kind}; function o:Destroy() self.destroyed=true end; table.insert(objects,o); return o end}
+local UDim2={fromScale=function(...) return {...} end,fromOffset=function(...) return {...} end,new=function(...) return {...} end}
+local Vector2={new=function(...) return {...} end}
+local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}
+local Enum={Font={GothamBold=1,SourceSans=2}}
+local TweenInfo={new=function(...) return {...} end}
+local TweenService={Create=function(_,_,_,_) return {Play=function() end} end}
+local Lighting={}; local function gethui() return {} end
+local task={delay=function(t,fn) table.insert(scheduled,{t=t,fn=fn}) end,wait=function() end}
+''', fragment('do\n    local env = getgenv()\n    local previous = env.__OvertonightIntro', '--\ndo -- Folders'), '''
+assert(oldDestroyed and env.__OvertonightIntro and env.__OvertonightIntro.alive)
+local intro=env.__OvertonightIntro; intro.stage('Building',0.5); intro.finish()
+for _,entry in ipairs(scheduled) do if entry.t==0.6 then entry.fn() end end
+for _,entry in ipairs(scheduled) do if entry.t==0.45 then entry.fn() end end
+assert(not intro.alive and env.__OvertonightIntro==nil and objects[1].destroyed)
+for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(object.destroyed) end end
+''')
+
+run('source event notifications', '''
+local clock=5; local os={clock=function() return clock end}
+local notifications, controls={},{}
+local env={}; local function getgenv() return env end
+local Library={UI={ScreenGUI={Parent=true}}}; env.Library=Library
+function Library:Notify(o) table.insert(notifications,o.Message) end
+function Library:Connection(signal,fn) signal.fn=fn end
+local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function() end,Button=function(_,o) controls[o.Name]=o.Callback end}
+local Misc={Section=function() return section end}
+local function obj(name,children,attrs)
+ local o={Name=name,children=children or {},attrs=attrs or {},Parent=true}
+ function o:FindFirstChild(n) return self.children[n] end
+ function o:GetAttribute(n) return self.attrs[n] end
+ return o
+end
+local reports=obj('Reports',nil,{['1']=2}); local stats=obj('Statistics',nil,{K_PVP=10,D_PVP=2,TimePlayed=7200})
+local me=obj('me',{Status=obj('Status',{UAC=obj('UAC',{Reports=reports})})})
+local alice=obj('Alice',{Status=obj('Status',{Journey=obj('Journey',{Statistics=stats})})})
+local data=obj('Players',{me=me,Alice=alice}); local ReplicatedStorage=obj('ReplicatedStorage',{Players=data})
+local Client={Name='me'}; local Players={PlayerAdded={},PlayerRemoving={}}
+local effects=obj('Effects'); local containers=obj('Containers'); local Workspace=obj('Workspace',{NoCollision=obj('NoCollision',{Effects=effects}),Containers=containers}); Workspace.DescendantAdded={}
+local RunService={Heartbeat={}}; local task={delay=function(_,fn) fn() end}
+''', fragment('do\n    local activeLibrary = Library\n    local options = {join', 'local inventorySection = PlayerTab:Section'), '''
+local player={Name='Alice',Parent=true}
+Players.PlayerAdded.fn(player); assert(#notifications==0)
+controls.notify_join(true); controls.notify_join_kd(true); controls.notify_join_hours(true)
+Players.PlayerAdded.fn(player); assert(notifications[1]=='Alice joined (K/D 5.00 / 2.00h)')
+controls.notify_leave(true); Players.PlayerRemoving.fn(player); assert(notifications[2]=='Alice left')
+controls.notify_reports(true); RunService.Heartbeat.fn(); reports.attrs['1']=3; clock+=2; RunService.Heartbeat.fn(); assert(notifications[3]=='Replicated report count increased: 3')
+controls.notify_flare(true); Workspace.DescendantAdded.fn({Parent=effects,Name='FlareGun'}); assert(notifications[4]=='An EDF flare was fired')
+controls.notify_drops(true); Workspace.DescendantAdded.fn({Parent=containers,Name='SupplyDropMilitary'}); assert(notifications[5]=='Military supply drop detected')
+Workspace.DescendantAdded.fn({Parent={},Name='SupplyDropMilitary'}); assert(#notifications==5)
+''')
+
+run('freecam focus and ghost lifecycle', '''
+local clock=10; local os={clock=function() return clock end}
+local task={spawn=function(fn) fn() end}
+local Vector3={new=function(...) return {...} end}
+local Enum={Material={ForceField='forcefield'}}; local state={color='green'}
+local Workspace={Terrain={}}
+local created={}; local Instance={new=function(kind) local o={kind=kind}; function o:Destroy() self.destroyed=true; self.Parent=nil end; table.insert(created,o); return o end}
+local function object(kind)
+ local o={kind=kind,Parent=true}; function o:IsA(c) return self.kind==c end
+ function o:Destroy() self.destroyed=true; self.Parent=nil end
+ return o
+end
+local part=object('BasePart'); local script=object('LocalScript')
+local ghost={Parent=nil}; function ghost:GetDescendants() return {part,script} end
+function ghost:PivotTo(p) self.pivot=p end; function ghost:Destroy() self.destroyed=true; self.Parent=nil end
+local char={Archivable=false}; function char:Clone() return ghost end; function char:GetPivot() return 'pivot' end
+local originalFocus={}; local Client={ReplicationFocus=originalFocus,Character=char, requests=0}
+function Client:RequestStreamAroundAsync(pos) self.requests+=1; self.lastPosition=pos end
+local freecam={enabled=true,showGhost=true,stream=true,frame={Position='cameraPos'}}
+''', fragment('function freecam.clearGhost()', 'local function stopFreecam()'), '''
+freecam.ensureGhost(); assert(char.Archivable==false and ghost.Parent==Workspace.Terrain and part.Anchored and not part.CanCollide and script.destroyed)
+freecam.ensureFocus(); assert(Client.ReplicationFocus==freecam.focus and Client.requests==1 and Client.lastPosition=='cameraPos')
+local focus=freecam.focus; freecam.clearFocus(); assert(Client.ReplicationFocus==originalFocus and focus.destroyed)
+freecam.ensureFocus(); local external={}; Client.ReplicationFocus=external; freecam.ensureFocus(); assert(Client.ReplicationFocus==external and not freecam.stream)
+freecam.clearGhost(); assert(ghost.destroyed and freecam.ghost==nil)
+''')

@@ -22,6 +22,83 @@ local cameraDeadline = os.clock() + 15
 while not Camera and os.clock() < cameraDeadline do task.wait(0.1); Camera = Workspace.CurrentCamera or Workspace:FindFirstChildWhichIsA("Camera") end
 if not Camera then error("[gamesense] No camera is available; wait for the game to load and rerun") end
 local Viewport = Camera.ViewportSize
+-- Backtrack-inspired startup: a temporary dimmed, blurred screen and centered
+-- brand. Stages describe actual initialization, not a claimed AC bypass.
+do
+    local env = getgenv()
+    local previous = env.__OvertonightIntro
+    if type(previous) == "table" and previous.destroy then pcall(previous.destroy) end
+    local screen, blur
+    local ok, err = pcall(function()
+        screen = Instance.new("ScreenGui")
+        screen.Name, screen.IgnoreGuiInset, screen.ResetOnSpawn = "OvertonightIntro", true, false
+        screen.DisplayOrder, screen.Parent = 10000, gethui()
+        local shade = Instance.new("Frame")
+        shade.Size, shade.BackgroundColor3, shade.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 1
+        shade.BorderSizePixel, shade.Active, shade.Parent = 0, false, screen
+        local card = Instance.new("Frame")
+        card.AnchorPoint, card.Position, card.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(350, 116)
+        card.BackgroundColor3, card.BorderColor3, card.Parent = Color3.fromRGB(18, 18, 18), Color3.fromRGB(65, 65, 65), shade
+        local accent = Instance.new("Frame")
+        accent.Size, accent.Position, accent.BorderSizePixel, accent.Parent = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0, card
+        accent.BackgroundColor3 = Color3.fromRGB(153, 196, 39)
+        local title = Instance.new("TextLabel")
+        title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 14), 1
+        title.Font, title.Text, title.TextSize, title.TextColor3 = Enum.Font.GothamBold, "OVERTONIGHT", 22, Color3.fromRGB(235, 235, 235)
+        title.Parent = card
+        local status = Instance.new("TextLabel")
+        status.Size, status.Position, status.BackgroundTransparency = UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 49), 1
+        status.Font, status.Text, status.TextSize, status.TextColor3 = Enum.Font.SourceSans, "Preparing interface...", 14, Color3.fromRGB(190, 190, 190)
+        status.Parent = card
+        local track = Instance.new("Frame")
+        track.Size, track.Position, track.BorderSizePixel = UDim2.new(1, -40, 0, 6), UDim2.fromOffset(20, 85), 0
+        track.BackgroundColor3, track.Parent = Color3.fromRGB(40, 40, 40), card
+        local fill = Instance.new("Frame")
+        fill.Size, fill.BorderSizePixel, fill.BackgroundColor3, fill.Parent = UDim2.fromScale(0, 1), 0, Color3.fromRGB(153, 196, 39), track
+        blur = Instance.new("BlurEffect")
+        blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
+        local intro = {alive = true}
+        function intro.destroy()
+            if not intro.alive then return end
+            intro.alive = false
+            pcall(function() screen:Destroy() end)
+            pcall(function() blur:Destroy() end)
+            if env.__OvertonightIntro == intro then env.__OvertonightIntro = nil end
+        end
+        function intro.stage(message, progress)
+            if not intro.alive then return end
+            status.Text = message
+            TweenService:Create(fill, TweenInfo.new(0.25), {Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)}):Play()
+        end
+        function intro.finish()
+            if not intro.alive then return end
+            intro.stage("Ready", 1)
+            task.delay(0.6, function()
+                if not intro.alive then return end
+                pcall(function()
+                    TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+                    TweenService:Create(blur, TweenInfo.new(0.4), {Size = 0}):Play()
+                    TweenService:Create(card, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+                    TweenService:Create(title, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+                    TweenService:Create(status, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+                end)
+                task.delay(0.45, intro.destroy)
+            end)
+        end
+        env.__OvertonightIntro = intro
+        TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 0.4}):Play()
+        TweenService:Create(blur, TweenInfo.new(0.4), {Size = 18}):Play()
+        intro.stage("Preparing interface...", 0.1)
+        -- A failed or interrupted initialization cannot leave a permanent blur.
+        task.delay(20, intro.destroy)
+    end)
+    if not ok then
+        if env.__OvertonightIntro and env.__OvertonightIntro.destroy then pcall(env.__OvertonightIntro.destroy) end
+        if screen then pcall(function() screen:Destroy() end) end
+        if blur then pcall(function() blur:Destroy() end) end
+        warn("[Overtonight] Startup screen unavailable: " .. tostring(err))
+    else task.wait() end
+end
 --
 do -- Folders
     if not isfolder("gamesense") then
@@ -7088,17 +7165,21 @@ do -- Library
                 end
                 --
                 function Notification:RemoveFrame()
+                    if not NotificationFrameObject.Parent then return end
                     Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {BackgroundTransparency = 1})
 					Library:TweenObject(NotificationText, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {TextTransparency = 1})
 					Library:TweenObject(UIStroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
 					Library:TweenObject(Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
                     --
                     task.delay(0.25, function()
+                        for _, object in ipairs(NotificationFrameObject:GetDescendants()) do
+                            Library.Objects[object], Library.Theme.Objects[object] = nil, nil
+                        end
+                        Library.Objects[NotificationFrameObject], Library.Theme.Objects[NotificationFrameObject] = nil, nil
                         NotificationFrameObject:Destroy()
-
-                        table.remove(Path, table.find(Path, NotificationFrame))
-
-                        Notification:UpdatePositions()
+                        local index = table.find(Path, NotificationFrame)
+                        if index then table.remove(Path, index) end
+                        if Library.UI.ScreenGUI and Library.UI.ScreenGUI.Parent then Notification:UpdatePositions() end
                     end)
                 end
                 --
@@ -7132,6 +7213,17 @@ do -- Library
             end
             --
             Notification:Update()
+            if Options.Flashing then
+                task.spawn(function()
+                    local endTime = os.clock() + math.max(0, tonumber(Options.Delay) or 3)
+                    local lit = false
+                    while NotificationFrameObject.Parent and os.clock() < endTime do
+                        lit = not lit
+                        pcall(function() TweenService:Create(NotificationFrameObject, TweenInfo.new(0.35), {BackgroundColor3 = lit and Library.Theme.Default.SecondAccent or Color3.new(0, 0, 0)}):Play() end)
+                        task.wait(0.4)
+                    end
+                end)
+            end
             --
             table.insert(Path, 1, NotificationFrame)
             --
@@ -7190,7 +7282,8 @@ do -- Library
 end
 --
 -- Standalone integration: this file does not load either supplied script remotely.
-local Window = Library:Window({Name = "gamesense", CloseBind = Enum.KeyCode.Insert})
+do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building Gamesense interface...", 0.35) end end
+local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})
 local Combat = Window:CreateTab({Icon = "rbxassetid://18248771514"})
 local PlayerTab = Window:CreateTab({Icon = "rbxassetid://15453359751"})
 local Visuals = Window:CreateTab({Icon = "rbxassetid://15453344494"})
@@ -7206,7 +7299,7 @@ local state = {
     fov = 70, zoom = false, zoomSize = 30,
     crosshair = false, crosshairColor = Color3.fromRGB(255,255,255), gap = 5,
     radius = 10, thickness = 1, crosshairOutline = true, dot = false,
-    watermark = true, watermarkText = "gamesense", refresh = 0.05,
+    watermark = true, watermarkText = "Overtonight", refresh = 0.05,
     watermarkFields = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"},
     crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
     crosshairRainbow = false, crosshairPulse = false, crosshairText = false, crosshairTextValue = "gamesense", crosshairTextOffset = 20,
@@ -8472,9 +8565,78 @@ end, "third person")
 -- Local camera only; disabling restores the captured camera and mouse state.
 local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil, showDistance = true}
 local freecamDistance = drawingSupported and drawing("Text", {Center = true, Visible = false, Outline = true}) or nil
+-- Pin.Reta's optional real-character ghost and streaming focus. Focus is only
+-- restored if it is still ours, so another system's later change is preserved.
+function freecam.clearGhost()
+    if freecam.ghost then pcall(function() freecam.ghost:Destroy() end) end
+    freecam.ghost, freecam.ghostCharacter = nil, nil
+end
+function freecam.clearFocus()
+    if freecam.focus then
+        pcall(function() if Client.ReplicationFocus == freecam.focus then Client.ReplicationFocus = freecam.previousFocus end end)
+        pcall(function() freecam.focus:Destroy() end)
+    end
+    freecam.focus, freecam.previousFocus = nil, nil
+end
+function freecam.ensureGhost()
+    local char = Client.Character
+    if not freecam.showGhost or not char then freecam.clearGhost(); return end
+    if freecam.ghost and freecam.ghostCharacter == char and freecam.ghost.Parent then
+        pcall(function() freecam.ghost:PivotTo(char:GetPivot()) end)
+        return
+    end
+    freecam.clearGhost()
+    if os.clock() - (freecam.lastGhostAttempt or -math.huge) < 3 then return end
+    freecam.lastGhostAttempt = os.clock()
+    local wasArchivable = char.Archivable
+    local ok, ghost = pcall(function() char.Archivable = true; return char:Clone() end)
+    char.Archivable = wasArchivable
+    if not ok or not ghost then return end
+    local built = pcall(function()
+        ghost.Name = "FreecamGhost_ESP_IGNORE"
+        for _, object in ipairs(ghost:GetDescendants()) do
+            if object:IsA("BasePart") then
+                object.Anchored, object.CanCollide, object.CanTouch, object.CanQuery = true, false, false, false
+                object.Material, object.Color, object.Transparency = Enum.Material.ForceField, state.color, 0.45
+            elseif object:IsA("Humanoid") or object:IsA("Script") or object:IsA("LocalScript") or object:IsA("ModuleScript") or object:IsA("Tool") or object:IsA("Accessory") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SurfaceAppearance") then object:Destroy() end
+        end
+        ghost.Parent = Workspace.Terrain
+        ghost:PivotTo(char:GetPivot())
+    end)
+    if built then freecam.ghost, freecam.ghostCharacter = ghost, char else pcall(function() ghost:Destroy() end) end
+end
+function freecam.ensureFocus()
+    if not freecam.stream then freecam.clearFocus(); return end
+    if freecam.focus then
+        -- Don't overwrite a focus that another feature has since taken over.
+        local ok, current = pcall(function() return Client.ReplicationFocus end)
+        if not ok or current ~= freecam.focus or not freecam.focus.Parent then freecam.clearFocus(); freecam.stream = false; return end
+    else
+        local ok, previous = pcall(function() return Client.ReplicationFocus end)
+        if not ok then freecam.stream = false; warn("[Overtonight] ReplicationFocus is unavailable"); return end
+        local focus = Instance.new("Part")
+        focus.Name, focus.Size, focus.Transparency = "OvertonightFreecamFocus", Vector3.new(0.1, 0.1, 0.1), 1
+        focus.Anchored, focus.CanCollide, focus.CanTouch, focus.CanQuery = true, false, false, false
+        focus.CFrame, focus.Parent = freecam.frame, Workspace.Terrain
+        local changed = pcall(function() Client.ReplicationFocus = focus end)
+        if not changed then focus:Destroy(); freecam.stream = false; warn("[Overtonight] Cannot set ReplicationFocus"); return end
+        freecam.focus, freecam.previousFocus = focus, previous
+    end
+    freecam.focus.CFrame = freecam.frame
+    if not freecam.streamPending and os.clock() - (freecam.lastStream or -math.huge) >= 1 then
+        freecam.lastStream, freecam.streamPending = os.clock(), true
+        local position = freecam.frame.Position
+        task.spawn(function()
+            pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end)
+            freecam.streamPending = false
+        end)
+    end
+end
+
 local function stopFreecam()
     local saved = freecam.saved
     freecam.enabled, state.freecamOn = false, false
+    freecam.clearGhost(); freecam.clearFocus()
     if freecamDistance then freecamDistance.Visible = false end
     if saved then
         pcall(function()
@@ -8498,6 +8660,8 @@ movement:Toggle({Name = "Free camera", Flag = "freecam", Callback = function(v)
 end})
 movement:Toggle({Name = "Freecam distance to character", Flag = "freecam_distance", Default = true, Callback = function(v) freecam.showDistance = v end})
 movement:Toggle({Name = "Freecam visibility from character", Flag = "freecam_original_visibility", Callback = function(v) state.freecamVisOriginal = v end})
+movement:Toggle({Name = "Freecam character ghost", Flag = "freecam_ghost", Callback = function(v) freecam.showGhost = v; if not v then freecam.clearGhost() end end})
+movement:Toggle({Name = "Stream around freecam (experimental)", Flag = "freecam_stream", Callback = function(v) freecam.stream = v; if not v then freecam.clearFocus() end end})
 movement:Slider({Name = "Free camera speed", Flag = "freecam_speed", Min = 10, Max = 575, Default = 50, Callback = function(v) freecam.speed = v end})
 Library:Connection(RunService.RenderStepped, function(dt)
     if not freecam.enabled then return end
@@ -8538,6 +8702,12 @@ Library:Connection(RunService.RenderStepped, function(dt)
         end
     end
 end, "free camera")
+Library:Connection(RunService.Heartbeat, function()
+    if not freecam.enabled or not freecam.frame then return end
+    freecam.ensureGhost()
+    freecam.ensureFocus()
+    if Library.Flags.freecam_stream and Library.Flags.freecam_stream:Get() and not freecam.stream then Library.Flags.freecam_stream:Set(false) end
+end, "free camera ghost and streaming")
 local lastBunnyHop = 0
 Library:Connection(RunService.Heartbeat, function()
     if not state.bunnyhop or UserInputService:GetFocusedTextBox() or not UserInputService:IsKeyDown(Enum.KeyCode.Space) or os.clock() - lastBunnyHop < 0.5 then return end
@@ -9003,7 +9173,7 @@ local function applyPotatoObject(object)
     if not worldState.potato or potato.saved[object] then return end
     local camera = Workspace.CurrentCamera
     if camera and object:IsDescendantOf(camera) then return end
-    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform", "AiZones", "DroppedItems"}) do
+    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform", "FreecamGhost_ESP_IGNORE", "OvertonightFreecamFocus", "AiZones", "DroppedItems"}) do
         if object.Name == name or object:FindFirstAncestor(name) then return end
     end
     for _, player in ipairs(Players:GetPlayers()) do
@@ -9618,6 +9788,100 @@ if playerGui then
     Library:Connection(playerGui.ChildAdded, watchMainGui, "Project Delta main GUI")
 end
 
+-- Backtrack's report, join/leave and world-event notifications. These are
+-- opt-in and only use events/attributes the game already replicates.
+do
+    local activeLibrary = Library
+    local options = {join = false, leave = false, joinKd = false, joinHours = false, reports = false, flare = false, drops = false, duration = 3, sound = false, volume = 1, flashing = false}
+    local notifications = Misc:Section({Name = "Event notifications", Side = "Right", Fill = true})
+    notifications:Toggle({Name = "Player joins", Flag = "notify_join", Callback = function(v) options.join = v end})
+    notifications:Toggle({Name = "Show join K/D", Flag = "notify_join_kd", Callback = function(v) options.joinKd = v end})
+    notifications:Toggle({Name = "Show join hours", Flag = "notify_join_hours", Callback = function(v) options.joinHours = v end})
+    notifications:Toggle({Name = "Player leaves", Flag = "notify_leave", Callback = function(v) options.leave = v end})
+    notifications:Toggle({Name = "Report count changes", Flag = "notify_reports", Callback = function(v) options.reports = v end})
+    notifications:Toggle({Name = "Flare calls", Flag = "notify_flare", Callback = function(v) options.flare = v end})
+    notifications:Toggle({Name = "Supply drops", Flag = "notify_drops", Callback = function(v) options.drops = v end})
+    notifications:Slider({Name = "Notification duration", Flag = "notify_duration", Min = 1, Max = 10, Default = 3, Callback = function(v) options.duration = v end})
+    notifications:Toggle({Name = "Notification sound", Flag = "notify_sound", Callback = function(v) options.sound = v end})
+    notifications:Slider({Name = "Notification volume", Flag = "notify_volume", Min = 0, Max = 200, Default = 100, Ending = "%", Callback = function(v) options.volume = v / 100 end})
+    notifications:Toggle({Name = "Flash notifications", Flag = "notify_flashing", Callback = function(v) options.flashing = v end})
+    local function send(message)
+        if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
+            activeLibrary:Notify({Message = message, Delay = options.duration, Flashing = options.flashing})
+            if options.sound then
+                pcall(function()
+                    local sound = Instance.new("Sound")
+                    sound.Name, sound.SoundId, sound.Volume = "OvertonightNotification", hitSounds["gamesense"], options.volume
+                    sound.Parent = game:GetService("SoundService")
+                    sound:Play(); Debris:AddItem(sound, 5)
+                end)
+            end
+        end
+    end
+    local function playerData(name)
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        return players and players:FindFirstChild(name)
+    end
+    local function reportData()
+        local data = playerData(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local uac = status and status:FindFirstChild("UAC")
+        return uac and uac:FindFirstChild("Reports")
+    end
+    notifications:Button({Name = "Show current reports", Callback = function()
+        local reports = reportData()
+        local count = reports and tonumber(reports:GetAttribute("1"))
+        send(count and ("Replicated report count: " .. tostring(count)) or "Report count not replicated")
+    end})
+    Library:Connection(Players.PlayerAdded, function(player)
+        if player == Client or not options.join then return end
+        task.delay((options.joinKd or options.joinHours) and 1.5 or 0, function()
+            if not options.join or not player.Parent then return end
+            local extra, data = {}, playerData(player.Name)
+            local status = data and data:FindFirstChild("Status")
+            local journey = status and status:FindFirstChild("Journey")
+            local stats = journey and journey:FindFirstChild("Statistics")
+            if stats then
+                local kills, deaths = tonumber(stats:GetAttribute("K_PVP")), tonumber(stats:GetAttribute("D_PVP"))
+                local seconds = tonumber(stats:GetAttribute("TimePlayed"))
+                if options.joinKd and kills and deaths then table.insert(extra, string.format("K/D %.2f", kills / math.max(1, deaths))) end
+                if options.joinHours and seconds then table.insert(extra, string.format("%.2fh", seconds / 3600)) end
+            end
+            send(player.Name .. " joined" .. (#extra > 0 and (" (" .. table.concat(extra, " / ") .. ")") or ""))
+        end)
+    end, "join notifications")
+    Library:Connection(Players.PlayerRemoving, function(player)
+        if player ~= Client and options.leave then send(player.Name .. " left") end
+    end, "leave notifications")
+    local lastReportsObject, lastReportCount, lastReportCheck = nil, nil, 0
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - lastReportCheck < 1 then return end
+        lastReportCheck = os.clock()
+        local reports = reportData()
+        local count = reports and tonumber(reports:GetAttribute("1")) or nil
+        if reports ~= lastReportsObject then lastReportsObject, lastReportCount = reports, count; return end
+        if options.reports and count and lastReportCount and count > lastReportCount then
+            send("Replicated report count increased: " .. tostring(count))
+        end
+        lastReportCount = count
+    end, "report notifications")
+    Library:Connection(Workspace.DescendantAdded, function(object)
+        local parent = object.Parent
+        if options.flare then
+            local noCollision = Workspace:FindFirstChild("NoCollision")
+            local effects = noCollision and noCollision:FindFirstChild("Effects")
+            if parent == effects and effects then
+                if object.Name == "FlareGun" then send("An EDF flare was fired")
+                elseif object.Name == "SPSh44" then send("An SPSh44 flare was fired") end
+            end
+        end
+        if options.drops and parent == Workspace:FindFirstChild("Containers") then
+            if object.Name == "SupplyDropMilitary" then send("Military supply drop detected")
+            elseif object.Name == "SupplyDropEDF" then send("EDF supply drop detected") end
+        end
+    end, "world event notifications")
+end
+
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
@@ -9855,7 +10119,7 @@ style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseM
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
-style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "gamesense", Callback = function(v) state.watermarkText = v end})
+style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 
@@ -9923,8 +10187,11 @@ local function restoreVisualProperties()
     end
 end
 Library:Init()
+do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Connecting features...", 0.75) end end
 local originalUnload = Library.Unload
 Library.Unload = function(self)
+    local intro = getgenv().__OvertonightIntro
+    if intro then intro.destroy() end
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
     restoreResolvedRoots()
@@ -9981,7 +10248,7 @@ Library:Connection(UserInputService.InputBegan, function(input, processed)
         Library.Flags.zoom:Set(not state.zoom)
     end
 end, "zoom hotkey")
-local visualTimers = {lastUpdate = 0, lastWatermark = 0, lastWorld = 0, crosshairAngle = 0}
+state.visualTimers = {lastUpdate = 0, lastWatermark = 0, lastWorld = 0, crosshairAngle = 0}
 Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
     if not camera then return end
@@ -10025,8 +10292,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
-        visualTimers.crosshairAngle = (visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
-        local sine, cosine = math.sin(visualTimers.crosshairAngle), math.cos(visualTimers.crosshairAngle)
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        local sine, cosine = math.sin(state.visualTimers.crosshairAngle), math.cos(state.visualTimers.crosshairAngle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
         for i, direction in ipairs(directions) do
             local line = crosshair[i]
@@ -10045,8 +10312,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, crosshairColor, state.crosshairFont or 2
     end
     local now = os.clock()
-    if now - visualTimers.lastUpdate >= state.refresh then
-        visualTimers.lastUpdate = now
+    if now - state.visualTimers.lastUpdate >= state.refresh then
+        state.visualTimers.lastUpdate = now
         for player, objects in pairs(overlay) do
             local shapes = playerShapes[player]
             if not shapes then
@@ -10151,8 +10418,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
             end
         end
     end
-    if drawingSupported and now - visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
-        visualTimers.lastWorld = now
+    if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
+        state.visualTimers.lastWorld = now
         local seen = {}
         local function mark(model, corpse)
             if not model:IsA("Model") then return end
@@ -10182,8 +10449,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
             if not seen[model] then object:Remove(); worldOverlay[model] = nil end
         end
     end
-    if state.watermark and now - visualTimers.lastWatermark >= 1 then
-        visualTimers.lastWatermark = now
+    if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
+        state.visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
             Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "test build"}
         if table.find(state.watermarkFields, "Ping") then
@@ -10196,3 +10463,14 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
 end, "visual updates")
 if not drawingSupported then warn("[gamesense] Drawing API is unavailable; ESP and crosshair are disabled") end
+
+-- Show the welcome once, after the script has installed its feature loops.
+task.spawn(function()
+    local intro, activeLibrary = getgenv().__OvertonightIntro, Library
+    if intro then intro.finish() end
+    task.delay(intro and 1.1 or 0, function()
+        if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
+            activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT!!!!!", Delay = 5})
+        end
+    end)
+end)
