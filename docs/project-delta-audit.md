@@ -548,3 +548,29 @@ font fallback/category controls, health interpolation, character replacement,
 colors and outline lifecycle. Compilation and regression tests pass; Drawing
 support, live performance and actual game rendering remain unverified. These
 are individual presentation controls, not a claim of complete source parity.
+
+## Feature hotkeys and target/flag presentation
+
+Added configurable keyboard bindings for 20 existing features (camera/silent
+aim, auto shoot, triggerbot, manipulation, anti-aim, fake lag, position and
+rotation spoofing, speed, fly, third person, freecam, player/NPC/corpse ESP,
+crosshair, target info, inventory and tracers). These are **20 bindings for
+existing features**, not 20 newly implemented gameplay mechanics. Each defaults
+to unbound and supports toggle or hold. They use the original toggle callbacks;
+input is ignored while the menu or a text field is open, and held toggles are
+released on focus loss, menu opening, binding changes and unload. If duplicate
+keys are assigned, the first listed action wins. Hold mode only turns off an
+option it turned on, but cannot distinguish another script independently
+setting the same option during the hold. These controls may activate real
+input or experimental transform/hook behavior; live key events and game effects
+are unverified.
+
+Added Backtrack-inspired animated target-HUD health with configurable easing,
+direction and duration, and independent outline/color controls for the four
+existing ESP flags plus a shared flag font. Animation resets when the target
+changes. Four Drawing fonts are provided rather than Backtrack's font library,
+and OutlineColor depends on executor Drawing support. Focused mocks cover
+input gating, duplicates, hold/focus cleanup, target changes and easing, plus
+flag style callbacks. Compilation and the regression suite pass. No Roblox or
+Real runtime was available; full integration and damage behavior remain
+incomplete/unverified.

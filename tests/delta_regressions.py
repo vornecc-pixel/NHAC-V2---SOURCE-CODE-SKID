@@ -277,6 +277,7 @@ controls.esp_text_outline_name(false); assert(not state.espStyles.name.outline a
 local accent={r=0.6}; controls.esp_outline_visible_color_name(accent); assert(state.espStyles.name.visibleOutlineColor==accent)
 controls.esp_separate_colors(false); assert(state.espColor('name')=='global')
 controls.esp_font_name('UI'); controls.esp_font_distance('Plex'); assert(state.espStyles.name.font==0 and state.espStyles.distance.font==2); controls.esp_font_name('Global'); assert(state.espStyles.name.font==nil)
+controls.esp_flag_outline_flagKd(false); controls.esp_flag_outline_color_flagKd('red'); controls.esp_flag_font('Monospace'); assert(not state.espStyles.flagKd.outline and state.espStyles.flagKd.outlineColor=='red' and state.espStyles.flagVisible.font==3); controls.esp_flag_font('Global'); assert(state.espStyles.flagVisible.font==nil)
 ''')
 
 run('ESP health glow reuse and cleanup', '''
@@ -1553,4 +1554,34 @@ local low,mid,high=color(0),color(0.8),color(1); controls.esp_health_middle_colo
 controls.esp_health_bar_outline(true); health.updateOutline(shapes,true); assert(#created==1 and created[1].Visible and created[1].From=='top' and created[1].Thickness==6)
 controls.esp_health_bar_outline(false); health.updateOutline(shapes,true); assert(not created[1].Visible); controls.esp_health_background(false); assert(not health.background)
 controls.esp_health_position('Center'); assert(health.position=='Center'); controls.esp_health_glow_custom(true); assert(health.glowColorEnabled)
+''')
+
+run('twenty opt-in feature hotkeys toggle hold and safe release', '''
+local state={}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local Settings={Section=function() return section end}; local Enum={UserInputType={Keyboard='keyboard'},KeyCode={A='A',B='B',C='C',Insert='insert'}}
+local callbacks={}; local Library={UI={Faded=true,CloseBind='insert'},Flags={},Connection=function(_,signal,cb) callbacks[signal]=cb end}
+local UserInputService={InputBegan='began',InputEnded='ended',WindowFocusReleased='focus',GetFocusedTextBox=function() return nil end}; local RunService={Heartbeat='heartbeat'}
+local function flag(initial)
+ local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
+end
+Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true)
+''', fragment('-- Backtrack provides configurable binds for individual features.', 'local config = Configs:Section({Name = "Configurations"'), '''
+local h=state.featureHotkeys; assert(#h.entries==20); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
+h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
+controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); Library.Flags.aim_enabled:Set(false)
+controls.feature_key_mode_aim_enabled('Hold'); h.begin({UserInputType='keyboard',KeyCode='A'},false); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
+controls.feature_key_esp('B'); controls.feature_key_mode_esp('Hold'); h.begin({UserInputType='keyboard',KeyCode='B'},false); callbacks.focus(); assert(Library.Flags.esp:Get())
+h.begin({UserInputType='keyboard',KeyCode='A'},false); Library.UI.Faded=false; callbacks.heartbeat(); assert(not Library.Flags.aim_enabled:Get())
+''')
+
+run('target HUD health animation uses configured easing and resets per target', '''
+local targeting={}; local controls={}; local Color3={fromRGB=function(...) return {...} end}
+local Enum={EasingStyle={Circular='circular',Linear='linear'},EasingDirection={InOut='inout',In='in'}}; local received
+local TweenService={GetValue=function(_,v,style,direction) received={style,direction}; return v end}
+local targetingSection={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+''', fragment('do\n    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139)', 'targetingSection:Toggle({Name = "Target line"'), '''
+local h=targeting.healthStyle; local character={}; assert(h.ratio(character,1,0)==1); controls.target_health_animate(true); assert(h.ratio(character,1,1)==1)
+controls.target_health_animation_time(0.2); controls.target_health_easing('Linear'); controls.target_health_direction('In'); assert(h.ratio(character,0,1)==1); assert(math.abs(h.ratio(character,0,1.1)-0.5)<0.001 and received[1]=='linear' and received[2]=='in')
+assert(h.ratio({},0.7,2)==0.7); controls.target_health_animate(false); assert(h.ratio(character,0.2,2.1)==0.2)
 ''')

@@ -8510,8 +8510,24 @@ targetingSection:Slider({Name = "Status height", Flag = "target_status_height", 
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
 do
-    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118)}
+    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118), animate = false, duration = 0.15, easing = "Circular", direction = "InOut"}
     targeting.healthStyle = healthStyle
+    function healthStyle.ratio(character, target, now)
+        local cache = healthStyle.cache
+        if not healthStyle.animate or not cache or cache.character ~= character then
+            healthStyle.cache = {character = character, from = target, target = target, start = now}
+            return target
+        end
+        local progress = math.clamp((now - cache.start) / math.max(0.01, healthStyle.duration), 0, 1)
+        local eased = TweenService:GetValue(progress, Enum.EasingStyle[healthStyle.easing], Enum.EasingDirection[healthStyle.direction])
+        local current = cache.from + (cache.target - cache.from) * eased
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
+        return current
+    end
+    targetingSection:Toggle({Name = "Animate target health", Flag = "target_health_animate", Callback = function(v) healthStyle.animate = v; healthStyle.cache = nil end})
+    targetingSection:Slider({Name = "Target health animation time", Flag = "target_health_animation_time", Min = 0.05, Max = 1, Decimal = 0.01, Default = 0.15, Callback = function(v) healthStyle.duration = v end})
+    targetingSection:Dropdown({Name = "Target health easing", Flag = "target_health_easing", Content = {"Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Circular", Callback = function(v) healthStyle.easing = v end})
+    targetingSection:Dropdown({Name = "Target health direction", Flag = "target_health_direction", Content = {"In", "Out", "InOut"}, Default = "InOut", Callback = function(v) healthStyle.direction = v end})
     targetingSection:Toggle({Name = "Target health gradient", Flag = "target_health_gradient", Callback = function(v) healthStyle.enabled = v end})
     targetingSection:Label({Message = "Target health high color"}):ColorPicker({Flag = "target_health_high", Default = healthStyle.high, Callback = function(v) healthStyle.high = v end})
     targetingSection:Label({Message = "Target health low color"}):ColorPicker({Flag = "target_health_low", Default = healthStyle.low, Callback = function(v) healthStyle.low = v end})
@@ -9226,8 +9242,9 @@ Library:Connection(RunService.RenderStepped, function()
         targetWeapon.Text = "weapon: " .. (weapon and weapon.Name or "unknown")
         targetHealth.Text = string.format("%d / %d HP", math.floor(hp), math.floor(maxHp))
         local fraction = math.clamp(hp / math.max(maxHp, 1), 0, 1)
-        targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
         local healthStyle = targeting.healthStyle
+        if healthStyle and healthStyle.ratio then fraction = healthStyle.ratio(character, fraction, os.clock()) end
+        targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
         targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or Library.Theme.Default.Accent
         local uid = player and player.UserId or 0
         if uid ~= targetAvatarId then
@@ -10464,7 +10481,13 @@ do
         visual:Toggle({Name = label, Flag = "esp_" .. key, Callback = function(v) style.enabled = v end})
         visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = style.color, Callback = function(v) style.color = v end})
         visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+        visual:Toggle({Name = label .. " outline", Flag = "esp_flag_outline_" .. key, Default = true, Callback = function(v) style.outline = v end})
+        visual:Label({Message = label .. " outline color"}):ColorPicker({Flag = "esp_flag_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
     end
+    visual:Dropdown({Name = "Flag font", Flag = "esp_flag_font", Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v)
+        local font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v]
+        for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do state.espStyles[key].font = font end
+    end})
     visual:Slider({Name = "Position difference threshold", Flag = "esp_desync_threshold", Min = 1, Max = 50, Default = 3, Callback = function(v) state.espDesyncThreshold = v end})
     visual:Toggle({Name = "Health number when damaged only", Flag = "esp_health_damaged", Callback = function(v) state.espHealthDamagedOnly = v end})
     visual:Toggle({Name = "Visible-target outline colors", Flag = "esp_visible_outline", Callback = function(v) state.espVisibleOutline = v end})
@@ -12875,6 +12898,65 @@ style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Over
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 
+-- Backtrack provides configurable binds for individual features. Keep these
+-- opt-in and drive the existing toggle callbacks rather than bypassing them.
+do
+    local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
+    local binds = {entries = {}, held = {}}
+    state.featureHotkeys = binds
+    local choices = {"None", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
+    local actions = {
+        {"Camera aim", "aim_enabled"}, {"Silent aim", "silent_aim"}, {"Auto shoot", "auto_shoot"}, {"Triggerbot", "triggerbot"},
+        {"Manipulation", "aim_manipulation"}, {"Anti-aim", "aa_enabled"}, {"Fake lag", "fake_lag"},
+        {"Position spoofer", "transform_position"}, {"Rotation spoofer", "transform_rotation"}, {"Speed", "move_speed"},
+        {"Fly", "fly"}, {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
+        {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
+        {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
+    }
+    function binds.release(key)
+        local held = binds.held[key]
+        if not held then return end
+        binds.held[key] = nil
+        local flag = Library.Flags[held.flag]
+        if held.changed and flag and flag.Get and flag.Set then
+            pcall(function() if flag:Get() == true then flag:Set(false) end end)
+        end
+    end
+    function binds.releaseAll()
+        local keys = {}; for key in pairs(binds.held) do table.insert(keys, key) end
+        for _, key in ipairs(keys) do binds.release(key) end
+    end
+    function binds.begin(input, processed)
+        if processed or input.UserInputType ~= Enum.UserInputType.Keyboard or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        local key = input.KeyCode
+        if key == Library.UI.CloseBind or binds.held[key] then return end
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" and Enum.KeyCode[entry.key] == key then
+                local flag = Library.Flags[entry.flag]
+                if not flag or not flag.Get or not flag.Set then return end
+                local ok, current = pcall(function() return flag:Get() end)
+                if not ok or type(current) ~= "boolean" then return end
+                if entry.mode == "Hold" then
+                    binds.held[key] = {flag = entry.flag, changed = not current}
+                    if not current then pcall(function() flag:Set(true) end) end
+                else pcall(function() flag:Set(not current) end) end
+                return -- deterministic first match if a key is assigned twice
+            end
+        end
+    end
+    for _, spec in ipairs(actions) do
+        local entry = {flag = spec[2], key = "None", mode = "Toggle"}
+        table.insert(binds.entries, entry)
+        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
+        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode = v end})
+    end
+    section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
+    Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
+    Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
+    Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
+    Library:Connection(RunService.Heartbeat, function() if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end end, "feature hotkey menu release")
+end
+
 local config = Configs:Section({Name = "Configurations", Fill = true})
 config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
 local selectedConfig
@@ -12944,6 +13026,7 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
     if intro then intro.destroy() end
+    if state.featureHotkeys then state.featureHotkeys.releaseAll() end
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false
     if state.menuAppearance then state.menuAppearance.clear() end
