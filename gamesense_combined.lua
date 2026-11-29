@@ -7180,10 +7180,10 @@ local state = {
     espBox = false, espSkeleton = false, espChams = false,
     espBoxFill = false, espBoxOutline = false, espBoxAlpha = 1, espFillAlpha = 0.5,
     espHealthBar = false, espHealthThickness = 2, espChamsVisible = false, espChamsAlpha = 0.6, espRealName = false,
-    inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5,
+    inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5, inventoryScale = 1, inventorySpacing = 1,
     speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
     fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
-    inventoryFull = false, inventoryValue = false, inventoryTarget = "Selected player", screenEffects = false,
+    inventoryFull = false, inventoryValue = false, inventoryTarget = "Auto target", screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
     customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
     aaEnabled = false, aaMode = "Reverse", aaYaw = 0, aaPitch = 0, aaOffset = false, aaOffsetRadius = 5,
@@ -7731,7 +7731,7 @@ local function visibleTarget(camera, character, part)
     local result = Workspace:Raycast(origin, part.Position - origin, params)
     return not result or result.Instance:IsDescendantOf(character)
 end
-local function findAimTarget(camera)
+local function findAimTarget(camera, infoOnly)
     local center = camera.ViewportSize / 2
     local best, bestDistance, bestPriority = nil, math.huge, false
     local chosen = targeting.prioritize and playerList:Get() or nil
@@ -7752,8 +7752,8 @@ local function findAimTarget(camera)
         local position, onScreen = camera:WorldToViewportPoint(part.Position)
         if not onScreen or position.Z <= 0 then return end
         local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
-        if targeting.useFov and distance > targeting.fov then return end
-        if targeting.visibility and not manipulation.enabled and not visibleTarget(camera, character, part) then return end
+        if not infoOnly and targeting.useFov and distance > targeting.fov then return end
+        if not infoOnly and targeting.visibility and not manipulation.enabled and not visibleTarget(camera, character, part) then return end
         if (prioritized and not bestPriority) or (prioritized == bestPriority and distance < bestDistance) then
             best, bestDistance, bestPriority = part, distance, prioritized
         end
@@ -7852,7 +7852,7 @@ local function installBulletHook()
                 end
             end
             local redirect = target and target.Parent and math.random(1, 100) <= manager.hitChance
-            if aimPart and loadedAmmo and manager.onBullet then pcall(manager.onBullet, aimPart, redirect and target or nil) end
+            if aimPart and loadedAmmo and manager.onBullet then pcall(manager.onBullet, aimPart, redirect and target or nil, redirect and manager.origin or nil) end
             if redirect then
                 if aimPart and loadedAmmo then
                     local oldCFrame = aimPart.CFrame
@@ -7993,14 +7993,16 @@ targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim"
     if bulletHook then bulletHook.enabled = v; if not v then bulletHook.target = nil end end
 end})
 targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
-local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), active = {}}
+-- Pin.Reta tracer styles, rendered locally from the shot's chosen origin.
+-- These show the intended client path, not server-confirmed ballistics.
+local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}}
 local function clearTracers()
     for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
     table.clear(tracer.active)
 end
-local function emitTracer(aimPart, target)
+local function emitTracer(aimPart, target, manipulatedOrigin)
     if not tracer.enabled then return end
-    local origin = aimPart.Position
+    local origin = manipulatedOrigin or aimPart.Position
     local endpoint = target and target.Position or (origin + aimPart.CFrame.LookVector * 1000)
     local folder = Instance.new("Folder")
     folder.Name, folder.Parent = "GamesenseTracer", Workspace
@@ -8013,11 +8015,26 @@ local function emitTracer(aimPart, target)
         return attachment
     end
     local from, to = anchor(origin), anchor(endpoint)
-    local beam = Instance.new("Beam")
-    beam.Attachment0, beam.Attachment1 = from, to
-    beam.Color, beam.Width0, beam.Width1 = ColorSequence.new(tracer.color), tracer.thickness, tracer.thickness
-    beam.FaceCamera, beam.LightEmission, beam.Parent = true, 1, folder
+    local function makeBeam(width, color)
+        local beam = Instance.new("Beam")
+        beam.Attachment0, beam.Attachment1 = from, to
+        beam.Color, beam.Width0, beam.Width1 = color, width, width
+        beam.FaceCamera, beam.LightEmission, beam.LightInfluence, beam.Parent = true, 1, 0, folder
+        return beam
+    end
+    local color = ColorSequence.new(tracer.color)
+    local beam = makeBeam(tracer.thickness * (tracer.style == "Beam" and 2 or 1), color)
+    local beams = {beam}
+    if tracer.style == "Beam" then
+        beam.Texture, beam.TextureLength, beam.TextureSpeed, beam.TextureMode = "rbxassetid://446111271", 14, 12, Enum.TextureMode.Wrap
+    elseif tracer.style == "Tracer 2" then
+        beam.Color = ColorSequence.new(tracer.color, tracer.color2)
+        table.insert(beams, makeBeam(tracer.thickness * 2, ColorSequence.new(tracer.color2)))
+    end
     table.insert(tracer.active, folder)
+    for _, effect in ipairs(beams) do
+        TweenService:Create(effect, TweenInfo.new(tracer.lifetime, Enum.EasingStyle.Linear), {Width0 = 0, Width1 = 0}):Play()
+    end
     Debris:AddItem(folder, tracer.lifetime)
     task.delay(tracer.lifetime, function()
         local index = table.find(tracer.active, folder)
@@ -8034,6 +8051,8 @@ targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_t
     tracer.enabled = v
     if not v then if bulletHook then bulletHook.onBullet = nil end; clearTracers() end
 end})
+targetingSection:Dropdown({Name = "Tracer style", Flag = "tracer_style", Content = {"Tracer 1", "Tracer 2", "Beam"}, Default = "Tracer 1", Callback = function(v) tracer.style = v end})
+targetingSection:Label({Message = "Tracer second color"}):ColorPicker({Flag = "tracer_color2", Default = tracer.color2, Callback = function(v) tracer.color2 = v end})
 targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
 targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})
 targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
@@ -8055,6 +8074,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if targetInfo then targetInfo.Visible = false end
         if bulletHook then bulletHook.target, bulletHook.origin = nil, nil end
         if instantHitHook then instantHitHook.target = nil end
+        targeting.currentTarget = nil
         releaseTrigger(); return
     end
     if targetCircle then
@@ -8071,6 +8091,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
     local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or instantHitState) and findAimTarget(camera) or nil
+    targeting.currentTarget = part
     if statusBg then
         local showStatus = targeting.status and part ~= nil
         statusBg.Visible, statusFill.Visible = showStatus, showStatus
@@ -8088,8 +8109,46 @@ Library:Connection(RunService.RenderStepped, function(dt)
             targetLine.From, targetLine.To = camera.ViewportSize / 2, Vector2.new(point.X, point.Y)
         end
     end
-    targetInfo.Visible = targeting.indicator and part ~= nil
-    if targetInfo.Visible then
+    if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
+    if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
+        manipulation.lastTarget, manipulation.lastScan = part, os.clock()
+        manipulation.origin = part and findManipulatedOrigin(camera, part) or nil
+    end
+    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil end
+    if instantHitHook then
+        instantHitHook.target = targeting.silent and part or nil
+        instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
+        if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
+    end
+    if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
+    local canShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
+    if canShoot and not triggerHeld then
+        local ok, err = pcall(mouse1press)
+        if ok then triggerHeld = true else
+            warn("[gamesense] triggerbot: " .. tostring(err))
+            Library.Flags.triggerbot:Set(false)
+            if tpRequestFire and Library.Flags.tpkill_auto_trigger then Library.Flags.tpkill_auto_trigger:Set(false) end
+            tpRequestFire = false
+        end
+    elseif not canShoot then releaseTrigger() end
+end, "Project Delta target selection")
+
+-- Keep the HUD independent of the combat update loop so a transient aiming
+-- error cannot permanently stop the panel from refreshing.
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera then targetInfo.Visible = false; return end
+    local infoPart = targeting.currentTarget
+    if not infoPart or not infoPart.Parent then infoPart = targeting.indicator and findAimTarget(camera, true) or nil end
+    targetInfo.Visible = targeting.indicator
+    targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
+    if targeting.indicator and not infoPart then
+        targetTitle.Text, targetDetails.Text, targetWeapon.Text, targetHealth.Text = "Target info", "No target in view", "weapon: --", "-- / -- HP"
+        targetAvatar.Image, targetAvatarId = "", 0
+        targetBar.Size = UDim2.new(0, 0, 1, -2)
+    end
+    if targeting.indicator and infoPart then
+        local part = infoPart
         local character = part.Parent
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         local player = Players:GetPlayerFromCharacter(character)
@@ -8120,29 +8179,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
             end) end
         end
     end
-    if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
-    if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
-        manipulation.lastTarget, manipulation.lastScan = part, os.clock()
-        manipulation.origin = part and findManipulatedOrigin(camera, part) or nil
-    end
-    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil end
-    if instantHitHook then
-        instantHitHook.target = targeting.silent and part or nil
-        instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
-        if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
-    end
-    if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
-    local canShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
-    if canShoot and not triggerHeld then
-        local ok, err = pcall(mouse1press)
-        if ok then triggerHeld = true else
-            warn("[gamesense] triggerbot: " .. tostring(err))
-            Library.Flags.triggerbot:Set(false)
-            if tpRequestFire and Library.Flags.tpkill_auto_trigger then Library.Flags.tpkill_auto_trigger:Set(false) end
-            tpRequestFire = false
-        end
-    elseif not canShoot then releaseTrigger() end
-end, "Project Delta target selection")
+end, "target info HUD")
 
 -- Timed teleport-above-target from Pin.Reta. It refuses to run alongside
 -- movement/desync overrides rather than silently changing those options.
@@ -9457,12 +9494,14 @@ if playerGui then
 end
 
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
-inventorySection:Toggle({Name = "Show selected player inventory", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
-inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Selected player", "Nearest corpse"}, Default = "Selected player", Callback = function(v) state.inventoryTarget = v end})
+inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
+inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
 inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
 inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
 inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max = 2000, Default = 200, Callback = function(v) state.inventoryX = v end})
 inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
+inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) state.inventoryScale = v end})
+inventorySection:Slider({Name = "Item spacing", Flag = "inventory_spacing", Min = 0.5, Max = 2, Decimal = 0.1, Default = 1, Callback = function(v) state.inventorySpacing = v end})
 inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 100, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
 inventorySection:Label({Message = "Only replicated inventory is visible"})
 -- Shared Gamesense-style HUD panels. Contents are scrollable and can be moved
@@ -9506,9 +9545,140 @@ local function createHudPanel(title, x, y, onMove)
     Library:Connection(UserInputService.InputEnded, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
     end, title .. " drag end")
-    return frame, header, text
+    return frame, header, text, scroll
 end
-local inventoryPanel, inventoryHeader, inventoryText = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) state.inventoryX, state.inventoryY = x, y end)
+local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) state.inventoryX, state.inventoryY = x, y end)
+
+state.inventoryScaleObject = Instance.new("UIScale")
+state.inventoryScaleObject.Scale, state.inventoryScaleObject.Parent = state.inventoryScale, inventoryPanel
+local inventoryLayout = Instance.new("UIListLayout")
+inventoryLayout.SortOrder, inventoryLayout.Padding, inventoryLayout.Parent = Enum.SortOrder.LayoutOrder, UDim.new(0, 3), inventoryScroll
+local inventoryRows = {}
+local function renderInventoryRows(items, message)
+    inventoryText.Visible, inventoryText.LayoutOrder = #items == 0, 0
+    inventoryText.Text = message or ""
+    for index, item in ipairs(items) do
+        local row = inventoryRows[index]
+        if not row then
+            local frame = Instance.new("Frame")
+            frame.Size, frame.BackgroundColor3, frame.BorderColor3 = UDim2.new(1, -5, 0, 38), Color3.fromRGB(35, 35, 35), Color3.fromRGB(55, 55, 55)
+            frame.ZIndex, frame.Parent = 103, inventoryScroll
+            local icon = Instance.new("ImageLabel")
+            icon.Size, icon.Position, icon.BackgroundTransparency = UDim2.fromOffset(32, 32), UDim2.fromOffset(3, 3), 1
+            icon.ScaleType, icon.ZIndex, icon.Parent = Enum.ScaleType.Fit, 104, frame
+            local label = Instance.new("TextLabel")
+            label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(40, 0), UDim2.new(1, -44, 1, 0), 1
+            label.FontFace, label.TextSize, label.TextColor3 = Library.UI.NewFont, 13, Color3.fromRGB(220, 220, 220)
+            label.TextXAlignment, label.TextTruncate, label.ZIndex, label.Parent = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 104, frame
+            row = {frame = frame, icon = icon, label = label}
+            inventoryRows[index] = row
+        end
+        row.frame.LayoutOrder, row.frame.Visible = index, true
+        row.label.Text, row.icon.Image = item.text, item.icon or ""
+    end
+    for index = #items + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
+end
+
+-- Pin.Reta targets the current aim target, falling back to the closest
+-- on-screen player. Explicit player/corpse selection stays available.
+local function nearestInventoryCharacter(camera, wantCorpse)
+    local best, distance = nil, math.huge
+    local function consider(character)
+        local head = character and character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then return end
+        local point, visible = camera:WorldToViewportPoint(head.Position)
+        if not visible or point.Z <= 0 then return end
+        local d = (Vector2.new(point.X, point.Y) - camera.ViewportSize / 2).Magnitude
+        if d < distance then best, distance = character, d end
+    end
+    if wantCorpse then
+        local dropped = Workspace:FindFirstChild("DroppedItems")
+        if dropped then for _, corpse in ipairs(dropped:GetChildren()) do
+            if corpse:FindFirstChildOfClass("Humanoid") then consider(corpse) end
+        end end
+    else
+        for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then consider(player.Character) end end
+    end
+    return best
+end
+local lastInventoryUpdate = 0
+Library:Connection(RunService.Heartbeat, function()
+    inventoryPanel.Visible = state.inventory
+    if not state.inventory or os.clock() - lastInventoryUpdate < state.inventoryDelay then return end
+    lastInventoryUpdate = os.clock()
+    inventoryPanel.Position = UDim2.fromOffset(state.inventoryX, state.inventoryY)
+    state.inventoryScaleObject.Scale = state.inventoryScale
+    inventoryLayout.Padding = UDim.new(0, 3 * state.inventorySpacing)
+    local camera = Workspace.CurrentCamera
+    if not camera then inventoryHeader.Text = "Inventory"; renderInventoryRows({}, "Waiting for camera"); return end
+    local character, player
+    if state.inventoryTarget == "Selected player" then
+        player = Players:FindFirstChild(playerList:Get() or "")
+        character = player and player.Character
+    elseif state.inventoryTarget == "Nearest corpse" then
+        character = nearestInventoryCharacter(camera, true)
+    else
+        local target = targeting.currentTarget
+        character = target and target.Parent
+        player = character and Players:GetPlayerFromCharacter(character)
+        if not player then character = nearestInventoryCharacter(camera, false); player = character and Players:GetPlayerFromCharacter(character) end
+    end
+    if not character and not player then
+        inventoryHeader.Text = "Inventory"
+        renderInventoryRows({}, state.inventoryTarget == "Selected player" and "Select a player in the Players list." or "No target in view.")
+        return
+    end
+    local replicatedPlayers = ReplicatedStorage:FindFirstChild("Players")
+    local data = player and replicatedPlayers and replicatedPlayers:FindFirstChild(player.Name)
+    local replicated = data and data:FindFirstChild("Inventory")
+    local live = character and character:FindFirstChild("Inventory")
+    local inventory = (live and #live:GetChildren() > 0 and live) or replicated or live
+    local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
+    local items, value = {}, 0
+    local function collect(item, depth)
+        local name = item.Name
+        local ref = itemList and itemList:FindFirstChild(name)
+        if not ref and item:IsA("ObjectValue") and item.Value then
+            local alternative = item.Value.Name
+            local match = itemList and itemList:FindFirstChild(alternative)
+            if match then name, ref = alternative, match end
+        end
+        local amount = tonumber(item:GetAttribute("Amount")) or 1
+        local properties = ref and ref:FindFirstChild("ItemProperties")
+        local iconObject = properties and properties:FindFirstChild("ItemIcon")
+        local icon
+        if iconObject then pcall(function()
+            if iconObject:IsA("ImageLabel") or iconObject:IsA("ImageButton") then icon = iconObject.Image
+            elseif iconObject:IsA("StringValue") then icon = iconObject.Value end
+        end) end
+        if #items < 200 then
+            table.insert(items, {text = string.rep("  ", depth) .. name .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon})
+        end
+        if state.inventoryValue then
+            local price = properties and tonumber(properties:GetAttribute("Price")) or 0
+            local kind = properties and properties:GetAttribute("ItemType")
+            if name == "Rubles" then value += amount
+            elseif kind == "Ammo" then value += price * amount * 0.7
+            elseif kind == "Extra" or kind == "Barter" then value += price * 0.4
+            elseif kind == "Clothing" then value += price * 0.35
+            elseif kind == "Medical" then value += price * 0.75
+            else value += price end
+        end
+        if state.inventoryFull and depth < 4 then
+            local nested = item:FindFirstChild("Inventory")
+            if nested then for _, child in ipairs(nested:GetChildren()) do collect(child, depth + 1) end end
+        end
+    end
+    if inventory then
+        for _, item in ipairs(inventory:GetChildren()) do collect(item, 0) end
+    elseif character then
+        for _, item in ipairs(character:GetChildren()) do if item:IsA("Tool") then collect(item, 0) end end
+    end
+    local title = player and player.Name or character.Name .. " corpse"
+    if state.inventoryValue then title ..= " | est. " .. math.floor(value) end
+    inventoryHeader.Text = "Inventory | " .. title
+    renderInventoryRows(items, inventory and "Inventory is empty" or "Inventory not replicated")
+end, "inventory viewer")
 
 -- Search only data the game already replicates. Multiple comma-separated item
 -- names are supported; this is not an authoritative server inventory query.
@@ -9685,7 +9855,7 @@ Library:Connection(UserInputService.InputBegan, function(input, processed)
         Library.Flags.zoom:Set(not state.zoom)
     end
 end, "zoom hotkey")
-local lastUpdate, lastWatermark, lastWorld, lastInventory, crosshairAngle = 0, 0, 0, 0, 0
+local visualTimers = {lastUpdate = 0, lastWatermark = 0, lastWorld = 0, crosshairAngle = 0}
 Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
     if not camera then return end
@@ -9729,8 +9899,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
         local g = state.gap
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
-        crosshairAngle = (crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
-        local sine, cosine = math.sin(crosshairAngle), math.cos(crosshairAngle)
+        visualTimers.crosshairAngle = (visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        local sine, cosine = math.sin(visualTimers.crosshairAngle), math.cos(visualTimers.crosshairAngle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
         for i, direction in ipairs(directions) do
             local line = crosshair[i]
@@ -9749,8 +9919,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.label.Text, crosshair.label.Color = state.crosshairTextValue, crosshairColor
     end
     local now = os.clock()
-    if now - lastUpdate >= state.refresh then
-        lastUpdate = now
+    if now - visualTimers.lastUpdate >= state.refresh then
+        visualTimers.lastUpdate = now
         for player, objects in pairs(overlay) do
             local shapes = playerShapes[player]
             if not shapes then
@@ -9855,8 +10025,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
             end
         end
     end
-    if drawingSupported and now - lastWorld >= math.max(state.refresh, 0.2) then
-        lastWorld = now
+    if drawingSupported and now - visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
+        visualTimers.lastWorld = now
         local seen = {}
         local function mark(model, corpse)
             if not model:IsA("Model") then return end
@@ -9886,67 +10056,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
             if not seen[model] then object:Remove(); worldOverlay[model] = nil end
         end
     end
-    if inventoryText and now - lastInventory >= state.inventoryDelay then
-        lastInventory = now
-        inventoryPanel.Visible = state.inventory
-        if state.inventory then
-            local player = state.inventoryTarget == "Selected player" and Players:FindFirstChild(playerList:Get() or "") or nil
-            local corpse
-            if state.inventoryTarget == "Nearest corpse" then
-                local dropped = Workspace:FindFirstChild("DroppedItems")
-                local nearest = math.huge
-                if dropped then
-                    for _, candidate in ipairs(dropped:GetChildren()) do
-                        local head = candidate:FindFirstChild("Head")
-                        if head and head:IsA("BasePart") and candidate:FindFirstChildOfClass("Humanoid") then
-                            local screen, onScreen = camera:WorldToViewportPoint(head.Position)
-                            local distance = (Vector2.new(screen.X, screen.Y) - camera.ViewportSize / 2).Magnitude
-                            if onScreen and screen.Z > 0 and distance < nearest then nearest, corpse = distance, candidate end
-                        end
-                    end
-                end
-            end
-            local items, value = {}, 0
-            local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
-            local dataPlayer = player and dataPlayers and dataPlayers:FindFirstChild(player.Name)
-            local inventory = corpse and corpse:FindFirstChild("Inventory") or (player and player.Character and player.Character:FindFirstChild("Inventory"))
-            inventory = inventory or (dataPlayer and dataPlayer:FindFirstChild("Inventory"))
-            local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
-            local function collect(item)
-                table.insert(items, item.Name)
-                if state.inventoryValue then
-                    local ref = itemList and itemList:FindFirstChild(item.Name)
-                    local properties = ref and ref:FindFirstChild("ItemProperties")
-                    local price = properties and tonumber(properties:GetAttribute("Price")) or 0
-                    local amount = tonumber(item:GetAttribute("Amount")) or 1
-                    local kind = properties and properties:GetAttribute("ItemType")
-                    if item.Name == "Rubles" then value += amount
-                    elseif kind == "Ammo" then value += price * amount * 0.7
-                    elseif kind == "Extra" or kind == "Barter" then value += price * 0.4
-                    elseif kind == "Clothing" then value += price * 0.35
-                    elseif kind == "Medical" then value += price * 0.75
-                    else value += price end
-                end
-            end
-            if inventory then
-                for _, item in ipairs(inventory:GetChildren()) do
-                    collect(item)
-                    local nested = item:FindFirstChild("Inventory")
-                    if state.inventoryFull and nested then for _, subitem in ipairs(nested:GetChildren()) do collect(subitem) end end
-                end
-            elseif player and player.Character then
-                for _, item in ipairs(player.Character:GetChildren()) do if item:IsA("Tool") then collect(item) end end
-            end
-            table.sort(items)
-            local title = corpse and (corpse.Name .. " corpse") or player and player.Name or (state.inventoryTarget == "Nearest corpse" and "No visible corpse" or "Select a player")
-            if state.inventoryValue then title = title .. " | est. " .. math.floor(value) end
-            inventoryHeader.Text = "Inventory | " .. title
-            inventoryText.Text = #items > 0 and table.concat(items, "\n") or "No replicated items"
-            inventoryPanel.Position = UDim2.fromOffset(state.inventoryX, state.inventoryY)
-        end
-    end
-    if state.watermark and now - lastWatermark >= 1 then
-        lastWatermark = now
+    if state.watermark and now - visualTimers.lastWatermark >= 1 then
+        visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
             Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "test build"}
         if table.find(state.watermarkFields, "Ping") then
