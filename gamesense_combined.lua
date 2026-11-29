@@ -8136,15 +8136,15 @@ end})
 
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
-    npcs = false, helicopters = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
+    npcs = false, helicopters = false, targetPlayers = true, sorting = "Screen center", distanceCheck = true, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
     silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false,
     status = false, statusWidth = 100, statusHeight = 6, statusOffset = 32, fovGlow = false, glowIntensity = 1, fovColor = Color3.new(1, 1, 1)}
-local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
+local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255), ZIndex = 3}) or nil
 local statusBg = drawingSupported and drawing("Square", {Visible = false, Filled = true, Color = Color3.fromRGB(20, 20, 20), ZIndex = 2}) or nil
 local statusFill = drawingSupported and drawing("Square", {Visible = false, Filled = true, ZIndex = 3}) or nil
 local fovGlow = {}
 if drawingSupported then for i = 1, 20 do fovGlow[i] = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, ZIndex = 1}) end end
-local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1)}) or nil
+local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1), ZIndex = 2}) or nil
 -- Pin.Reta's target panel layout, restyled to match the Gamesense menu.
 local targetInfo = Instance.new("Frame")
 targetInfo.Name, targetInfo.Size, targetInfo.Position = "GamesenseTargetInfo", UDim2.fromOffset(250, 110), UDim2.fromOffset(20, 350)
@@ -8197,11 +8197,47 @@ local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", 
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
 targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
 targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_color", Default = targeting.fovColor, Callback = function(v) targeting.fovColor = v end})
+-- Backtrack-style optional FOV fill and outline; Drawing circles are solid,
+-- not a reproduction of the source GUI's rotating gradients.
+do
+    local style = {fill = false, outline = false, fillColor = Color3.fromRGB(153, 196, 39), outlineColor = Color3.new(0, 0, 0), fillOpacity = 0.15, outlineOpacity = 1}
+    targeting.fovStyle = style
+    function style.hide()
+        if style.fillObject then style.fillObject.Visible = false end
+        if style.outlineObject then style.outlineObject.Visible = false end
+    end
+    function style.clear()
+        for _, key in ipairs({"fillObject", "outlineObject"}) do
+            if style[key] then pcall(function() style[key]:Remove() end); style[key] = nil end
+        end
+    end
+    function style.update(position, radius, visible)
+        if not drawingSupported then return end
+        if style.fill and visible and not style.fillObject then style.fillObject = drawing("Circle", {Visible = false, Filled = true, NumSides = 64, ZIndex = 0}) end
+        if style.outline and visible and not style.outlineObject then style.outlineObject = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, Thickness = 3, ZIndex = 2}) end
+        for _, spec in ipairs({{"fillObject", "fill", "fillColor", "fillOpacity"}, {"outlineObject", "outline", "outlineColor", "outlineOpacity"}}) do
+            local object = style[spec[1]]
+            if object then
+                object.Visible = not not (visible and style[spec[2]])
+                if object.Visible then object.Position, object.Radius, object.Color, object.Transparency = position, radius, style[spec[3]], style[spec[4]] end
+            end
+        end
+    end
+    targetingSection:Toggle({Name = "FOV fill", Flag = "aim_fov_fill", Callback = function(v) style.fill = v end})
+    targetingSection:Label({Message = "FOV fill color"}):ColorPicker({Flag = "aim_fov_fill_color", Default = style.fillColor, Callback = function(v) style.fillColor = v end})
+    targetingSection:Slider({Name = "FOV fill opacity", Flag = "aim_fov_fill_opacity", Min = 0, Max = 100, Default = 15, Ending = "%", Callback = function(v) style.fillOpacity = v / 100 end})
+    targetingSection:Toggle({Name = "FOV outline", Flag = "aim_fov_outline", Callback = function(v) style.outline = v end})
+    targetingSection:Label({Message = "FOV outline color"}):ColorPicker({Flag = "aim_fov_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+    targetingSection:Slider({Name = "FOV outline opacity", Flag = "aim_fov_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.outlineOpacity = v / 100 end})
+end
 targetingSection:Toggle({Name = "FOV glow", Flag = "aim_fov_glow", Callback = function(v) targeting.fovGlow = v end})
 targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_intensity", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) targeting.glowIntensity = v end})
 targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
+targetingSection:Toggle({Name = "Target players", Flag = "aim_target_players", Default = true, Callback = function(v) targeting.targetPlayers = v end})
+targetingSection:Dropdown({Name = "Target sorting", Flag = "aim_target_sorting", Content = {"Screen center", "Mouse", "Distance"}, Default = "Screen center", Callback = function(v) targeting.sorting = v end})
+targetingSection:Toggle({Name = "Limit target distance", Flag = "aim_distance_check", Default = true, Callback = function(v) targeting.distanceCheck = v end})
 targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
 targetingSection:Toggle({Name = "Target MI24V / BTR80", Flag = "aim_vehicles", Callback = function(v) targeting.helicopters = v end})
 targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
@@ -8215,7 +8251,56 @@ targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Mi
 targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
+do
+    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118)}
+    targeting.healthStyle = healthStyle
+    targetingSection:Toggle({Name = "Target health gradient", Flag = "target_health_gradient", Callback = function(v) healthStyle.enabled = v end})
+    targetingSection:Label({Message = "Target health high color"}):ColorPicker({Flag = "target_health_high", Default = healthStyle.high, Callback = function(v) healthStyle.high = v end})
+    targetingSection:Label({Message = "Target health low color"}):ColorPicker({Flag = "target_health_low", Default = healthStyle.low, Callback = function(v) healthStyle.low = v end})
+end
 targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
+-- Backtrack-inspired snapline styling, separate from target acquisition.
+do
+    local style = {origin = "Screen center", gradient = false, fromColor = Color3.new(1, 1, 1), toColor = Color3.fromRGB(203, 79, 104), opacity = 1, outline = false, outlineColor = Color3.new(0, 0, 0), thickness = 1, segments = {}}
+    targeting.lineStyle = style
+    function style.hide()
+        if style.outlineObject then style.outlineObject.Visible = false end
+        for _, line in ipairs(style.segments) do line.Visible = false end
+    end
+    function style.clear()
+        style.hide()
+        if style.outlineObject then pcall(function() style.outlineObject:Remove() end); style.outlineObject = nil end
+        for _, line in ipairs(style.segments) do pcall(function() line:Remove() end) end
+        style.segments = {}
+    end
+    function style.update(line, from, to)
+        line.From, line.To, line.Color, line.Thickness, line.Transparency = from, to, style.fromColor, style.thickness, style.opacity
+        line.Visible = not style.gradient
+        if style.outline and not style.outlineObject then style.outlineObject = drawing("Line", {Visible = false, ZIndex = 1}) end
+        if style.outlineObject then
+            local outline = style.outlineObject
+            outline.Visible = style.outline
+            outline.From, outline.To, outline.Color, outline.Thickness, outline.Transparency = from, to, style.outlineColor, style.thickness + 2, style.opacity
+        end
+        if style.gradient and #style.segments == 0 then for i = 1, 12 do style.segments[i] = drawing("Line", {Visible = false, ZIndex = 2}) end end
+        for i, segment in ipairs(style.segments) do
+            segment.Visible = style.gradient
+            if style.gradient then
+                local a, b = (i - 1) / #style.segments, i / #style.segments
+                segment.From, segment.To = from + (to - from) * a, from + (to - from) * b
+                segment.Color, segment.Thickness, segment.Transparency = style.fromColor:Lerp(style.toColor, (a + b) / 2), style.thickness, style.opacity
+            end
+        end
+    end
+    targetingSection:Dropdown({Name = "Target line origin", Flag = "target_line_origin", Content = {"Screen center", "Mouse"}, Default = "Screen center", Callback = function(v) style.origin = v end})
+    targetingSection:Toggle({Name = "Target line gradient", Flag = "target_line_gradient", Callback = function(v) style.gradient = v end})
+    targetingSection:Label({Message = "Target line start color"}):ColorPicker({Flag = "target_line_color", Default = style.fromColor, Callback = function(v) style.fromColor = v end})
+    targetingSection:Label({Message = "Target line end color"}):ColorPicker({Flag = "target_line_end_color", Default = style.toColor, Callback = function(v) style.toColor = v end})
+    targetingSection:Slider({Name = "Target line opacity", Flag = "target_line_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    targetingSection:Slider({Name = "Target line thickness", Flag = "target_line_thickness", Min = 1, Max = 6, Default = 1, Callback = function(v) style.thickness = v end})
+    targetingSection:Toggle({Name = "Target line outline", Flag = "target_line_outline", Callback = function(v) style.outline = v end})
+    targetingSection:Label({Message = "Target line outline color"}):ColorPicker({Flag = "target_line_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+end
 targetingSection:Slider({Name = "Target panel transparency", Flag = "target_info_transparency", Min = 0, Max = 90, Default = 0, Ending = "%", Callback = function(v)
     targetInfo.BackgroundTransparency, targetInner.BackgroundTransparency = v / 100, v / 100
 end})
@@ -8240,6 +8325,7 @@ end
 targeting.wallbang = {enabled = false, manager = nil}
 local function findAimTarget(camera, infoOnly)
     local center = camera.ViewportSize / 2
+    local sortOrigin = targeting.sorting == "Mouse" and UserInputService:GetMouseLocation() or center
     local best, bestDistance, bestPriority = nil, math.huge, false
     local chosen = targeting.prioritize and playerList:Get() or nil
     local function consider(character, prioritized, vehicle)
@@ -8255,18 +8341,22 @@ local function findAimTarget(camera, infoOnly)
             if #candidates > 0 then part = candidates[math.random(1, #candidates)] end
         end
         if (not vehicle and (not humanoid or humanoid.Health <= 0)) or not part or not part:IsA("BasePart") then return end
-        if (part.Position - camera.CFrame.Position).Magnitude > targeting.maxDistance then return end
+        local worldDistance = (part.Position - camera.CFrame.Position).Magnitude
+        if targeting.distanceCheck ~= false and worldDistance > targeting.maxDistance then return end
         local position, onScreen = camera:WorldToViewportPoint(part.Position)
         if not onScreen or position.Z <= 0 then return end
         local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
         if not infoOnly and targeting.useFov and distance > targeting.fov then return end
         if not infoOnly and targeting.visibility and not manipulation.enabled and not (targeting.wallbang.enabled and targeting.silent) and not visibleTarget(camera, character, part) then return end
-        if (prioritized and not bestPriority) or (prioritized == bestPriority and distance < bestDistance) then
-            best, bestDistance, bestPriority = part, distance, prioritized
+        local sortDistance = targeting.sorting == "Distance" and worldDistance or (Vector2.new(position.X, position.Y) - sortOrigin).Magnitude
+        if (prioritized and not bestPriority) or (prioritized == bestPriority and sortDistance < bestDistance) then
+            best, bestDistance, bestPriority = part, sortDistance, prioritized
         end
     end
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= Client then consider(player.Character, chosen ~= nil and player.Name == chosen) end
+    if targeting.targetPlayers ~= false then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then consider(player.Character, chosen ~= nil and player.Name == chosen) end
+        end
     end
     local zones = (targeting.npcs or targeting.helicopters) and Workspace:FindFirstChild("AiZones")
     if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do
@@ -8375,11 +8465,13 @@ end
 
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
-local bulletHookKey = "__gamesense_delta_bullet_hook_v2"
+local bulletHookKey = "__gamesense_delta_bullet_hook_v3"
 local bulletHook
 local function installBulletHook()
     local env = getgenv()
     if type(env[bulletHookKey]) == "table" and env[bulletHookKey].installed then return env[bulletHookKey] end
+    local legacy = env.__gamesense_delta_bullet_hook_v2
+    if type(legacy) == "table" then legacy.enabled, legacy.target, legacy.origin, legacy.onBullet = false, nil, nil, nil end
     if type(hookfunction) ~= "function" or type(newcclosure) ~= "function" then return nil, "hookfunction/newcclosure unavailable" end
     local modules = ReplicatedStorage:FindFirstChild("Modules")
     local fps = modules and modules:FindFirstChild("FPS")
@@ -8395,7 +8487,7 @@ local function installBulletHook()
             local target = manager.enabled and manager.target
             local aimPart, loadedAmmo
             local ammoTypes = ReplicatedStorage:FindFirstChild("AmmoTypes")
-            if target or manager.onBullet then
+            if target or manager.onBullet or manager.doubleTap then
                 for i = 1, args.n do
                     local value = args[i]
                     if typeof(value) == "Instance" and value.Name == "AimPart" and value:IsA("BasePart") then aimPart = value end
@@ -8412,6 +8504,7 @@ local function installBulletHook()
                         aimPart.CFrame = CFrame.new(origin, target.Position)
                     end)
                     if redirected then
+                        if manager.doubleTap then pcall(original, self, table.unpack(args, 1, args.n)) end
                         local result = table.pack(pcall(original, self, table.unpack(args, 1, args.n)))
                         pcall(function() aimPart.CFrame = oldCFrame end)
                         if not result[1] then error(result[2], 0) end
@@ -8419,6 +8512,7 @@ local function installBulletHook()
                     end
                 end
             end
+            if manager.doubleTap and aimPart and loadedAmmo then pcall(original, self, table.unpack(args, 1, args.n)) end
             return original(self, table.unpack(args, 1, args.n))
         end))
     end)
@@ -8534,6 +8628,15 @@ local function releaseTrigger()
         if type(mouse1release) == "function" then pcall(mouse1release) end
     end
 end
+weaponMods:Toggle({Name = "Double tap (experimental)", Flag = "gun_double_tap", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_double_tap:Set(false); return end
+        bulletHook = manager
+    end
+    if bulletHook then bulletHook.doubleTap = v end
+end})
+weaponMods:Label({Message = "Duplicates local CreateBullet calls; server acceptance is unknown"})
 targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim", Callback = function(v)
     if v then
         local manager, err = installBulletHook()
@@ -8619,6 +8722,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
     if not camera then
         if targetCircle then targetCircle.Visible = false end
+        if targeting.fovStyle then targeting.fovStyle.hide() end
         if targetLine then targetLine.Visible = false end
         if statusBg then statusBg.Visible, statusFill.Visible = false, false end
         for _, circle in ipairs(fovGlow) do circle.Visible = false end
@@ -8632,6 +8736,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if targetCircle then
         targetCircle.Visible = targeting.showFov
         targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
+        targeting.fovStyle.update(targetCircle.Position, targetCircle.Radius, targeting.showFov)
         for i, circle in ipairs(fovGlow) do
             local layer = ((i - 1) % 10) + 1
             local radiusOffset = layer * targeting.glowIntensity * 0.5
@@ -8684,16 +8789,20 @@ end, "Project Delta target selection")
 Library:Connection(RunService.RenderStepped, function()
     if not targetLine then return end
     local camera = Workspace.CurrentCamera
-    if not camera or not targeting.line then targetLine.Visible = false; return end
+    if not camera or not targeting.line then targetLine.Visible = false; if targeting.lineStyle then targeting.lineStyle.hide() end; return end
     local ok, part = pcall(findAimTarget, camera)
     if not ok or not part then
         local fallbackOk, fallback = pcall(findAimTarget, camera, true)
         part = fallbackOk and fallback or nil
     end
-    if not part or not part.Parent then targetLine.Visible = false; return end
+    if not part or not part.Parent then targetLine.Visible = false; if targeting.lineStyle then targeting.lineStyle.hide() end; return end
     local point, visible = camera:WorldToViewportPoint(part.Position)
     targetLine.Visible = visible and point.Z > 0
-    if targetLine.Visible then targetLine.From, targetLine.To = camera.ViewportSize / 2, Vector2.new(point.X, point.Y) end
+    if targetLine.Visible then
+        local from = targeting.lineStyle and targeting.lineStyle.origin == "Mouse" and UserInputService:GetMouseLocation() or camera.ViewportSize / 2
+        local to = Vector2.new(point.X, point.Y)
+        if targeting.lineStyle then targeting.lineStyle.update(targetLine, from, to) else targetLine.From, targetLine.To = from, to end
+    elseif targeting.lineStyle then targeting.lineStyle.hide() end
 end, "target line drawing")
 
 -- Keep the HUD independent of the combat update loop so a transient aiming
@@ -8732,7 +8841,8 @@ Library:Connection(RunService.RenderStepped, function()
         targetHealth.Text = string.format("%d / %d HP", math.floor(hp), math.floor(maxHp))
         local fraction = math.clamp(hp / math.max(maxHp, 1), 0, 1)
         targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
-        targetBar.BackgroundColor3 = Library.Theme.Default.Accent
+        local healthStyle = targeting.healthStyle
+        targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or Library.Theme.Default.Accent
         local uid = player and player.UserId or 0
         if uid ~= targetAvatarId then
             targetAvatarId, targetAvatar.Image = uid, ""
@@ -11181,7 +11291,7 @@ local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
     pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100,
     impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {},
-    markerStyle = "Cross", markerPosition = "Screen center", markerSize = 1, markerDuration = 0.25, markerColor = Color3.new(1, 1, 1)}
+    markerStyle = "Cross", markerPosition = "Screen center", markerSize = 1, markerDuration = 0.25, markerColor = Color3.new(1, 1, 1), markerOutline = true, markerOutlineColor = Color3.new(0, 0, 0), markerOutlineOpacity = 1}
 local hitLogHook
 local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
@@ -11282,6 +11392,9 @@ function feedback.markerSegments(style, scale)
     if style == "Plus" then return {{-1,0,-0.45,0}, {1,0,0.45,0}, {0,-1,0,-0.45}, {0,1,0,0.45}}, 11 * scale end
     return {{-1,-1,-0.45,-0.45}, {1,-1,0.45,-0.45}, {-1,1,-0.45,0.45}, {1,1,0.45,0.45}}, 11 * scale
 end
+hitFeedback:Toggle({Name = "Hitmarker outline", Flag = "hitmarker_outline", Default = true, Callback = function(v) feedback.markerOutline = v end})
+hitFeedback:Label({Message = "Hitmarker outline color"}):ColorPicker({Flag = "hitmarker_outline_color", Default = feedback.markerOutlineColor, Callback = function(v) feedback.markerOutlineColor = v end})
+hitFeedback:Slider({Name = "Hitmarker outline opacity", Flag = "hitmarker_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.markerOutlineOpacity = v / 100 end})
 hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
 hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
 hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
@@ -11359,14 +11472,16 @@ Library:Connection(RunService.RenderStepped, function()
     local segments, scale = feedback.markerSegments(feedback.markerStyle, feedback.markerSize * (1 + age * 4))
     for i, line in ipairs(markerLines) do
         line.Visible = not not showing
-        markerOutline[i].Visible = not not showing
+        markerOutline[i].Visible = not not (showing and feedback.markerOutline ~= false)
         if showing then
             local segment = segments[i]
             line.From = center + Vector2.new(segment[1] * scale, segment[2] * scale)
             line.To = center + Vector2.new(segment[3] * scale, segment[4] * scale)
             line.Color = feedback.markerColor
             line.Transparency = math.clamp(1 - age / feedback.markerDuration, 0, 1)
-            markerOutline[i].From, markerOutline[i].To, markerOutline[i].Transparency = line.From, line.To, line.Transparency
+            markerOutline[i].From, markerOutline[i].To = line.From, line.To
+            markerOutline[i].Color = feedback.markerOutlineColor or Color3.new(0, 0, 0)
+            markerOutline[i].Transparency = line.Transparency * (feedback.markerOutlineOpacity or 1)
         end
     end
 end, "hit feedback rendering")
@@ -12069,7 +12184,7 @@ Library.Unload = function(self)
     stopTpKill()
     tpBar:Destroy()
     releaseTrigger()
-    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
+    if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
     if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
@@ -12121,7 +12236,9 @@ Library.Unload = function(self)
     finderPanel:Destroy()
     if state.lookIndicator then state.lookIndicator.panel:Destroy() end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
+    if targeting.fovStyle then targeting.fovStyle.clear() end
     if targetLine then pcall(function() targetLine:Remove() end) end
+    if targeting.lineStyle then targeting.lineStyle.clear() end
     if statusBg then pcall(function() statusBg:Remove(); statusFill:Remove() end) end
     for _, circle in ipairs(fovGlow) do pcall(function() circle:Remove() end) end
     targetInfo:Destroy()

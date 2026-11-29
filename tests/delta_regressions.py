@@ -948,8 +948,8 @@ u.run(); assert(#events==5 and events[1]=='Enter' and events[2]=='Enter' and eve
 ''')
 
 run('hitmarker shapes and world projection', '''
-local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
-''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Slider({Name = "Hit star count"'), '''
+local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',markerOutline=true,markerOutlineColor='black',markerOutlineOpacity=0.5,lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
+''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Toggle({Name = "Hitmarker outline"'), '''
 local c,scale=feedback.markerSegments('Cross',1); assert(#c==4 and scale==11 and c[1][1]==-1)
 local b=feedback.markerSegments('Box',1); assert(b[1][1]==-1 and b[1][3]==1 and b[2][2]==-1)
 local d=feedback.markerSegments('Diamond',2); assert(d[1][1]==0 and d[1][2]==-1)
@@ -958,13 +958,13 @@ local d=feedback.markerSegments('Diamond',2); assert(d[1][1]==0 and d[1][2]==-1)
 run('hitmarker render projects confirmed location and fades', '''
 local vec={}; vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y},vec) end; vec.__div=function(a,b) return setmetatable({X=a.X/b,Y=a.Y/b},vec) end
 local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}
-local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
+local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',markerOutline=true,markerOutlineColor='black',markerOutlineOpacity=0.5,lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
 local function addFeedback() end; local function removeLog() end
 local markerLines,markerOutline={{},{},{},{}},{{},{},{},{}}
 local visible=true; local camera={ViewportSize=Vector2.new(800,600),WorldToViewportPoint=function() return {X=500,Y=250,Z=1},visible end}; local Workspace={CurrentCamera=camera}
 local now=10.25; local os={clock=function() return now end}; local callback; local RunService={RenderStepped={}}; local Library={Connection=function(_,_,f) callback=f end}
-''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Slider({Name = "Hit star count"') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local now = os.clock()\n    for i = #feedback.pending', '\nlocal watchedGuis ='), '''
-callback(); assert(markerLines[1].Visible and markerLines[1].Color=='white' and markerLines[1].Transparency==0.75 and markerLines[1].From.X==478)
+''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Toggle({Name = "Hitmarker outline"') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local now = os.clock()\n    for i = #feedback.pending', '\nlocal watchedGuis ='), '''
+callback(); assert(markerLines[1].Visible and markerLines[1].Color=='white' and markerLines[1].Transparency==0.75 and markerLines[1].From.X==478); assert(markerOutline[1].Color=='black' and markerOutline[1].Transparency==0.375); feedback.markerOutline=false; callback(); assert(not markerOutline[1].Visible)
 visible=false; callback(); assert(not markerLines[1].Visible)
 feedback.markerPosition='Screen center'; callback(); assert(markerLines[1].Visible and markerLines[1].From.X==378)
 now=11.1; callback(); assert(not markerLines[1].Visible)
@@ -1064,4 +1064,89 @@ g.update(1,v(0),v(80),2,true); assert(#created==8 and created[1].From.x==0 and c
 g.update(1,v(8),v(88),3,true); assert(#created==8 and created[1].From.x==8 and created[1].Thickness==3)
 callbacks.crosshair_gradient(false); assert(not created[1].Visible); g.update(2,v(0),v(1),1,false); assert(#created==8)
 g.clear(); assert(created[1].removed and next(g.segments)==nil)
+''')
+
+run('double tap is scoped and preserves bullet return and redirected frame', '''
+local legacy={enabled=true,target={},onBullet=function() end}; local env={__gamesense_delta_bullet_hook_v2=legacy}
+local function getgenv() return env end; local function newcclosure(f) return f end
+local count,wrapped,failFirst=0,nil,false; local frames={}
+local function original(self,...) count+=1; local a=table.pack(...); frames[count]=a[2] and a[2].CFrame; if failFirst and count==1 then error('extra failed') end; return 'result',nil,42 end
+local function hookfunction(_,f) wrapped=f; return original end
+local ReplicatedStorage={FindFirstChild=function(_,name) if name=='Modules' then return {FindFirstChild=function() return {FindFirstChild=function() return {} end} end} elseif name=='AmmoTypes' then return {FindFirstChild=function(_,n) return n=='ammo' end} end end}
+local function require() return {CreateBullet=original} end
+local function typeof(v) return type(v)=='table' and v.Name and 'Instance' or type(v) end
+local CFrame={new=function(origin,target) return {origin=origin,target=target} end}
+''', fragment('-- Opt-in CreateBullet hook', '-- Pin.Reta instant-hit timestamp adjustment'), '''
+local m=assert(installBulletHook()); assert(not legacy.enabled and legacy.target==nil and legacy.onBullet==nil)
+local aim={Name='AimPart',Position='origin',CFrame='original',IsA=function() return true end}
+local a,b,c=wrapped({},'ammo',aim); assert(a=='result' and b==nil and c==42 and count==1)
+m.doubleTap=true; count=0; failFirst=true; a,b,c=wrapped({},'ammo',aim); assert(count==2 and a=='result' and b==nil and c==42)
+count=0; failFirst=false; wrapped({},'not ammo',aim); assert(count==1)
+count=0; m.enabled=true; m.target={Parent=true,Position='target'}; m.origin='shifted'; m.hitChance=100
+wrapped({},'ammo',aim); assert(count==2 and frames[1].origin=='shifted' and frames[2].target=='target' and aim.CFrame=='original')
+m.doubleTap=false; count=0; wrapped({},'ammo',aim); assert(count==1)
+''')
+
+run('FOV fill and outline lifecycle', '''
+local Color3={new=function() return 'black' end,fromRGB=function() return 'green' end}; local targeting={}; local drawingSupported=true
+local created={}; local function drawing(_,p) p.Remove=function(self) self.removed=true end; table.insert(created,p); return p end
+local callbacks={}; local targetingSection={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack-style optional FOV fill and outline', 'targetingSection:Toggle({Name = "FOV glow"'), '''
+local s=targeting.fovStyle; s.update('center',100,true); assert(#created==0)
+callbacks.aim_fov_fill(true); callbacks.aim_fov_outline(true); callbacks.aim_fov_fill_opacity(30); s.update('center',100,true)
+assert(#created==2 and s.fillObject.Filled and s.fillObject.Transparency==0.3 and s.outlineObject.Thickness==3 and s.outlineObject.Position=='center')
+s.update('new',200,true); assert(#created==2 and s.fillObject.Radius==200)
+callbacks.aim_fov_fill(false); s.update('new',200,true); assert(not s.fillObject.Visible and s.outlineObject.Visible)
+s.hide(); assert(not s.outlineObject.Visible); s.clear(); assert(created[1].removed and created[2].removed and not s.fillObject)
+''')
+
+run('snapline gradient and outline reuse and hide', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({x=a.x+b.x},vec) end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end; vec.__mul=function(a,b) return setmetatable({x=a.x*b},vec) end
+local function v(x) return setmetatable({x=x},vec) end
+local function color(n) return {value=n,Lerp=function(self,other,t) return self.value+(other.value-self.value)*t end} end
+local Color3={new=function() return color(0) end,fromRGB=function() return color(12) end}
+local created={}; local function drawing(_,p) p.Remove=function(self) self.removed=true end; table.insert(created,p); return p end
+local targeting={}; local callbacks={}; local targetingSection={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack-inspired snapline styling', 'targetingSection:Slider({Name = "Target panel transparency"'), '''
+local s=targeting.lineStyle; local line={}; s.update(line,v(0),v(120)); assert(line.Visible and #created==0)
+callbacks.target_line_gradient(true); callbacks.target_line_outline(true); callbacks.target_line_opacity(50); s.update(line,v(0),v(120))
+assert(not line.Visible and #created==13 and s.outlineObject.Visible and s.segments[1].From.x==0 and s.segments[12].To.x==120 and s.segments[1].Color==0.5 and s.segments[1].Transparency==0.5)
+s.update(line,v(10),v(130)); assert(#created==13 and s.segments[1].From.x==10)
+s.hide(); assert(not s.segments[1].Visible and not s.outlineObject.Visible); s.clear(); assert(created[1].removed and created[13].removed)
+''')
+
+run('target player selection sorting and distance guard', '''
+local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.sqrt(t.x*t.x+t.y*t.y) end end
+vec.__sub=function(a,b) return setmetatable({x=a.x-b.x,y=a.y-b.y},vec) end; vec.__div=function(a,b) return setmetatable({x=a.x/b,y=a.y/b},vec) end
+local function v(x,y) return setmetatable({x=x,y=y or 0},vec) end
+local Vector2={new=v}; local camera={ViewportSize=v(200,200),CFrame={Position=v(0,0)}}
+function camera:WorldToViewportPoint(p) return {X=p.screen,Y=100,Z=1},true end
+local function character(x,screen)
+ local pos=v(x,0); pos.screen=screen; local part={Position=pos,IsA=function(_,c) return c=='BasePart' end}
+ local char={FindFirstChildOfClass=function() return {Health=100} end,FindFirstChild=function(_,n) if n=='Head' then return part end end}; part.Parent=char; return char,part
+end
+local c1,p1=character(500,101); local c2,p2=character(50,150)
+local client={}; local pA={Name='A',Character=c1}; local pB={Name='B',Character=c2}; local Players={GetPlayers=function() return {client,pA,pB} end}; local Client=client
+local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(150,100) end}
+local targeting={part='Head',randomPart=false,maxDistance=1000,distanceCheck=true,useFov=true,fov=100,visibility=false,wallbang={},targetPlayers=true,sorting='Screen center'}
+local playerList={Get=function() return 'A' end}; local aimParts={}; local manipulation={enabled=false}; local function visibleTarget() return true end
+''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
+assert(findAimTarget(camera)==p1); targeting.sorting='Mouse'; assert(findAimTarget(camera)==p2)
+targeting.sorting='Distance'; assert(findAimTarget(camera)==p2); targeting.prioritize=true; assert(findAimTarget(camera)==p1)
+targeting.prioritize=false; targeting.maxDistance=10; assert(findAimTarget(camera)==nil); targeting.distanceCheck=false; assert(findAimTarget(camera)==p2)
+targeting.targetPlayers=false; assert(findAimTarget(camera)==nil)
+''')
+
+run('target HUD health gradient and themed default', '''
+local vec={}; vec.__index=function(_,k) if k=='Magnitude' then return 30 end end; vec.__sub=function() return setmetatable({},vec) end
+local camera={CFrame={Position=setmetatable({},vec)}}; local Workspace={CurrentCamera=camera}
+local targetInfo,targetTitle,targetDetails,targetWeapon,targetHealth,targetAvatar,targetBar={},{},{},{},{},{},{}
+local targetAvatarId=0; local humanoid={Health=25,MaxHealth=100}; local char={Name='Target',FindFirstChildOfClass=function(_,c) if c=='Humanoid' then return humanoid end end}
+local part={Parent=char,Position=setmetatable({},vec)}; local Players={GetPlayerFromCharacter=function() return nil end}; local ReplicatedStorage={FindFirstChild=function() return nil end}
+local UDim2={fromOffset=function() return {} end,new=function(...) return {...} end}; local Library={Theme={Default={Accent='theme'}},Connection=function(_,_,fn) _G.fn=fn end}
+local function findAimTarget() return part end; local function visibleTarget() return true end; local RunService={RenderStepped={}}
+local targeting={indicator=true,infoX=0,infoY=0,healthStyle={enabled=false,low={Lerp=function(_,_,f) return f end},high={}}}
+'''.replace('_G.fn=fn','callback=fn').replace('local UDim2=', 'local callback; local UDim2='), fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera then targetInfo.Visible', '\n-- Timed teleport-above-target'), '''
+callback(); assert(targetBar.BackgroundColor3=='theme'); targeting.healthStyle.enabled=true; callback(); assert(targetBar.BackgroundColor3==0.25)
+humanoid.Health=200; callback(); assert(targetBar.BackgroundColor3==1)
 ''')

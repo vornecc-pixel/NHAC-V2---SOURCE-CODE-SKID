@@ -267,3 +267,27 @@ and are removed on unload. Geometry, interpolation and lifecycle pass focused
 mocks; actual Drawing rendering and performance remain unverified in Roblox.
 Full source integration and the reported damage-registration issue remain
 incomplete/unverified.
+
+## Further combat and overlay integration
+
+Added Backtrack-inspired double tap to the shared CreateBullet hook, opt-in and
+restricted to calls with a recognized ammo name and AimPart. It attempts a
+second local CreateBullet invocation before the ordinary one, retaining the
+ordinary return values and restoring the redirected AimPart frame. Unlike the
+source's unfiltered duplicate, unrelated calls are not doubled. An error in the
+extra call is ignored so the normal call still runs. It is not proof of a
+second server-authorized shot; gameplay and compatibility with the executor's
+hook implementation are unverified. A newer hook manager disables the old
+manager on reload; previously installed wrappers cannot safely be unhooked.
+
+Added opt-in solid FOV fill and outline with colors/opacity (not Backtrack's
+rotating FOV gradients), and target-line origin, gradient, color, opacity,
+thickness and outline controls using pooled Drawing segments. The line's
+visual-only fallback remains separate from combat targeting. Added target HUD
+health-dependent colors and hitmarker outline controls. Added target-player
+and distance-limit switches plus center, mouse and world-distance sorting;
+FOV filtering remains centered on the screen even when sorting by mouse.
+Focused mocks cover these lifecycles, sorting and bullet dispatch; actual
+Drawing rendering, server behavior and the damage-registration report remain
+untested in Roblox. Remaining source features and parity gaps are not exhausted
+by this checkpoint.
