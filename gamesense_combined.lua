@@ -7199,8 +7199,11 @@ local state = {
     watermark = true, watermarkText = "gamesense", refresh = 0.05,
     watermarkFields = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"},
     crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
+    crosshairRainbow = false, crosshairPulse = false, crosshairText = false, crosshairTextValue = "gamesense", crosshairTextOffset = 20,
     npcs = false, corpses = false, infiniteRange = false, inventory = false,
     espBox = false, espSkeleton = false, espChams = false,
+    espBoxFill = false, espBoxOutline = false, espBoxAlpha = 1, espFillAlpha = 0.5,
+    espHealthBar = false, espHealthThickness = 2, espChamsVisible = false, espChamsAlpha = 0.6, espRealName = false,
     inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5,
     speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
     fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
@@ -7490,7 +7493,9 @@ local skeletonLinks = {
 local function removeShapes(player)
     local shapes = playerShapes[player]
     if not shapes then return end
-    if shapes.box then pcall(function() shapes.box:Remove() end) end
+    for _, name in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack"}) do
+        if shapes[name] then pcall(function() shapes[name]:Remove() end) end
+    end
     for _, line in ipairs(shapes.lines) do pcall(function() line:Remove() end) end
     if shapes.chams then shapes.chams:Destroy() end
     playerShapes[player] = nil
@@ -7528,6 +7533,7 @@ if drawingSupported then
         crosshair[i] = drawing("Line", {Visible = false, ZIndex = 2})
     end
     crosshair.dot = drawing("Circle", {Visible = false, Filled = true, Radius = 2})
+    crosshair.label = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 14, Font = 2})
 end
 Library:Connection(Players.PlayerAdded, function(player)
     addPlayer(player)
@@ -7554,7 +7560,7 @@ end})
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
     npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
-    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350}
+    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
 local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1)}) or nil
 local targetInfo = drawingSupported and drawing("Text", {Visible = false, Outline = true, Size = 14, Color = Color3.new(1, 1, 1)}) or nil
@@ -7566,7 +7572,9 @@ targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
 targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
 targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
-targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = {"Head", "HumanoidRootPart"}, Default = "Head", Callback = function(v) targeting.part = v end})
+local aimParts = {"Head", "FaceHitBox", "HeadTopHitbox", "UpperTorso", "LowerTorso", "HumanoidRootPart", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightFoot", "RightLowerLeg", "RightUpperLeg", "RightHand", "RightLowerArm", "RightUpperArm"}
+targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimParts, Default = "Head", Callback = function(v) targeting.part = v end})
+targetingSection:Toggle({Name = "Random aim part", Flag = "aim_random_part", Callback = function(v) targeting.randomPart = v end})
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
@@ -7592,6 +7600,14 @@ local function findAimTarget(camera)
         if not character then return end
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         local part = character:FindFirstChild(targeting.part)
+        if targeting.randomPart then
+            local candidates = {}
+            for _, name in ipairs(aimParts) do
+                local candidate = character:FindFirstChild(name)
+                if candidate and candidate:IsA("BasePart") then table.insert(candidates, candidate) end
+            end
+            if #candidates > 0 then part = candidates[math.random(1, #candidates)] end
+        end
         if not humanoid or humanoid.Health <= 0 or not part or not part:IsA("BasePart") then return end
         if (part.Position - camera.CFrame.Position).Magnitude > targeting.maxDistance then return end
         local position, onScreen = camera:WorldToViewportPoint(part.Position)
@@ -7880,8 +7896,17 @@ visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v)
 visual:Toggle({Name = "Corpses (DroppedItems)", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
 visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})
+visual:Toggle({Name = "Filled boxes", Flag = "esp_box_fill", Callback = function(v) state.espBoxFill = v end})
+visual:Toggle({Name = "Box outline", Flag = "esp_box_outline", Callback = function(v) state.espBoxOutline = v end})
+visual:Slider({Name = "Box opacity", Flag = "esp_box_alpha", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espBoxAlpha = v / 100 end})
+visual:Slider({Name = "Box fill opacity", Flag = "esp_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) state.espFillAlpha = v / 100 end})
+visual:Toggle({Name = "Health bar", Flag = "esp_health_bar", Callback = function(v) state.espHealthBar = v end})
+visual:Slider({Name = "Health bar thickness", Flag = "esp_health_thickness", Min = 1, Max = 10, Default = 2, Callback = function(v) state.espHealthThickness = v end})
 visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) state.espSkeleton = v end})
 visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.espChams = v end})
+visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback = function(v) state.espChamsVisible = v end})
+visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
+visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
 visual:Toggle({Name = "Names", Flag = "esp_names", Default = true, Callback = function(v) state.names = v end})
 visual:Toggle({Name = "Distance", Flag = "esp_distance", Default = true, Callback = function(v) state.distance = v end})
 visual:Toggle({Name = "Health", Flag = "esp_health", Default = true, Callback = function(v) state.health = v end})
@@ -7900,6 +7925,11 @@ display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) s
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
 display:Toggle({Name = "Outline", Flag = "crosshair_outline", Default = true, Callback = function(v) state.crosshairOutline = v end})
 display:Toggle({Name = "Center dot", Flag = "crosshair_dot", Callback = function(v) state.dot = v end})
+display:Toggle({Name = "Rainbow", Flag = "crosshair_rainbow", Callback = function(v) state.crosshairRainbow = v end})
+display:Toggle({Name = "Pulse radius", Flag = "crosshair_pulse", Callback = function(v) state.crosshairPulse = v end})
+display:Toggle({Name = "Crosshair text", Flag = "crosshair_text", Callback = function(v) state.crosshairText = v end})
+display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Callback = function(v) state.crosshairTextValue = v end})
+display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
 display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 30, Default = 5, Callback = function(v) state.gap = v end})
 display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 40, Default = 10, Callback = function(v) state.radius = v end})
 display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = 0, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
@@ -8108,6 +8138,58 @@ hitFeedback:Button({Name = "Test sound", Callback = function()
     sound:Play()
     Debris:AddItem(sound, 5)
 end})
+-- Gun replacement and volume adjustments are local and reversible. Match only
+-- the sound names used by Project Delta rather than modifying unrelated audio.
+local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, gunVolume = 100, hitVolume = 100}
+local gunAudioIds = { ["minecraft bow"] = "rbxassetid://3442683707", ["oof"] = "rbxassetid://3060494212", ["fart"] = "rbxassetid://3068648094", ["hee hee"] = "rbxassetid://3048623108", ["this is sparta"] = "rbxassetid://130781067", ["godzilla"] = "rbxassetid://130783046", ["roger that"] = "rbxassetid://135308704", ["fallen pkm"] = "rbxassetid://4803858563" }
+local gunAudioNames = {"minecraft bow", "oof", "fart", "hee hee", "this is sparta", "godzilla", "roger that", "fallen pkm"}
+local gunSoundNames = {FireSound=true, FireFarSound=true, FireSoundSupressed=true}
+local markerAudioIds = { ["rbxassetid://4585382589"]=true, ["rbxassetid://4585351098"]=true, ["rbxassetid://4585382046"]=true, ["rbxassetid://4585364605"]=true, ["rbxassetid://9120454415"]=true, ["rbxassetid://4504226333"]=true, ["rbxassetid://6668102812"]=true, ["rbxassetid://9119166195"]=true, ["rbxassetid://4581728529"]=true }
+local audioOriginal = setmetatable({}, {__mode = "k"})
+local function restoreAudio()
+    for sound, original in pairs(audioOriginal) do
+        pcall(function() if sound.Parent then sound.SoundId, sound.Volume = original.id, original.volume end end)
+        audioOriginal[sound] = nil
+    end
+end
+local function applyAudio(sound)
+    if not sound:IsA("Sound") then return end
+    local original = audioOriginal[sound]
+    local id = original and original.id or sound.SoundId
+    local isGun, isHit = gunSoundNames[sound.Name], markerAudioIds[id]
+    if not isGun and not isHit then return end
+    local shouldModify = (isGun and (gunAudio.enabled or gunAudio.gunVolume ~= 100)) or (isHit and gunAudio.hitVolume ~= 100 and not state.customHitsound)
+    if not shouldModify then
+        if original then
+            pcall(function() sound.SoundId, sound.Volume = original.id, original.volume end)
+            audioOriginal[sound] = nil
+        end
+        return
+    end
+    if not original then original = {id = sound.SoundId, volume = sound.Volume}; audioOriginal[sound] = original end
+    if isGun and gunAudio.enabled then
+        sound.SoundId, sound.Volume = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume
+    else
+        sound.SoundId = original.id
+        sound.Volume = original.volume * (isGun and gunAudio.gunVolume or gunAudio.hitVolume) / 100
+    end
+end
+local function refreshAudio(scan)
+    for sound in pairs(audioOriginal) do if sound.Parent then applyAudio(sound) else audioOriginal[sound] = nil end end
+    if scan then for _, sound in ipairs(game:GetDescendants()) do if sound:IsA("Sound") then applyAudio(sound) end end end
+end
+hitFeedback:Toggle({Name = "Custom gun sound", Flag = "gunsound_enabled", Callback = function(v) gunAudio.enabled = v; refreshAudio(v) end})
+hitFeedback:Dropdown({Name = "Gun sound", Flag = "gunsound_name", Content = gunAudioNames, Default = "oof", Callback = function(v) gunAudio.name = v; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Custom gun volume", Flag = "gunsound_custom_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) gunAudio.replacementVolume = v / 100; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Gun volume", Flag = "gunsound_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.gunVolume = v; refreshAudio(v ~= 100) end})
+hitFeedback:Slider({Name = "Hitmarker volume", Flag = "hitmarker_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.hitVolume = v; refreshAudio(v ~= 100) end})
+hitFeedback:Button({Name = "Test gun sound", Callback = function()
+    local sound = Instance.new("Sound")
+    sound.SoundId, sound.Volume, sound.Parent = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume, game:GetService("SoundService")
+    sound:Play(); Debris:AddItem(sound, 5)
+end})
+Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
+
 -- ProjectileInflict observations and recognized confirmation sounds, following
 -- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
@@ -8255,6 +8337,50 @@ inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min 
 inventorySection:Label({Message = "Only replicated inventory is visible"})
 local inventoryText = drawingSupported and drawing("Text", {Center = false, Outline = true, Size = 15, Color = Color3.new(1, 1, 1), Visible = false}) or nil
 
+-- Search only data the game already replicates. Multiple comma-separated item
+-- names are supported; this is not an authoritative server inventory query.
+local finder = {enabled = false, query = "", x = 20, y = 60, delay = 1, last = 0}
+local finderText = drawingSupported and drawing("Text", {Center = false, Outline = true, Size = 14, Color = Color3.new(1, 1, 1), Visible = false}) or nil
+inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled", Callback = function(v) finder.enabled = v; if finderText then finderText.Visible = v end end})
+inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
+inventorySection:Slider({Name = "Finder X", Flag = "finder_x", Min = 0, Max = 3000, Default = 20, Callback = function(v) finder.x = v end})
+inventorySection:Slider({Name = "Finder Y", Flag = "finder_y", Min = 0, Max = 2000, Default = 60, Callback = function(v) finder.y = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if not finder.enabled or not finderText or os.clock() - finder.last < finder.delay then return end
+    finder.last = os.clock()
+    local queries = {}
+    for term in finder.query:lower():gmatch("[^,]+") do
+        term = term:match("^%s*(.-)%s*$")
+        if term ~= "" then table.insert(queries, term) end
+    end
+    local rows = {}
+    local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
+    if dataPlayers and #queries > 0 then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then
+                local data = dataPlayers:FindFirstChild(player.Name)
+                local inv = data and data:FindFirstChild("Inventory")
+                local matches, seen = {}, {}
+                if inv then
+                    for _, item in ipairs(inv:GetDescendants()) do
+                        local name = item.Name:lower()
+                        for _, term in ipairs(queries) do
+                            if name:find(term, 1, true) and not seen[item.Name] then
+                                seen[item.Name] = true; table.insert(matches, item.Name); break
+                            end
+                        end
+                    end
+                end
+                if #matches > 0 then table.sort(matches); table.insert(rows, player.Name .. ": " .. table.concat(matches, ", ")) end
+                if #rows >= 30 then break end
+            end
+        end
+    end
+    table.sort(rows)
+    finderText.Text = "Item finder (replicated only)\n" .. (#queries == 0 and "Enter item names" or (#rows == 0 and "No matches" or table.concat(rows, "\n")))
+    finderText.Position, finderText.Visible = Vector2.new(finder.x, finder.y), true
+end, "replicated inventory finder")
+
 local style = Settings:Section({Name = "Style", Fill = true})
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
@@ -8367,6 +8493,7 @@ Library.Unload = function(self)
     cleanupSprings()
     clearWaterPlatform()
     restoreHitSounds()
+    restoreAudio()
     if hitLogHook then hitLogHook.enabled = false; hitLogHook.onProjectile = nil end
     clearFeedback()
     for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
@@ -8380,6 +8507,7 @@ Library.Unload = function(self)
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     if inventoryText then pcall(function() inventoryText:Remove() end) end
+    if finderText then pcall(function() finderText:Remove() end) end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
     if targetLine then pcall(function() targetLine:Remove() end) end
     if targetInfo then pcall(function() targetInfo:Remove() end) end
@@ -8439,7 +8567,9 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local center = camera.ViewportSize / 2
     if drawingSupported then
-        local g, r = state.gap, state.radius
+        local g = state.gap
+        local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
+        local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
         crosshairAngle = (crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
         local sine, cosine = math.sin(crosshairAngle), math.cos(crosshairAngle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
@@ -8448,13 +8578,16 @@ Library:Connection(RunService.RenderStepped, function(dt)
             line.Visible = state.crosshair
             line.From = center + direction * g
             line.To = center + direction * (g + r)
-            line.Color, line.Thickness = state.crosshairColor, state.thickness
+            line.Color, line.Thickness = crosshairColor, state.thickness
             local outline = outlineLines[i]
             outline.Visible = state.crosshair and state.crosshairOutline
             outline.From, outline.To, outline.Thickness = line.From, line.To, state.thickness + 2
         end
         crosshair.dot.Visible = state.crosshair and state.dot
-        crosshair.dot.Position, crosshair.dot.Color = center, state.crosshairColor
+        crosshair.dot.Position, crosshair.dot.Color = center, crosshairColor
+        crosshair.label.Visible = state.crosshair and state.crosshairText
+        crosshair.label.Position = center + Vector2.new(0, state.crosshairTextOffset + g + r)
+        crosshair.label.Text, crosshair.label.Color = state.crosshairTextValue, crosshairColor
     end
     local now = os.clock()
     if now - lastUpdate >= state.refresh then
@@ -8462,7 +8595,11 @@ Library:Connection(RunService.RenderStepped, function(dt)
         for player, objects in pairs(overlay) do
             local shapes = playerShapes[player]
             if not shapes then
-                shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1}), lines = {}}
+                shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 3}),
+                    boxFill = drawing("Square", {Visible = false, Filled = true, ZIndex = 1}),
+                    boxOutline = drawing("Square", {Visible = false, Filled = false, Thickness = 3, Color = Color3.new(0, 0, 0), ZIndex = 2}),
+                    healthBar = drawing("Line", {Visible = false, ZIndex = 3}),
+                    healthBack = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), ZIndex = 2}), lines = {}}
                 for i = 1, #skeletonLinks do shapes.lines[i] = drawing("Line", {Visible = false, Thickness = 1}) end
                 playerShapes[player] = shapes
             end
@@ -8476,7 +8613,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 if visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance) then
                     local y = position.Y - math.clamp(1200 / position.Z, 12, 100)
                     objects.name.Position = Vector2.new(position.X, y - 16)
-                    objects.name.Text = player.DisplayName
+                    objects.name.Text = state.espRealName and player.Name or player.DisplayName
                     objects.name.Visible = state.names
                     local parts = {}
                     if state.distance then table.insert(parts, math.floor(distance) .. " studs") end
@@ -8501,11 +8638,23 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local top, topVisible = camera:WorldToViewportPoint(topPosition)
                     local bottom, bottomVisible = camera:WorldToViewportPoint(footPosition)
                     local height = math.abs(bottom.Y - top.Y)
-                    shapes.box.Visible = state.espBox and topVisible and bottomVisible and height > 0
-                    if shapes.box.Visible then
-                        shapes.box.Size = Vector2.new(height * 0.55, height)
-                        shapes.box.Position = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
-                        shapes.box.Color = state.color
+                    local boxValid = topVisible and bottomVisible and height > 0
+                    local boxSize = Vector2.new(height * 0.55, height)
+                    local boxPos = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
+                    shapes.box.Visible = state.espBox and boxValid
+                    shapes.boxFill.Visible = state.espBoxFill and boxValid
+                    shapes.boxOutline.Visible = state.espBox and state.espBoxOutline and boxValid
+                    for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
+                    shapes.box.Color, shapes.box.Transparency = state.color, state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = state.color, state.espFillAlpha
+                    shapes.healthBar.Visible, shapes.healthBack.Visible = state.espHealthBar and boxValid, state.espHealthBar and boxValid
+                    if shapes.healthBar.Visible then
+                        local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                        local x = boxPos.X - 5
+                        shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
+                        shapes.healthBack.Thickness = state.espHealthThickness + 2
+                        shapes.healthBar.From, shapes.healthBar.To = Vector2.new(x, boxPos.Y + height), Vector2.new(x, boxPos.Y + height * (1 - ratio))
+                        shapes.healthBar.Color, shapes.healthBar.Thickness = Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0), state.espHealthThickness
                     end
                     for index, link in ipairs(skeletonLinks) do
                         local line = shapes.lines[index]
@@ -8531,13 +8680,16 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     shapes.chams.Parent = Library.UI.ScreenGUI
                 end
                 shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, state.color, state.color
+                shapes.chams.DepthMode = state.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
+                shapes.chams.FillTransparency = state.espChamsAlpha
                 shapes.chams.Enabled = shown
             elseif shapes.chams then
                 shapes.chams.Enabled = false
             end
             if not shown then
                 for _, obj in pairs(objects) do obj.Visible = false end
-                shapes.box.Visible = false
+                shapes.box.Visible, shapes.boxFill.Visible, shapes.boxOutline.Visible = false, false, false
+                shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
                 for _, line in ipairs(shapes.lines) do line.Visible = false end
             end
         end
