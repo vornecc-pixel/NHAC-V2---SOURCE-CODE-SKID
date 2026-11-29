@@ -391,7 +391,7 @@ assert(state.formatEspDistance(300)=='99m'); state.espDistanceUnit='Studs'; stat
 
 run('world ESP categories and corpse formatting', '''
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}
-local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function(d) return tostring(d)..'st' end}
 local worldOverlay={}; local Client={Name='Me'}
 local function drawing(_,props) return props end
@@ -605,7 +605,7 @@ local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2
 local ReplicatedStorage={FindFirstChild=function() return nil end}; local Library={Errors={},Connection=function(_,_,f) f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
 ''')
@@ -1259,4 +1259,32 @@ assert(state.formatEspCase('Alice SMG')=='Alice SMG'); controls.esp_text_case('U
 controls.esp_text_case('Lowercase'); assert(state.formatEspCase('Alice SMG')=='alice smg')
 controls.esp_text_case('Titlecase'); assert(state.formatEspCase("ALICE'S CORPSE") == "Alice's Corpse")
 controls.esp_text_case('Original'); assert(state.formatEspCase('aBc')=='aBc')
+''')
+
+run('aim assist camera and mouse methods preserve isolation', '''
+local targeting={smoothing=8}; local callbacks={}; local targetingSection={Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end}
+local moves={}; local fail=false; local function mousemoverel(x,y) if fail then error('mouse error') end; table.insert(moves,{x,y}) end
+local UserInputService={GetMouseLocation=function() return {X=100,Y=200} end}; local CFrame={new=function(origin,target) return {origin=origin,target=target} end}
+local camera={CFrame={Position='origin',Lerp=function(_,goal,factor) return {goal=goal,factor=factor} end},WorldToViewportPoint=function() return {X=140,Y=160,Z=1},true end}
+local Library={Flags={}}; local function warn() end
+''', fragment('-- Backtrack aim assist supports Camera and Mouse methods', 'targetingSection:Slider({Name = "Aim speed"'), '''
+local part={Position='target'}; assert(targeting.applyAim(camera,part,0.05)); assert(camera.CFrame.factor==0.4 and camera.CFrame.goal.target=='target')
+callbacks.aim_method('Mouse'); local frame=camera.CFrame; assert(targeting.applyAim(camera,part,0.05)); assert(moves[1][1]==16 and moves[1][2]==-16 and camera.CFrame==frame)
+fail=true; local ok=targeting.applyAim(camera,part,0.05); assert(not ok and camera.CFrame==frame)
+camera.WorldToViewportPoint=function() return {X=140,Y=160,Z=-1},false end; fail=false; assert(targeting.applyAim(camera,part,0.05) and #moves==1)
+''')
+
+run('world ESP icons replicated and custom asset lifecycle', '''
+local Color3={new=function() return 'white' end,fromRGB=function() return 'colored' end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function() return 'dist' end}; local worldOverlay={}; local Client={Name='Me'}
+local function drawing(_,o) return o end; local images={}; local Instance={new=function() local x={Destroy=function(self) self.destroyed=true end}; table.insert(images,x); return x end}; local Library={UI={ScreenGUI={}}}
+local itemIcon={Image='rbxassetid://123',IsA=function(_,c) return c=='ImageLabel' end}; local props={FindFirstChild=function(_,n) if n=='ItemIcon' then return itemIcon end end}; local item={FindFirstChild=function(_,n) if n=='ItemProperties' then return props end end}; local items={FindFirstChild=function(_,n) if n=='Rifle' then return item end end}; local ReplicatedStorage={FindFirstChild=function(_,n) if n=='ItemsList' then return items end end}
+local vec={}; vec.__sub=function() return {Magnitude=10} end; local pos=setmetatable({},vec); local obj={Name='Rifle',Parent=true,Position=pos,IsA=function(_,c) return c=='BasePart' end}; local camera={CFrame={Position=pos},WorldToViewportPoint=function() return {X=100,Y=200,Z=1},true end}
+''', fragment('-- Backtrack world categories', '\nlocal display = Visuals:Section'), '''
+controls.world_icon_item(true); controls.world_name_item(false); local seen={}; state.worldEsp.mark(obj,'item',camera,seen); local icon=images[1]
+assert(icon.Visible and icon.Image=='rbxassetid://123' and icon.Position[2]==200 and not worldOverlay[obj].Visible)
+controls.world_icon_asset_item('rbxassetid://456'); controls.world_icon_size_item(22); state.worldEsp.mark(obj,'item',camera,seen); assert(#images==1 and icon.Image=='rbxassetid://456' and icon.Size[1]==22)
+controls.world_icon_asset_item('invalid'); state.worldEsp.mark(obj,'item',camera,seen); assert(icon.Image=='rbxassetid://123')
+controls.world_icon_item(false); state.worldEsp.mark(obj,'item',camera,seen); assert(not icon.Visible); state.worldEsp.clearIcon(obj); assert(icon.destroyed and not state.worldEsp.icons[obj])
 ''')

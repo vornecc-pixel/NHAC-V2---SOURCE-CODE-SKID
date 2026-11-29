@@ -8293,6 +8293,33 @@ targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimPa
 targetingSection:Toggle({Name = "Use multiple aim parts", Flag = "aim_multi_parts", Callback = function(v) targeting.multiParts = v end})
 targetingSection:MultiBox({Name = "Aim parts", Flag = "aim_parts", Content = aimParts, Default = {"Head"}, Callback = function(v) targeting.selectedParts = v end})
 targetingSection:Toggle({Name = "Random aim part", Flag = "aim_random_part", Callback = function(v) targeting.randomPart = v end})
+-- Backtrack aim assist supports Camera and Mouse methods. Mouse movement is
+-- best-effort and never falls back to changing the camera on API failure.
+do
+    targeting.aimMethod = "Camera"
+    function targeting.applyAim(camera, part, dt)
+        local factor = math.clamp(dt * targeting.smoothing, 0, 1)
+        if targeting.aimMethod == "Mouse" then
+            if type(mousemoverel) ~= "function" then return false, "mousemoverel unavailable" end
+            local point, visible = camera:WorldToViewportPoint(part.Position)
+            if not visible or point.Z <= 0 then return true end
+            local cursor = UserInputService:GetMouseLocation()
+            local ok, err = pcall(mousemoverel, (point.X - cursor.X) * factor, (point.Y - cursor.Y) * factor)
+            return ok, err
+        end
+        camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), factor)
+        return true
+    end
+    targetingSection:Dropdown({Name = "Aim assist method", Flag = "aim_method", Content = {"Camera", "Mouse"}, Default = "Camera", Callback = function(v)
+        if v == "Mouse" and type(mousemoverel) ~= "function" then
+            warn("[Overtonight] Mouse aim requires mousemoverel")
+            targeting.aimMethod = "Camera"
+            if Library.Flags.aim_method then Library.Flags.aim_method:Set("Camera") end
+            return
+        end
+        targeting.aimMethod = v
+    end})
+end
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
 targetingSection:Toggle({Name = "Crosshair target status", Flag = "target_status", Callback = function(v) targeting.status = v end})
@@ -8893,7 +8920,13 @@ Library:Connection(RunService.RenderStepped, function(dt)
         instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
         if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     end
-    if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
+    if cameraAim and part and Library.UI.Faded then
+        local ok, err = targeting.applyAim(camera, part, dt)
+        if not ok then
+            warn("[Overtonight] Aim assist: " .. tostring(err))
+            Library.Flags.aim_enabled:Set(false)
+        end
+    end
     local manualShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
     local auto = targeting.autoShoot
     local autoAllowed = auto.enabled and targeting.silent and not focused and Library.UI.Faded and not manualShoot and part and part.Parent and visibleTarget(camera, part.Parent, part)
@@ -10276,12 +10309,20 @@ do
         exit = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
         heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
     }
-    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), highlightSelf = false}
+    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), highlightSelf = false, icons = {}}
     section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
     for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
         local label, key = spec[1], spec[2]
         local style = styles[key]
         if key ~= "corpse" then section:Toggle({Name = label .. " ESP", Flag = "world_esp_" .. key, Callback = function(v) style.enabled = v end}) end
+        style.icon, style.iconAsset, style.iconColor, style.iconSize = false, "", Color3.new(1, 1, 1), 18
+        section:Toggle({Name = label .. " icon", Flag = "world_icon_" .. key, Callback = function(v) style.icon = v end})
+        section:TextBox({Name = label .. " icon asset ID", Flag = "world_icon_asset_" .. key, Default = "", Callback = function(v)
+            local id = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
+            style.iconAsset = id and ("rbxassetid://" .. id) or ""
+        end})
+        section:Label({Message = label .. " icon color"}):ColorPicker({Flag = "world_icon_color_" .. key, Default = style.iconColor, Callback = function(v) style.iconColor = v end})
+        section:Slider({Name = label .. " icon size", Flag = "world_icon_size_" .. key, Min = 10, Max = 50, Default = 18, Callback = function(v) style.iconSize = v end})
         section:Toggle({Name = label .. " name", Flag = "world_name_" .. key, Default = true, Callback = function(v) style.name = v end})
         section:Toggle({Name = label .. " distance", Flag = "world_distance_" .. key, Callback = function(v) style.distance = v end})
         section:Toggle({Name = label .. " outline", Flag = "world_outline_" .. key, Default = style.outline, Callback = function(v) style.outline = v end})
@@ -10292,6 +10333,43 @@ do
     end
     section:Toggle({Name = "Highlight own corpse", Flag = "world_corpse_self", Callback = function(v) state.worldEsp.highlightSelf = v end})
     section:Label({Message = "Own corpse color"}):ColorPicker({Flag = "world_corpse_self_color", Default = state.worldEsp.selfColor, Callback = function(v) state.worldEsp.selfColor = v end})
+    section:Label({Message = "Icons require asset IDs; dropped items can use replicated item icons"})
+    function state.worldEsp.clearIcon(object)
+        local icon = state.worldEsp.icons[object]
+        if icon then pcall(function() icon:Destroy() end); state.worldEsp.icons[object] = nil end
+    end
+    function state.worldEsp.hideIcons()
+        for _, icon in pairs(state.worldEsp.icons) do icon.Visible = false end
+    end
+    function state.worldEsp.updateIcon(object, kind, point, visible, own)
+        local style = styles[kind]
+        local image = style.iconAsset
+        if style.icon and image == "" and kind == "item" then
+            local items = ReplicatedStorage:FindFirstChild("ItemsList")
+            local item = items and items:FindFirstChild(object.Name)
+            local props = item and item:FindFirstChild("ItemProperties")
+            local value = props and props:FindFirstChild("ItemIcon")
+            if value then pcall(function()
+                if value:IsA("ImageLabel") or value:IsA("ImageButton") then image = value.Image
+                elseif value:IsA("StringValue") then image = value.Value end
+            end) end
+        end
+        local shown = visible and style.icon and type(image) == "string" and image ~= ""
+        local icon = state.worldEsp.icons[object]
+        if shown and not icon then
+            icon = Instance.new("ImageLabel")
+            icon.Name, icon.BackgroundTransparency, icon.AnchorPoint = "OvertonightWorldIcon", 1, Vector2.new(0.5, 0)
+            icon.ZIndex, icon.Parent = 30, Library.UI.ScreenGUI
+            state.worldEsp.icons[object] = icon
+        end
+        if not icon then return end
+        icon.Visible = not not shown
+        if shown then
+            icon.Image, icon.ImageColor3, icon.ImageTransparency = image, own and state.worldEsp.selfColor or style.iconColor, 1 - style.opacity
+            icon.Size = UDim2.fromOffset(style.iconSize, style.iconSize)
+            icon.Position = UDim2.fromOffset(point.X, point.Y + ((style.name or style.distance) and (state.fontSize + 3) or 0))
+        end
+    end
     function state.worldEsp.mark(object, kind, camera, seen)
         local style = styles[kind]
         if not style or not object.Parent then return end
@@ -10307,12 +10385,14 @@ do
         if not text then text = drawing("Text", {Center = true, Visible = false}); worldOverlay[object] = text end
         local point, onScreen = camera:WorldToViewportPoint(position)
         local distance = (camera.CFrame.Position - position).Magnitude
-        text.Visible = (style.name or style.distance) and onScreen and point.Z > 0 and distance <= state.worldEsp.range
+        local shown = onScreen and point.Z > 0 and distance <= state.worldEsp.range
+        local own = kind == "corpse" and state.worldEsp.highlightSelf and object.Name == Client.Name
+        state.worldEsp.updateIcon(object, kind, point, shown, own)
+        text.Visible = (style.name or style.distance) and shown
         if not text.Visible then return end
         local name = kind == "corpse" and (object.Name .. "'s corpse") or kind == "exit" and "Exit" or kind == "heli" and "MI24V" or object.Name
         local label = style.name and name or ""
         if style.distance then label ..= (label ~= "" and " [" or "") .. state.formatEspDistance(distance) .. (label ~= "" and "]" or "") end
-        local own = kind == "corpse" and state.worldEsp.highlightSelf and object.Name == Client.Name
         if state.espTextCase and state.espTextCase ~= "Original" then label = state.formatEspCase(label) end
         text.Text, text.Position = label, Vector2.new(point.X, point.Y)
         text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, style.opacity
@@ -12464,6 +12544,7 @@ Library.Unload = function(self)
     if state.botEsp then state.botEsp.clear() end
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
+    if state.worldEsp then for model in pairs(state.worldEsp.icons) do state.worldEsp.clearIcon(model) end end
     inventoryPanel:Destroy()
     finderPanel:Destroy()
     if state.lookIndicator then state.lookIndicator.panel:Destroy() end
@@ -12775,7 +12856,7 @@ Library:Connection(RunService.RenderStepped, function()
 end, "player ESP drawing")
 Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
-    if not camera or not drawingSupported then return end
+    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end
     local now = os.clock()
     if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
         state.visualTimers.lastWorld = now
@@ -12796,7 +12877,7 @@ Library:Connection(RunService.RenderStepped, function()
         local airfield = state.worldEsp.styles.heli.enabled and zones and zones:FindFirstChild("HeliAirfield")
         if airfield then for _, object in ipairs(airfield:GetChildren()) do if object:IsA("Model") and object.Name == "MI24V" then state.worldEsp.mark(object, "heli", camera, seen) end end end
         for model, object in pairs(worldOverlay) do
-            if not seen[model] then object:Remove(); worldOverlay[model] = nil end
+            if not seen[model] then object:Remove(); worldOverlay[model] = nil; state.worldEsp.clearIcon(model) end
         end
     end
 end, "world ESP drawing")

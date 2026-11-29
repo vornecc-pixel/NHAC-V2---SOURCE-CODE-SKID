@@ -359,3 +359,21 @@ labels; capitalization uses Lua's basic string casing. Mocks cover timing,
 cancellation and formatting. Real executor input, event timing, ESP rendering,
 and the reported damage issue still require live testing; full source parity
 remains incomplete.
+
+## Aim-assist method and world icon options
+
+Added Backtrack-inspired Camera/Mouse aim-assist method selection. Mouse mode
+uses `mousemoverel` with the existing frame-scaled aim-speed control, skips
+off-screen targets, and disables aim assist on an input error rather than
+changing the camera. Camera and mouse assist now pause while the menu is open.
+The executor API and actual sensitivity/input behavior remain unverified.
+
+Added per-category world ESP icon toggles, color, size and manually supplied
+Roblox asset IDs. Dropped-item icons can instead use replicated
+`ItemsList/ItemProperties/ItemIcon` when available. Icons are independent of
+text visibility and are hidden or destroyed with their objects. The original
+Backtrack icon assets were not available in the supplied source; category icons
+therefore need user-supplied IDs and do not establish exact visual parity.
+Mock tests cover method isolation, icon lookup, visibility and cleanup. Live
+Roblox rendering, damage registration, and full source integration remain
+unverified/incomplete.
