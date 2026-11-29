@@ -1031,7 +1031,7 @@ state.selfChams.update(character); callbacks.self_chams(false); assert(body.Mate
 ''')
 
 run('viewmodel remove clothing uses ItemType and restores', '''
-local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function() end,Label=function() return {ColorPicker=function() end} end}
+local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function() end,Label=function() return {ColorPicker=function() end} end}
 local Color3={new=function() return 'white' end}; local Enum={Material={SmoothPlastic='smooth'}}
 local function part(name,parent)
  local p={Name=name,Parent=parent,Color='old',Material='plastic',Transparency=0,LocalTransparencyModifier=0.2}
@@ -1287,4 +1287,36 @@ assert(icon.Visible and icon.Image=='rbxassetid://123' and icon.Position[2]==200
 controls.world_icon_asset_item('rbxassetid://456'); controls.world_icon_size_item(22); state.worldEsp.mark(obj,'item',camera,seen); assert(#images==1 and icon.Image=='rbxassetid://456' and icon.Size[1]==22)
 controls.world_icon_asset_item('invalid'); state.worldEsp.mark(obj,'item',camera,seen); assert(icon.Image=='rbxassetid://123')
 controls.world_icon_item(false); state.worldEsp.mark(obj,'item',camera,seen); assert(not icon.Visible); state.worldEsp.clearIcon(obj); assert(icon.destroyed and not state.worldEsp.icons[obj])
+''')
+
+run('viewmodel arm gun transparency and restoration', '''
+local controls={}; local deltaVisuals={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function() end,Label=function() return {ColorPicker=function() end} end}
+local Color3={new=function() return 'white' end}; local Enum={Material={SmoothPlastic='smooth'}}
+local item={IsA=function(_,c) return c=='Model' end,FindFirstChild=function() return nil end}; local armParent={IsA=function() return false end}
+local function part(name,parent)
+ local p={Name=name,Parent=parent,Color='old',Material='plastic',Transparency=0,LocalTransparencyModifier=0.2,TextureID='texture'}
+ function p:IsA(c) return c=='BasePart' or c=='MeshPart' end; function p:IsDescendantOf(o) return self.Parent==o end; function p:FindFirstChildOfClass() return nil end; return p
+end
+local arm=part('LeftArm',armParent); local gun=part('Barrel',item); local aim=part('AimPart',item)
+local vm={GetChildren=function() return {} end,GetDescendants=function() return {arm,gun,aim} end,FindFirstChild=function(_,n) if n=='Item' then return item end end}
+local camera={FindFirstChild=function(_,n) if n=='ViewModel' then return vm end end}; local Workspace={CurrentCamera=camera}; local clock=1; local os={clock=function() return clock end}
+local cb; local Library={Connection=function(_,_,f) cb=f end}; local RunService={Heartbeat={}}
+''', fragment('local vmStyle = {arms = false', '-- Backtrack viewmodel highlight') + '\n' + fragment('deltaVisuals:Toggle({Name = "Arm chams"', '-- Backtrack local-character chams:'), '''
+controls.vm_arm_chams(true); controls.vm_gun_chams(true); controls.vm_arm_transparency(50); controls.vm_gun_transparency(25); cb()
+assert(math.abs(arm.LocalTransparencyModifier-0.6)<0.0001 and math.abs(gun.LocalTransparencyModifier-0.4)<0.0001 and aim.LocalTransparencyModifier==0.2)
+controls.vm_hide_arms(true); clock=2; cb(); assert(arm.LocalTransparencyModifier==1 and math.abs(gun.LocalTransparencyModifier-0.4)<0.0001)
+controls.vm_hide_arms(false); controls.vm_arm_chams(false); controls.vm_gun_chams(false); clock=3; cb(); assert(arm.LocalTransparencyModifier==0.2 and gun.LocalTransparencyModifier==0.2 and gun.TextureID=='texture')
+''')
+
+run('third person pitch visualization follows attribute and restores', '''
+local mt={}; mt.__mul=function(a,b) return setmetatable({v=a.v+b.v},mt) end
+local function frame(v) return setmetatable({v=v},mt) end; local CFrame={Angles=function(x) return frame(x) end}
+local joint={Parent=true,C0=frame(1),IsA=function(_,n) return n=='Motor6D' end}; local torso={FindFirstChild=function(_,n) if n=='Waist' then return joint end end}; local angle=0.2
+local character={FindFirstChild=function(_,n) if n=='UpperTorso' then return torso end end,GetAttribute=function(_,n) if n=='UpAngle' then return angle end end}
+local state={}; local controls={}; local deltaVisuals={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}; local Client={Character=character}; local thirdPerson={enabled=true}
+''', fragment('-- Backtrack-style third-person pitch visualization', '-- Project Delta viewmodels use textured meshes'), '''
+local p=state.pitchVisual; local original=joint.C0; controls.visualize_pitch(true); p.update(character,true); assert(joint.C0.v==1.2)
+controls.visual_pitch_custom(true); controls.visual_pitch_value(-0.5); p.update(character,true); assert(joint.C0.v==0.5)
+local external=frame(2); joint.C0=external; p.update(character,true); assert(joint.C0.v==1.5); p.update(character,false); assert(joint.C0==external)
+p.update(character,true); local newer=frame(3); joint.C0=newer; controls.visualize_pitch(false); assert(joint.C0==newer and p.joint==nil)
 ''')

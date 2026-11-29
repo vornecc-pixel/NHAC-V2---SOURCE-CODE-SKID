@@ -10516,9 +10516,41 @@ deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Dec
 deltaVisuals:Slider({Name = "Viewmodel Y", Flag = "vm_y", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelY = v end})
 deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelZ = v end})
 
+-- Backtrack-style third-person pitch visualization, local joint only.
+-- This never changes the UpdateTilt remote or outgoing projectile calls.
+do
+    local pitch = {enabled = false, custom = false, value = 0, joint = nil, base = nil, applied = nil}
+    state.pitchVisual = pitch
+    function pitch.restore()
+        pcall(function() if pitch.joint and pitch.joint.Parent and pitch.base and pitch.joint.C0 == pitch.applied then pitch.joint.C0 = pitch.base end end)
+        pitch.joint, pitch.base, pitch.applied = nil, nil, nil
+    end
+    function pitch.update(character, thirdEnabled)
+        local torso = character and character:FindFirstChild("UpperTorso")
+        local joint = torso and torso:FindFirstChild("Waist")
+        if not pitch.enabled or not thirdEnabled or not joint or not joint:IsA("Motor6D") then pitch.restore(); return end
+        if pitch.joint ~= joint then pitch.restore(); pitch.joint, pitch.base = joint, joint.C0 end
+        pcall(function()
+            if pitch.applied and joint.C0 ~= pitch.applied then pitch.base = joint.C0 end
+            local value = pitch.custom and pitch.value or character:GetAttribute("UpAngle")
+            value = type(value) == "number" and math.clamp(value, -0.7, 0.7) or 0
+            local applied = pitch.base * CFrame.Angles(value, 0, 0)
+            joint.C0, pitch.applied = applied, applied
+        end)
+    end
+    deltaVisuals:Toggle({Name = "Visualize pitch (third person)", Flag = "visualize_pitch", Callback = function(v) pitch.enabled = v; if not v then pitch.restore() end end})
+    deltaVisuals:Toggle({Name = "Custom visual pitch", Flag = "visual_pitch_custom", Callback = function(v) pitch.custom = v end})
+    deltaVisuals:Slider({Name = "Visual pitch (radians)", Flag = "visual_pitch_value", Min = -0.7, Max = 0.7, Decimal = 0.1, Default = 0, Callback = function(v) pitch.value = v end})
+    deltaVisuals:Label({Message = "Local appearance only; does not spoof server pitch"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not pitch.enabled then return end
+        pitch.update(Client.Character, thirdPerson.enabled and not state.freecamOn)
+    end, "local third person pitch")
+end
+
 -- Project Delta viewmodels use textured meshes and SurfaceAppearance. Suppress
 -- those assets locally while chams are active, and restore them on disable.
-local vmStyle = {arms = false, gun = false, hideArms = false, removeClothing = false, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
+local vmStyle = {arms = false, gun = false, hideArms = false, removeClothing = false, armTransparency = 0, gunTransparency = 0, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
 local vmParts, vmSurfaces = {}, {}
 local function restoreVmPart(part, saved)
     pcall(function()
@@ -10576,6 +10608,8 @@ deltaVisuals:Toggle({Name = "Remove viewmodel clothing", Flag = "vm_remove_cloth
 deltaVisuals:Toggle({Name = "Hide arms", Flag = "vm_hide_arms", Callback = function(v) vmStyle.hideArms = v end})
 deltaVisuals:Label({Message = "Arm color"}):ColorPicker({Flag = "vm_arm_color", Default = vmStyle.armColor, Callback = function(v) vmStyle.armColor = v end})
 deltaVisuals:Label({Message = "Gun color"}):ColorPicker({Flag = "vm_gun_color", Default = vmStyle.gunColor, Callback = function(v) vmStyle.gunColor = v end})
+deltaVisuals:Slider({Name = "Arm chams transparency", Flag = "vm_arm_transparency", Min = 0, Max = 100, Default = 0, Ending = "%", Callback = function(v) vmStyle.armTransparency = v / 100 end})
+deltaVisuals:Slider({Name = "Gun chams transparency", Flag = "vm_gun_transparency", Min = 0, Max = 99, Default = 0, Ending = "%", Callback = function(v) vmStyle.gunTransparency = v / 100 end})
 local vmMaterials = {"SmoothPlastic", "ForceField", "Neon", "Plastic", "Glass"}
 deltaVisuals:Dropdown({Name = "Arm material", Flag = "vm_arm_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.armMaterial = v end})
 deltaVisuals:Dropdown({Name = "Gun material", Flag = "vm_gun_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.gunMaterial = v end})
@@ -10624,7 +10658,8 @@ Library:Connection(RunService.Heartbeat, function()
                     part.Color, part.Material = saved.color, saved.material
                     if saved.texture ~= nil and part:IsA("MeshPart") then pcall(function() part.TextureID = saved.texture end) end
                 end
-                part.LocalTransparencyModifier = hide and 1 or saved.transparency
+                local tintTransparency = gun and vmStyle.gunTransparency or vmStyle.armTransparency
+                part.LocalTransparencyModifier = hide and 1 or (1 - (1 - saved.transparency) * (1 - tintTransparency))
             end
         end
     end
@@ -12519,6 +12554,7 @@ Library.Unload = function(self)
     restoreVisualProperties()
     if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
     if state.selfChams then state.selfChams.enabled = false; state.selfChams.clear() end
+    if state.pitchVisual then state.pitchVisual.restore() end
     restoreWorldSettings()
     if state.extraLighting then state.extraLighting.clear() end
     if state.terrainPalette then state.terrainPalette.clear() end

@@ -377,3 +377,20 @@ therefore need user-supplied IDs and do not establish exact visual parity.
 Mock tests cover method isolation, icon lookup, visibility and cleanup. Live
 Roblox rendering, damage registration, and full source integration remain
 unverified/incomplete.
+
+## Viewmodel transparency and pitch visualization
+
+Added independent arm and gun chams transparency controls using local
+transparency modifiers, composed with the saved modifier and restored by the
+existing viewmodel manager. Hide-arms and clothing removal take precedence.
+This is local appearance and is not identical to Backtrack's direct
+Transparency writes; skins and chams can still conflict visually.
+
+Added an opt-in, third-person-only local pitch visualization using the
+UpperTorso Waist joint and replicated UpAngle or a custom visual value. It
+restores the joint on disable, character replacement, freecam or unload when
+it still owns the applied value. Unlike the source's custom-pitch remote
+behavior, this does not spoof server pitch or intercept UpdateTilt. Focused
+mocks cover transparency, joint lifecycle and external changes; actual rig,
+visual appearance and damage registration remain unverified in Roblox. Full
+source integration remains incomplete.
