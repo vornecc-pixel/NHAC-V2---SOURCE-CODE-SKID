@@ -681,3 +681,62 @@ local state={}; local controls={}; local movement={Toggle=function(_,o) controls
 local p=state.pickupAura; p.scan(1); assert(#calls==0); controls.pickup_aura(true); p.scan(1); assert(#calls==1 and calls[1][1]==near and calls[1][2]==near.PrimaryPart.Position)
 p.scan(1.5); assert(#calls==1); p.scan(2); assert(#calls==2); controls.pickup_aura(false); p.scan(4); assert(#calls==2)
 ''')
+
+run('skin and hit hooks preserve projectile dispatch in both orders', '''
+local env={__gamesense_delta_hitlog_hook_v1={installed=true,enabled=true,onProjectile=function() end},__gamesense_delta_skin_hook_v3={installed=true,enabled=true,change=function() end}}
+local function getgenv() return env end; local game={}; local method=''; local isCaller=false
+local function getnamecallmethod() return method end; local function setnamecallmethod(v) method=v end; local function checkcaller() return isCaller end
+local function newcclosure(f) return f end; local function typeof(v) return type(v)=='table' and v.instance and 'Instance' or type(v) end
+local tasks={}; local task={defer=function(f) table.insert(tasks,f); method='DeferSideEffect' end}
+local calls={}; local base=function(object,...) table.insert(calls,{object=object,method=method,args=table.pack(...)}); return 'result', nil, 42 end
+local chain=base; local function hookmetamethod(_,_,f) local old=chain; chain=f; return old end
+local remotes={}; local projectile={instance=true,ClassName='RemoteEvent',Name='ProjectileInflict',Parent=remotes}; local skin={instance=true,ClassName='RemoteFunction',Name='ChangeSkin',Parent=remotes}
+local unrelated={instance=true,ClassName='RemoteEvent',Name='ProjectileInflict',Parent={}}
+local hitLogHookKey='__gamesense_delta_hitlog_hook_v2'
+''', fragment('local function installSkinHook()', '\nlocal function skinFolder') + '\n' + fragment('local function installHitLogHook()', '\nlocal function updateHitHook'), '''
+for order=1,2 do
+    chain=base; calls={}; tasks={}; env.__gamesense_delta_hitlog_hook_v2=nil; env.__gamesense_delta_skin_hook_v4=nil
+    local a,b
+    if order==1 then a=assert(installSkinHook()); b=assert(installHitLogHook()) else b=assert(installHitLogHook()); a=assert(installSkinHook()) end
+    assert(not env.__gamesense_delta_hitlog_hook_v1.enabled and not env.__gamesense_delta_skin_hook_v3.enabled)
+    a.enabled=true; a.remote=skin; b.enabled=true; b.remotes=remotes; local observed=0
+    b.onProjectile=function(part) observed+=1; assert(part=='part'); method='IsA'; error('observer error') end
+    a.change=function() method='SetAttribute'; return false end
+    method='FireServer'; local x,y,z=chain(projectile,'part',nil,'nonce',nil); assert(x=='result' and y==nil and z==42)
+    assert(#calls==1 and calls[1].method=='FireServer' and calls[1].args.n==4 and calls[1].args[1]=='part' and calls[1].args[3]=='nonce' and observed==0)
+    assert(#tasks==1); tasks[1](); assert(observed==1)
+    method='InvokeServer'; chain(skin,'item','skin'); assert(calls[2].method=='InvokeServer' and calls[2].args[2]=='skin')
+    a.change=function() method='SetAttribute'; return true end
+    method='InvokeServer'; assert(chain(skin,'item','skin')==true and #calls==2)
+    method='FireServer'; chain(unrelated,'part'); assert(#calls==3 and #tasks==1 and calls[3].method=='FireServer')
+    isCaller=true; method='FireServer'; chain(projectile,'part'); assert(#calls==4 and #tasks==1); isCaller=false
+    b.enabled=false; method='FireServer'; chain(projectile,'part'); assert(#calls==5 and #tasks==1)
+end
+''')
+
+run('skin painting is confined to camera viewmodels', '''
+local calls={}; local worldModel={Parent=true,IsA=function() return true end}; local viewModel={Parent=true,IsA=function() return true end}
+local weapon={Name='Rifle'}; local active={Value=weapon,IsA=function() return true end,GetAttribute=function(_,n) return n=='SpoofedSkin' and 'Blue' end}
+local itemInv={GetChildren=function() return {active} end}; local holding={Value=active}; local data={FindFirstChild=function(_,n) return n=='Holding' and holding end}
+local character={FindFirstChild=function() table.insert(calls,'character searched'); return worldModel end}
+local vm={Name='ViewModel',GetAttribute=function() return nil end,FindFirstChild=function(_,n) return n=='Rifle' and viewModel end}
+local camera={GetChildren=function() return {vm} end}; local Workspace={CurrentCamera=camera}; local Client={Character=character,Name='Self'}
+local skinState={enabled=true,lastPaint=0,painted={},library={},original=function() end,generation=1}; local skinHook={}; local state={}; local skinRetryAfter={}
+local ReplicatedStorage={FindFirstChild=function() return {FindFirstChild=function() return nil end} end}; local function getSkinInventory() return itemInv,nil,data end
+local function findSkinDefinition() return true end; local function applySelectedSkin(model,reference,wanted) table.insert(calls,model); assert(reference==active and wanted=='Blue'); return true end
+local function discardSkinSnapshot() end; local function wrapSkinLibrary() end; local vmStyle={gun=false}; local lastSkinError
+local os={clock=function() return 1 end}; local Library={Connection=function(_,_,f) f() end,Notify=function() end}; local RunService={Heartbeat={}}
+''', fragment('Library:Connection(RunService.Heartbeat, function()\n    if not skinState.enabled then return end', '\n-- ProjectileInflict observations'), '''
+assert(#calls==1 and calls[1]==viewModel)
+''')
+
+run('feedback observer scheduler failure still forwards remote', '''
+local env={}; local function getgenv() return env end; local game={}; local method='FireServer'; local wrapped
+local function hookmetamethod(_,_,f) wrapped=f; return function(_,...) assert(method=='FireServer'); return ... end end
+local function newcclosure(f) return f end; local function getnamecallmethod() return method end; local function setnamecallmethod(v) method=v end; local function checkcaller() return false end
+local function typeof(x) return type(x)=='table' and 'Instance' or type(x) end; local task={defer=function() method='unrelated'; error('scheduler unavailable') end}; local remotes={}; local remote={Name='ProjectileInflict',Parent=remotes}
+local hitLogHookKey='test'
+''', fragment('local function installHitLogHook()', '\nlocal function updateHitHook'), '''
+local manager=assert(installHitLogHook()); manager.enabled=true; manager.remotes=remotes; manager.onProjectile=function() error('must not run') end
+local a,b=wrapped(remote,'part',42); assert(a=='part' and b==42 and method=='FireServer')
+''')

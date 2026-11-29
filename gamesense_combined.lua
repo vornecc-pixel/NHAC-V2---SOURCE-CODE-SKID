@@ -10159,6 +10159,14 @@ Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or 
 -- ownership on the server and are removed on disable if still empty.
 local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
 local skinHook
+-- Older revisions could leave observers active on a re-execution. Retire the
+-- old managers even when the corresponding new toggles remain off.
+do
+    local env = getgenv()
+    local oldHit, oldSkin = env.__gamesense_delta_hitlog_hook_v1, env.__gamesense_delta_skin_hook_v3
+    if type(oldHit) == "table" then oldHit.enabled, oldHit.onProjectile = false, nil end
+    if type(oldSkin) == "table" then oldSkin.enabled, oldSkin.change = false, nil end
+end
 -- Keep a reversible snapshot: UpdateSkin implementations can fail after
 -- removing textures. Never leave a failed application as a flat white model.
 local function snapshotSkinModel(model)
@@ -10258,12 +10266,14 @@ local function cleanupSkins()
     end
 end
 local function installSkinHook()
-    local env, key = getgenv(), "__gamesense_delta_skin_hook_v3"
+    local env, key = getgenv(), "__gamesense_delta_skin_hook_v4"
+    local legacy = env.__gamesense_delta_skin_hook_v3
+    if type(legacy) == "table" then legacy.enabled, legacy.change = false, nil end
     if type(env[key]) == "table" and env[key].installed then return env[key] end
     if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then
         return nil, "Client skin selection requires namecall hook APIs"
     end
-    local manager = {enabled = false, change = nil, installed = false, remotes = nil}
+    local manager = {enabled = false, change = nil, installed = false, remote = nil}
     local original
     local ok, old = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(remote, ...)
@@ -10271,9 +10281,10 @@ local function installSkinHook()
             -- FindFirstChild inside __namecall recursively re-enters this hook.
             if not manager.enabled or not manager.change or checkcaller() then return original(remote, ...) end
             local method = getnamecallmethod()
-            if (method == "InvokeServer" or method == "FireServer") and typeof(remote) == "Instance" and (remote.ClassName == "RemoteEvent" or remote.ClassName == "RemoteFunction") and remote.Name == "ChangeSkin" then
+            if (method == "InvokeServer" or method == "FireServer") and remote == manager.remote and manager.remote ~= nil then
                 local handled, result = pcall(manager.change, ...)
                 if handled and result then return true end
+                -- The callback may perform nested namecalls before declining.
                 setnamecallmethod(method)
             end
             return original(remote, ...)
@@ -10372,7 +10383,8 @@ hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", 
     skinHook, skinState.enabled = manager, true
     skinState.generation += 1
     local generation = skinState.generation
-    manager.remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    manager.remote = remotes and remotes:FindFirstChild("ChangeSkin", true)
     manager.change = function(item, skin)
         if typeof(item) ~= "Instance" or type(skin) ~= "string" or skin == "" then return false end
         if not skinState.modified[item] then
@@ -10409,6 +10421,10 @@ Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
     if now - skinState.lastPaint < 0.25 then return end
     skinState.lastPaint = now
+    if skinHook then
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        skinHook.remote = remotes and remotes:FindFirstChild("ChangeSkin", true)
+    end
     for model, previous in pairs(skinState.painted) do
         if not model.Parent then
             discardSkinSnapshot(previous.snapshot)
@@ -10437,15 +10453,21 @@ Library:Connection(RunService.Heartbeat, function()
     elseif wanted and not skinState.original then
         issue = "Project Delta UpdateSkin is unavailable"
     else
+        -- Do not hand the live character weapon to UpdateSkin: it can mutate
+        -- gameplay geometry used by bullet creation. Only paint the viewmodel.
         local containers = {}
-        if Client.Character then table.insert(containers, Client.Character) end
-        if Workspace.CurrentCamera then table.insert(containers, Workspace.CurrentCamera) end
+        local camera = Workspace.CurrentCamera
+        if camera then
+            for _, child in ipairs(camera:GetChildren()) do
+                if child.Name == "ViewModel" or child.Name == Client.Name or child:GetAttribute("Temp") then table.insert(containers, child) end
+            end
+        end
         local found = false
         for _, container in ipairs(containers) do
             local model = container:FindFirstChild(weaponName, true)
             if model and model:IsA("Model") then
                 found = true
-                if container == Workspace.CurrentCamera and vmStyle.gun then
+                if vmStyle.gun then
                     issue = "Disable gun chams to see weapon skins"
                 elseif not skinRetryAfter[model] or skinRetryAfter[model].wanted ~= wanted or now >= skinRetryAfter[model].time then
                     local ok, err = applySelectedSkin(model, active, wanted)
@@ -10473,7 +10495,7 @@ local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
     pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100}
 local hitLogHook
-local hitLogHookKey = "__gamesense_delta_hitlog_hook_v1"
+local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
 local markerLines, markerOutline = {}, {}
 if drawingSupported then for i = 1, 4 do
@@ -10501,15 +10523,25 @@ local function addFeedback(entry, confirmed)
 end
 local function installHitLogHook()
     local env = getgenv()
+    local legacy = env.__gamesense_delta_hitlog_hook_v1
+    if type(legacy) == "table" then legacy.enabled, legacy.onProjectile = false, nil end
     local existing = env[hitLogHookKey]
     if type(existing) == "table" and existing.installed then return existing end
-    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then return nil, "Hit logs require namecall hook APIs" end
-    local manager = {enabled = false, onProjectile = nil, installed = false}
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil, "Hit feedback requires namecall hook APIs including setnamecallmethod" end
+    local manager = {enabled = false, onProjectile = nil, installed = false, remotes = nil}
     local original
     local ok, old = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
-            if manager.enabled and manager.onProjectile and not checkcaller() and getnamecallmethod() == "FireServer" and typeof(object) == "Instance" and object.Name == "ProjectileInflict" then
-                pcall(manager.onProjectile, select(1, ...))
+            if not manager.enabled or not manager.onProjectile or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(object) == "Instance" and object.Name == "ProjectileInflict" and manager.remotes and object.Parent == manager.remotes then
+                local part, observer = select(1, ...), manager.onProjectile
+                -- Never call Instance methods from the intercepted namecall stack.
+                -- Keep observation best-effort and do not change the original args.
+                pcall(task.defer, function()
+                    if manager.enabled and manager.onProjectile == observer then pcall(observer, part) end
+                end)
+                setnamecallmethod(method)
             end
             return original(object, ...)
         end))
@@ -10524,6 +10556,7 @@ local function updateHitHook(flag, field, value)
         local manager, err = installHitLogHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
         hitLogHook = manager
+        manager.remotes = ReplicatedStorage:FindFirstChild("Remotes")
         manager.onProjectile = function(part)
             local camera = Workspace.CurrentCamera
             if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent or not camera then return end
@@ -10535,6 +10568,9 @@ local function updateHitHook(flag, field, value)
     if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker or feedback.stars end
     if not feedback.logs and not feedback.marker and not feedback.stars then clearFeedback() end
 end
+Library:Connection(RunService.Heartbeat, function()
+    if hitLogHook and hitLogHook.enabled then hitLogHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
+end, "hit feedback remote tracking")
 hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
 hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
 hitFeedback:Toggle({Name = "Hit stars (experimental)", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})

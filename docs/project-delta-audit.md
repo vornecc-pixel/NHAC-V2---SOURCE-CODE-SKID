@@ -126,3 +126,19 @@ The opt-in pickup aura uses Backtrack's DroppedItems/Remotes.Take argument path,
 with corpse exclusion and rate limiting. These behaviors pass focused mocks;
 actual camera-script interactions, server acceptance and Real support still
 require live testing. The source integration remains incomplete.
+
+## Projectile and skin hook safety follow-up
+
+Hit feedback now schedules observation outside the intercepted namecall and
+restores the captured namecall method before forwarding the unmodified remote
+arguments. The hook is scoped to the replicated ProjectileInflict remote; skin
+selection is scoped to the discovered ChangeSkin remote and restores the
+captured method when a selection is not handled. Legacy hook managers are
+made inert on re-execution. Skin painting is limited to camera viewmodels,
+rather than the live character weapon model, to avoid altering gameplay
+geometry. The selection remains client-only, and third-person weapon skins
+are not applied by this path. Tests exercise both hook-install orders,
+argument/return preservation, observer failure, nested method changes, remote
+scope and viewmodel-only painting. The reported damage registration issue and
+actual skin appearance still require in-game verification; client mocks cannot
+prove server registration. Source integration remains incomplete.
