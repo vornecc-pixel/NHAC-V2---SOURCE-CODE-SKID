@@ -7646,6 +7646,47 @@ Library:Connection(RunService.RenderStepped, function()
 end, "Project Delta instant equip")
 
 
+-- Backtrack accelerates the viewmodel's Use, UseAlt and Stab tracks. This is
+-- visual/client timing only; it does not promise a faster server attack.
+do
+    local knife = {enabled = false, rate = 1, tracks = setmetatable({}, {__mode = "k"})}
+    state.rapidKnife = knife
+    function knife.restore(track, saved)
+        pcall(function() if track.Speed == saved.applied then track:AdjustSpeed(saved.original) end end)
+        knife.tracks[track] = nil
+    end
+    function knife.clear()
+        for track, saved in pairs(knife.tracks) do knife.restore(track, saved) end
+    end
+    function knife.update()
+        if not knife.enabled then knife.clear(); return end
+        local camera = Workspace.CurrentCamera
+        local vm = camera and camera:FindFirstChild("ViewModel")
+        local humanoid = vm and vm:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        local seen = {}
+        if animator then for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            local animation = track.Animation
+            local name = animation and animation.Name
+            if name == "Use" or name == "UseAlt" or name == "Stab" then
+                seen[track] = true
+                local saved = knife.tracks[track]
+                if not saved then saved = {original = track.Speed}; knife.tracks[track] = saved
+                elseif track.Speed ~= saved.applied then saved.original = track.Speed end
+                local ok = pcall(track.AdjustSpeed, track, knife.rate)
+                if ok then saved.applied = knife.rate end
+            end
+        end end
+        for track, saved in pairs(knife.tracks) do if not seen[track] then knife.restore(track, saved) end end
+    end
+    weaponMods:Toggle({Name = "Rapid knife animation (experimental)", Flag = "rapid_knife", Callback = function(v) knife.enabled = v; knife.update() end})
+    weaponMods:Slider({Name = "Knife animation speed", Flag = "rapid_knife_rate", Min = 1, Max = 100, Default = 1, Callback = function(v) knife.rate = v; knife.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not knife.enabled then return end
+        knife.update()
+    end, "rapid knife animations")
+end
+
 -- Pin.Reta's AccuracyDeviation override; inactive after unload.
 local noSpreadHook
 local function installNoSpreadHook()
@@ -11141,6 +11182,152 @@ do
     end, "world event notifications")
 end
 
+-- Backtrack inventory ordering; one-shot, local-player folders only. Each
+-- server move is verified against replicated slots before another is sent.
+do
+    local sorter = {busy = false, generation = 0}
+    state.inventorySorter = sorter
+    local ranks = {Keys=1, Weapons=2, Attachments=3, Ammo=4, Magazines=5, Armor=6, Clothing=7, Backpacks=8, Fabrics=9, Utility=10, Medical=11, Treasure=12, Trash=13, Rubles=14}
+    function sorter.category(name, itemType, slotType, cost)
+        if itemType == "Material" and name == "Rubles" then return "Rubles" end
+        if itemType == "Key" or itemType == "Keycard" then return "Keys" end
+        if itemType == "Ammo" then return "Ammo" end
+        if itemType == "Magazine" then return "Magazines" end
+        if (itemType == "RangedWeapon" and slotType ~= "FlareGun") or itemType == "Grenade" then return "Weapons" end
+        if table.find({"Handle", "Stock", "Front", "Muzzle", "Sight", "Extra"}, itemType) then return "Attachments" end
+        if (itemType == "Clothing" and table.find({"ClothingChestRig", "ClothingHeadware", "ClothingLegArmor"}, slotType)) or itemType == "Visor" then return "Armor" end
+        if (itemType == "Clothing" and table.find({"ClothingMask", "ClothingShirt", "ClothingPants", "ClothingGloves"}, slotType)) or itemType == "Filter" then return "Clothing" end
+        if itemType == "Clothing" and slotType == "ClothingBackpack" then return "Backpacks" end
+        if itemType == "Barter" and string.find(name, "Fabric", 1, true) then return "Fabrics" end
+        if itemType == "Medical" then return "Medical" end
+        if itemType == "Equipment" or itemType == "Buildable" or itemType == "RepairKit" then return "Utility" end
+        return cost > 1000 and "Treasure" or "Trash"
+    end
+    function sorter.plan(folder, capacity)
+        local definitions = ReplicatedStorage:FindFirstChild("ItemsList")
+        local records, occupied, prefix, maxSlot = {}, {}, nil, 0
+        for _, item in ipairs(folder:GetChildren()) do
+            local slot = item:GetAttribute("Slot")
+            if slot ~= nil then
+                if type(slot) ~= "string" then return nil, "Invalid slot" end
+                local pre, number = slot:match("^([a-zA-Z]+)(%d+)$")
+                number = tonumber(number)
+                if not pre or not number or number < 1 or (prefix and prefix ~= pre) or occupied[slot] then return nil, "Mixed or duplicate slots" end
+                prefix, maxSlot, occupied[slot] = pre, math.max(maxSlot, number), item
+                local definition = definitions and definitions:FindFirstChild(item.Name)
+                local props = definition and definition:FindFirstChild("ItemProperties")
+                local function property(name)
+                    if not props then return nil end
+                    local value = props:GetAttribute(name)
+                    local child = value == nil and props:FindFirstChild(name)
+                    if child then pcall(function() value = child.Value end) end
+                    return value
+                end
+                local cost = tonumber(property("Cost") or property("Price")) or 0
+                local category = sorter.category(item.Name, property("ItemType") or "", property("SlotType") or "", cost)
+                table.insert(records, {item=item, slot=slot, name=item.Name, category=category, cost=cost,
+                    skin=tostring(item:GetAttribute("Skin") or ""), durability=tonumber(item:GetAttribute("Durability")) or 0,
+                    ammo=tonumber(item:GetAttribute("LoadedAmmo")) or 0, amount=tonumber(item:GetAttribute("Amount")) or 1})
+            end
+        end
+        if #records == 0 then return {}, nil end
+        capacity = capacity or maxSlot
+        if capacity < #records or maxSlot > capacity then return nil, "Invalid capacity" end
+        table.sort(records, function(a, b)
+            local ra, rb = ranks[a.category], ranks[b.category]
+            if ra ~= rb then return ra < rb end
+            if a.category == "Rubles" and a.amount ~= b.amount then return a.amount > b.amount end
+            if a.category == "Treasure" and a.cost ~= b.cost then return a.cost > b.cost end
+            local ka, kb = a.name .. "|" .. a.skin, b.name .. "|" .. b.skin
+            if ka ~= kb then return ka < kb end
+            if a.durability ~= b.durability then return a.durability > b.durability end
+            if a.ammo ~= b.ammo then return a.ammo > b.ammo end
+            if a.amount ~= b.amount then return a.amount > b.amount end
+            return a.slot < b.slot
+        end)
+        local rubles = 0
+        for _, record in ipairs(records) do if record.category == "Rubles" then rubles += 1 end end
+        for i, record in ipairs(records) do
+            local number = i <= #records - rubles and i or capacity - rubles + (i - (#records - rubles))
+            record.destination = prefix .. number
+        end
+        return records, nil
+    end
+    function sorter.folder(folder, capacity, remote, generation)
+        local records, err = sorter.plan(folder, capacity)
+        if not records then return false, err end
+        local expected, occupied = {}, {}
+        for _, record in ipairs(records) do expected[record.item] = record.slot; occupied[record.slot] = record.item end
+        for _, record in ipairs(records) do
+            if sorter.generation ~= generation then return false, "Cancelled" end
+            for item, slot in pairs(expected) do
+                if item.Parent ~= folder or item:GetAttribute("Slot") ~= slot then return false, "Inventory changed; stopped" end
+            end
+            for _, child in ipairs(folder:GetChildren()) do
+                if child:GetAttribute("Slot") ~= nil and not expected[child] then return false, "Inventory changed; stopped" end
+            end
+            local from, to = expected[record.item], record.destination
+            if from ~= to then
+                local swapped = occupied[to]
+                local ok = pcall(function() remote:FireServer(from, to, folder, folder, nil) end)
+                if not ok then return false, "Move request failed" end
+                local deadline = os.clock() + 2
+                repeat
+                    task.wait(0.05)
+                    if not folder.Parent then return false, "Inventory unavailable" end
+                until (record.item.Parent == folder and record.item:GetAttribute("Slot") == to and (not swapped or (swapped.Parent == folder and swapped:GetAttribute("Slot") == from))) or os.clock() >= deadline
+                if sorter.generation ~= generation then return false, "Cancelled" end
+                if record.item.Parent ~= folder or record.item:GetAttribute("Slot") ~= to or (swapped and (swapped.Parent ~= folder or swapped:GetAttribute("Slot") ~= from)) then return false, "Move not confirmed; stopped" end
+                occupied[to], occupied[from], expected[record.item] = record.item, swapped, to
+                if swapped then expected[swapped] = from end
+            end
+        end
+        return true
+    end
+    function sorter.run(kind)
+        if sorter.busy then return end
+        sorter.busy, sorter.generation = true, sorter.generation + 1
+        local generation = sorter.generation
+        task.spawn(function()
+            local ok, message = pcall(function()
+                local players = ReplicatedStorage:FindFirstChild("Players")
+                local data = players and players:FindFirstChild(Client.Name)
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local remote = remotes and remotes:FindFirstChild("InventoryMove")
+                if not remote or not remote:IsA("RemoteEvent") then return "InventoryMove remote unavailable" end
+                local folders = {}
+                if kind == "Vault" then
+                    local vault = data and data:FindFirstChild("VaultStorage")
+                    local inventory = vault and vault:FindFirstChild("Inventory")
+                    if inventory then table.insert(folders, inventory) end
+                else
+                    local inventory = data and data:FindFirstChild("Inventory")
+                    if inventory then for _, item in ipairs(inventory:GetChildren()) do
+                        local inner = item:FindFirstChild("Inventory")
+                        if inner then table.insert(folders, inner) end
+                    end end
+                end
+                if #folders == 0 then return kind .. " not replicated or empty" end
+                for _, folder in ipairs(folders) do
+                    local done, err = sorter.folder(folder, kind == "Vault" and 200 or nil, remote, generation)
+                    if not done then return err end
+                end
+                return kind .. " sort requests confirmed by replicated slots"
+            end)
+            sorter.busy = false
+            if sorter.generation == generation then
+                local text = ok and message or ("Sort error: " .. tostring(message))
+                Library:Notify({Message = text, Delay = 6})
+            end
+        end)
+    end
+    local section = PlayerTab:Section({Name = "Inventory sorting", Side = "Right", Fill = true})
+    section:Label({Message = "Moves items through the game remote; stops on unconfirmed changes"})
+    section:Button({Name = "Sort inventory", Confirmation = true, Callback = function() sorter.run("Inventory") end})
+    section:Button({Name = "Sort vault", Confirmation = true, Callback = function() sorter.run("Vault") end})
+    section:Button({Name = "Cancel sorting", Callback = function() if sorter.busy then sorter.generation += 1 end end})
+end
+
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
@@ -11578,6 +11765,7 @@ Library.Unload = function(self)
     tracer.enabled = false; clearTracers()
     cleanupGunFrameworks()
     instantEquip = false; restoreEquipTracks()
+    if state.rapidKnife then state.rapidKnife.clear() end
     if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
     springState.recoil, springState.bob = false, false
     cleanupSprings()
@@ -11603,6 +11791,7 @@ Library.Unload = function(self)
     if state.uiRemovals then state.uiRemovals.clear() end
     if state.whiz then state.whiz.clear() end
     if state.traders then state.traders.clearReveal(); state.traders.restore(state.traders.moved) end
+    if state.inventorySorter then state.inventorySorter.generation += 1; state.inventorySorter.busy = false end
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()

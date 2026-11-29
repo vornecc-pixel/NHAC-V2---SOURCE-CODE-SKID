@@ -192,3 +192,17 @@ restoration controls and unload cleanup. These operate on client-side model
 properties only: they do not unlock server trades or guarantee that a moved
 trader remains interactable. The source paths and replication behavior require
 live testing. Full source integration remains incomplete.
+
+## Weapon animation and inventory sorting
+
+Added Backtrack's viewmodel Use/UseAlt/Stab animation speed control, scoped to
+local animation tracks and restored on disable; it does not establish faster
+server-accepted attacks and may also affect other animations with those names.
+Added confirmed-button inventory/vault sorting with Backtrack's category order
+and InventoryMove arguments. Sorting is opt-in, rate-limited by replicated slot
+confirmation, cancels on conflicting inventory changes or a two-second
+unconfirmed move, and never asserts server success based only on firing a
+remote. This does send real server requests and may rearrange items; test only
+when that is intended. Mocks cover ordering, swaps, missing confirmation and
+animation lifecycle. Game-specific slot conventions and server behavior remain
+unverified. This checkpoint does not complete full source parity.

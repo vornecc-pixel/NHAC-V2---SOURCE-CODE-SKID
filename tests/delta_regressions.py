@@ -184,7 +184,7 @@ local data=obj('Players',{me=me,Alice=alice}); local ReplicatedStorage=obj('Repl
 local Client={Name='me'}; local Players={PlayerAdded={},PlayerRemoving={}}
 local effects=obj('Effects'); local containers=obj('Containers'); local Workspace=obj('Workspace',{NoCollision=obj('NoCollision',{Effects=effects}),Containers=containers}); Workspace.DescendantAdded={}
 local RunService={Heartbeat={}}; local task={delay=function(_,fn) fn() end}
-''', fragment('do\n    local activeLibrary = Library\n    local options = {join', 'local inventorySection = PlayerTab:Section'), '''
+''', fragment('do\n    local activeLibrary = Library\n    local options = {join', '-- Backtrack inventory ordering;'), '''
 local player={Name='Alice',Parent=true}
 Players.PlayerAdded.fn(player); assert(#notifications==0)
 controls.notify_join(true); controls.notify_join_kd(true); controls.notify_join_hours(true)
@@ -881,4 +881,40 @@ local t=state.traders; controls.trader_reveal(true); assert(hidden==false and to
 controls.trader_selected({'Boss'}); assert(t.move()==1 and root.CFrame~='original' and not root.CanCollide and not torso.CanCollide)
 t.restore(t.moved); assert(root.CFrame=='original' and root.CanCollide and torso.CanCollide)
 torso.Transparency=0.6; controls.trader_reveal(false); assert(hidden==true and torso.Transparency==0.6 and face.Transparency==1)
+''')
+
+run('rapid knife only adjusts matching viewmodel tracks and restores', '''
+local function track(name,speed) return {Animation={Name=name},Speed=speed,AdjustSpeed=function(self,v) self.Speed=v end} end
+local use,stab,equip=track('Use',1),track('Stab',1.5),track('Equip',2); local list={use,stab,equip}
+local animator={GetPlayingAnimationTracks=function() return list end}; local humanoid={FindFirstChildOfClass=function() return animator end}
+local vm={FindFirstChildOfClass=function() return humanoid end}; local camera={FindFirstChild=function() return vm end}; local Workspace={CurrentCamera=camera}
+local state={}; local controls={}; local weaponMods={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack accelerates the viewmodel', '\n-- Pin.Reta\'s AccuracyDeviation override'), '''
+local knife=state.rapidKnife; controls.rapid_knife_rate(5); assert(use.Speed==1)
+controls.rapid_knife(true); assert(use.Speed==5 and stab.Speed==5 and equip.Speed==2)
+use.Speed=2; knife.update(); assert(use.Speed==5); list={use,equip}; knife.update(); assert(stab.Speed==1.5)
+use.Speed=3; controls.rapid_knife(false); assert(use.Speed==3 and next(knife.tracks)==nil)
+''')
+
+run('inventory sorter category ordering and verified swaps', '''
+local state={}; local now=0; local os={clock=function() return now end}; local task={wait=function(v) now+=v end,spawn=function() end}
+local defs={Rifle={type='RangedWeapon',cost=100},Key={type='Key',cost=5},Rubles={type='Material',cost=1}}
+local definitions={FindFirstChild=function(_,name) local d=defs[name]; if not d then return nil end; return {FindFirstChild=function(_,n) if n~='ItemProperties' then return nil end; return {GetAttribute=function(_,key) if key=='ItemType' then return d.type elseif key=='Cost' then return d.cost end end,FindFirstChild=function() end} end} end}
+local ReplicatedStorage={FindFirstChild=function(_,n) if n=='ItemsList' then return definitions end end}; local Client={Name='me'}
+local section={Label=function() end,Button=function() end}; local PlayerTab={Section=function() return section end}; local Library={Notify=function() end}
+local folder={Parent=true}; local function item(name,slot,amount) local o={Name=name,Parent=folder,slot=slot,amount=amount}; function o:GetAttribute(n) if n=='Slot' then return self.slot elseif n=='Amount' then return self.amount end; return nil end; return o end
+local a,b,c=item('Rifle','Slot1'),item('Key','Slot2'),item('Rubles','Slot3',500); local children={a,b,c}; function folder:GetChildren() return children end
+local moves=0; local remote={FireServer=function(_,from,to,src,dst,extra)
+ assert(src==folder and dst==folder and extra==nil); moves+=1; local left,right
+ for _,x in ipairs(children) do if x.slot==from then left=x elseif x.slot==to then right=x end end
+ if left then left.slot=to end; if right then right.slot=from end
+end}
+''', fragment('-- Backtrack inventory ordering;', '\nlocal inventorySection = PlayerTab:Section'), '''
+local s=state.inventorySorter; local plan=assert(s.plan(folder)); assert(plan[1].name=='Key' and plan[2].name=='Rifle' and plan[3].name=='Rubles')
+local ok,err=s.folder(folder,nil,remote,s.generation); assert(ok and moves==1 and a.slot=='Slot2' and b.slot=='Slot1' and c.slot=='Slot3')
+local p=assert(s.plan(folder,200)); assert(p[3].destination=='Slot200')
+a.slot='Other1'; local bad,msg=s.plan(folder); assert(not bad and msg=='Mixed or duplicate slots')
+a.slot='Slot1'; b.slot='Slot2'; c.slot='Slot3'; local badRemote={FireServer=function() moves+=1 end}; local before=moves
+local done,reason=s.folder(folder,nil,badRemote,s.generation); assert(not done and reason=='Move not confirmed; stopped' and moves==before+1)
 ''')
