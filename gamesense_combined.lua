@@ -17,7 +17,10 @@ local Stats = game:GetService("Stats")
 local GuiService = game:GetService("GuiService")
 --
 local Client = Players.LocalPlayer
-local Camera = Workspace:FindFirstChildWhichIsA("Camera")
+local Camera = Workspace.CurrentCamera or Workspace:FindFirstChildWhichIsA("Camera")
+local cameraDeadline = os.clock() + 15
+while not Camera and os.clock() < cameraDeadline do task.wait(0.1); Camera = Workspace.CurrentCamera or Workspace:FindFirstChildWhichIsA("Camera") end
+if not Camera then error("[gamesense] No camera is available; wait for the game to load and rerun") end
 local Viewport = Camera.ViewportSize
 --
 do -- Folders
@@ -150,33 +153,27 @@ do -- Library
     function Library:Connection(Signal, Func, Name, Table)
         Name = Name or "Unknown"
         Table = Table or Library.Connections
-        --
-        local Connection; Connection = Signal:Connect(function(...)
-            local Args = {...}
-            --
-            local Success, Message = pcall(function() coroutine.wrap(Func)(unpack(Args)) end)
-            --
-            if not Success and not Library.Errors[Message] then
-                if Library.Notify then
-                    Library:Notify({Message = ("[ERROR] | An error has occurred:\n%s\nName: %s"):format(Message, Name), Delay = math.huge})
-                else
-                    warn(("[ERROR] | An error has occurred:\n%s\nName: %s"):format(Message, Name))
-                end
-                --
-                Library.Errors[Message] = Message
-                --
-                if Table[Connection] then
-                    Table[Connection] = nil
-                end
-                --
-                return Connection and Connection:Disconnect()
+        -- A temporary missing character/camera must not permanently disconnect
+        -- an entire feature. Back off persistent errors instead of spamming.
+        local retryAt, failures = 0, 0
+        local Connection = Signal:Connect(function(...)
+            if os.clock() < retryAt then return end
+            local Args = table.pack(...)
+            local Success, Message = pcall(function() coroutine.wrap(Func)(table.unpack(Args, 1, Args.n)) end)
+            if Success then
+                retryAt, failures = 0, 0
+                return
+            end
+            failures += 1
+            retryAt = os.clock() + math.min(0.25 * 2 ^ math.min(failures - 1, 6), 10)
+            local key = tostring(Name) .. ": " .. tostring(Message)
+            if not Library.Errors[key] then
+                Library.Errors[key] = true
+                warn(("[gamesense] %s: %s (retrying)"):format(Name, tostring(Message)))
+                if Library.Notify then pcall(function() Library:Notify({Message = "Error in " .. Name .. "; retrying. See console.", Delay = 6}) end) end
             end
         end)
-        --
-        if Connection and Table then
-            table.insert(Table, Connection)
-        end
-        --
+        if Connection and Table then table.insert(Table, Connection) end
         return Connection
     end
     --
@@ -235,30 +232,40 @@ do -- Library
     --
     function Library:GetConfig()
         local Config = {}
-        --
         for Index, Value in Library.Flags do
-            if Value.Get and not string.find(Index, "_Status") then
-                if typeof(Value:Get()) == "table" and Value:Get().Color and Value:Get().Transparency then
-                    local Transparency = Value:Get().Transparency
-                    local Hue, Saturation, Value = Value:Get().Color:ToHSV()
-                    --
-                    Config[Index] = {Hue, Saturation, Value, Transparency}
-                else
-                    Config[Index] = Value:Get()
+            if Value.Get and Index ~= "config_name" and Index ~= "config_selection" and Index ~= "tpkill" and not string.find(Index, "_Status") then
+                local ok, current = pcall(function() return Value:Get() end)
+                if ok and current ~= nil then
+                    if typeof(current) == "table" and current.Color and current.Transparency ~= nil then
+                        local h, sat, v = current.Color:ToHSV()
+                        Config[Index] = {h, sat, v, current.Transparency}
+                    else Config[Index] = current end
                 end
             end
         end
-        --
         return HttpService:JSONEncode(Config)
     end
     --
-    function Library:LoadConfig(Config)
-        local Config = HttpService:JSONDecode(Config)
-        --
-        for Index, Value in Config do
-            if Library.Flags[Index] and Library.Flags[Index].Set then
-                Library.Flags[Index]:Set(Value)
+    function Library:LoadConfig(encoded)
+        local Config = HttpService:JSONDecode(encoded)
+        if type(Config) ~= "table" then error("Invalid config data") end
+        local keys, toggles, errors = {}, {}, {}
+        for index in pairs(Config) do
+            local control = Library.Flags[index]
+            if control and control.Set and index ~= "config_name" and index ~= "config_selection" and index ~= "tpkill" then
+                table.insert(control.ConfigType == "toggle" and toggles or keys, index)
             end
+        end
+        table.sort(keys); table.sort(toggles)
+        for _, group in ipairs({keys, toggles}) do
+            for _, index in ipairs(group) do
+                local ok, err = pcall(function() Library.Flags[index]:Set(Config[index]) end)
+                if not ok then table.insert(errors, index .. ": " .. tostring(err)) end
+            end
+        end
+        if #errors > 0 then
+            warn("[gamesense] Some config values could not be loaded: " .. table.concat(errors, "; "))
+            if Library.Notify then Library:Notify({Message = "Some config values could not be loaded; see console.", Delay = 6}) end
         end
     end
     --
@@ -1225,7 +1232,7 @@ do -- Library
                     end
                     --
                     function ColorPicker:UpdateHue(Percentage)
-                        local Percentage = typeof(Percentage == "number") and math.clamp(Percentage, 0, 1) or 0
+                        local Percentage = typeof(Percentage) == "number" and math.clamp(Percentage, 0, 1) or 0
                         --
                         ColorPicker.Hue = Percentage
                         --
@@ -1233,7 +1240,7 @@ do -- Library
                     end
                     --
                     function ColorPicker:UpdateAlpha(Percentage)
-                        local Percentage = typeof(Percentage == "number") and math.clamp(Percentage, 0, 1) or 0
+                        local Percentage = typeof(Percentage) == "number" and math.clamp(Percentage, 0, 1) or 0
                         --
                         ColorPicker.Alpha = Percentage
                         --
@@ -1241,8 +1248,8 @@ do -- Library
                     end
                     --
                     function ColorPicker:UpdateSaturation(PercentageX, PercentageY)
-                        local PercentageX = typeof(PercentageX == "number") and math.clamp(PercentageX, 0, 1) or 0
-                        local PercentageY = typeof(PercentageY == "number") and math.clamp(PercentageY, 0, 1) or 0
+                        local PercentageX = typeof(PercentageX) == "number" and math.clamp(PercentageX, 0, 1) or 0
+                        local PercentageY = typeof(PercentageY) == "number" and math.clamp(PercentageY, 0, 1) or 0
                         --
                         ColorPicker.Saturation[1] = PercentageX
                         ColorPicker.Saturation[2] = 1 - PercentageY
@@ -1808,10 +1815,11 @@ do -- Library
             end
             --
             task.delay(1, function()
-                Keybind:Set(Options.Default)
+                if not Keybind.RegKeybind then Keybind:Set(Options.Default) end
             end)
             --
             function Keybind:Get()
+                if not Keybind.RegKeybind then return nil end
                 local KeyString = Keybind.RegKeybind.EnumType == Enum.KeyCode and tostring(Keybind.RegKeybind):match("^Enum%.KeyCode%.(.+)$") or tostring(Keybind.RegKeybind):match("^Enum%.UserInputType%.(.+)$")
                 --
                 return KeyString
@@ -3750,7 +3758,9 @@ do -- Library
                 Options.Callback(b)
             end
             --
+            Toggle.ConfigType = "toggle"
             function Toggle:Set(Value)
+                if type(Value) ~= "boolean" or Toggle.State == Value then return end
                 Toggle:ToggleGUI(Value)
             end
             --
@@ -4180,6 +4190,11 @@ do -- Library
             function TextBox:Get()
                 return TextBoxObject.Text
             end
+            function TextBox:Set(Value)
+                if type(Value) ~= "string" then return end
+                TextBoxObject.Text = Value:sub(1, Options.Max)
+                Options.Callback(TextBoxObject.Text)
+            end
         end
         --
         do -- Connections
@@ -4253,6 +4268,7 @@ do -- Library
         local List = {
             CurrentValue = nil,
             CurrentValueName = nil,
+            Items = {},
         }
         --
         Library.Flags[Options.Flag] = List
@@ -4381,7 +4397,7 @@ do -- Library
             end
             --
             function List:AddValue(Value, Icon)
-                if ListScrolling:FindFirstChild(Value) then return end
+                if List.Items[Value] then return end
                 --
                 local ListValue = {
                     Active = false,
@@ -4397,6 +4413,8 @@ do -- Library
                     BackgroundColor3 = Color3.fromRGB(35, 35, 35),
                     Parent = ListScrolling
                 })
+                ListValue.Object = InactiveValue
+                List.Items[Value] = ListValue
                 --
                 local Button_912 = Library:CreateObject("TextButton", {
                     FontFace = Library.UI.NewFont,
@@ -4500,7 +4518,7 @@ do -- Library
                 do -- Connections
                     local OldText = ValueName_1.Text
                     --
-                    Library:Connection(PreviewList:GetPropertyChangedSignal("AbsoluteSize"), function()
+                    ListValue.SizeConnection = Library:Connection(PreviewList:GetPropertyChangedSignal("AbsoluteSize"), function()
                         ValueName_1.Text = Library:ClampString(Value, ValueName_1.AbsoluteSize.X - 25)
                     end)
                     --
@@ -4534,11 +4552,18 @@ do -- Library
             end
             --
             function List:RemoveValue(Value)
-                for _, Object in ListScrolling:GetChildren() do
-                    if Object.Name == Value .. "1" then
-                        Object:Destroy()
+                local item = List.Items[Value]
+                if not item then return end
+                if List.CurrentValue == item then List.CurrentValue, List.CurrentValueName = nil, nil end
+                if item.SizeConnection then item.SizeConnection:Disconnect() end
+                if item.Object then
+                    for _, object in ipairs(item.Object:GetDescendants()) do
+                        Library.Objects[object], Library.Theme.Objects[object] = nil, nil
                     end
+                    Library.Objects[item.Object], Library.Theme.Objects[item.Object] = nil, nil
+                    item.Object:Destroy()
                 end
+                List.Items[Value] = nil
             end
             --
             function List:UpdateSection()
@@ -4549,7 +4574,7 @@ do -- Library
                     ListMain.Size = UDim2.new(1, -8, 1, -2)
                     UpArrow.Visible = not List:CheckArrows("Up")
                     DownArrow.Visible = not List:CheckArrows("Down")
-                elseif CanvasSize == AbsoluteSize then
+                else
                     ListMain.Size = UDim2.new(1, -2, 1, -2)
                     UpArrow.Visible = false
                     DownArrow.Visible = false
@@ -7120,11 +7145,20 @@ do -- Library
             --
             Library:CreateWatermark()
             --
-            Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), function()
-                Viewport = Camera.ViewportSize
-                --
-                Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
-            end)
+            local viewportConnection
+            local function watchCamera()
+                Camera = Workspace.CurrentCamera or Camera
+                if not Camera then return end
+                if viewportConnection then viewportConnection:Disconnect() end
+                local function updateViewport()
+                    Viewport = Camera.ViewportSize
+                    Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
+                end
+                viewportConnection = Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), updateViewport, "viewport size")
+                updateViewport()
+            end
+            Library:Connection(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchCamera, "camera change")
+            watchCamera()
         end
         --
         function Library:Unload()
@@ -7377,7 +7411,7 @@ end, "anti-aim look tilt")
 -- Project Delta FPS updateClient settings, adapted from Pin.Reta.
 -- Applied lazily and only to existing settings fields; unavailable executors
 -- leave these options off instead of installing an unverified global hook.
-local gunSettings = {rapid = false, delay = 0.05, instantAim = false, fireModes = false}
+local gunSettings = {rapid = false, delay = 0.05, instantAim = false, fireModes = false, obstruction = false}
 local wrappedFrameworks = {}
 local savedGunFields = setmetatable({}, {__mode = "k"})
 local function restoreGunFields()
@@ -7416,6 +7450,9 @@ local function installGunFrameworks()
                             if gunSettings.rapid then setExisting("FireRate", gunSettings.delay) end
                             if gunSettings.instantAim then setExisting("AimInSpeed", 0); setExisting("AimOutSpeed", 0) end
                             if gunSettings.fireModes then setExisting("FireModes", {"Auto", "Semi"}) end
+                            if gunSettings.obstruction then
+                                for _, key in ipairs({"TouchWallPosY", "TouchWallPosZ", "TouchWallRotX", "TouchWallRotY"}) do setExisting(key, 0) end
+                            end
                         end)
                         if not ok then warn("[gamesense] weapon settings: " .. tostring(err)) end
                     end
@@ -7478,17 +7515,22 @@ end, "Project Delta instant equip")
 -- Pin.Reta's AccuracyDeviation override; inactive after unload.
 local noSpreadHook
 local function installNoSpreadHook()
-    local key = "__gamesense_delta_spread_hook_v1"
+    local key = "__gamesense_delta_attribute_hook_v2"
     local env = getgenv()
     if type(env[key]) == "table" and env[key].installed then return env[key] end
     if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" then
         return nil, "No-spread requires namecall hook APIs"
     end
-    local manager = {enabled = false, installed = false}
+    local manager = {enabled = false, blockADS = false, noSprint = false, sprinting = nil, installed = false}
     local original
     local ok, result = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
-            if manager.enabled and not checkcaller() and getnamecallmethod() == "GetAttribute" and select(1, ...) == "AccuracyDeviation" then return 0 end
+            if (manager.enabled or manager.blockADS or manager.noSprint) and not checkcaller() and getnamecallmethod() == "GetAttribute" then
+                local attribute = select(1, ...)
+                if manager.enabled and attribute == "AccuracyDeviation" then return 0 end
+                if manager.blockADS and attribute == "BlockADS" then return false end
+                if manager.noSprint and manager.sprinting and object == manager.sprinting and attribute == "Value" then return false end
+            end
             return original(object, ...)
         end))
     end)
@@ -7505,6 +7547,37 @@ weaponMods:Toggle({Name = "No spread (experimental)", Flag = "gun_no_spread", Ca
     end
     if noSpreadHook then noSpreadHook.enabled = v end
 end})
+
+-- Backtrack's two additional weapon options, separately controlled from
+-- spread. Sprint masking is restricted to the local replicated Sprinting value.
+weaponMods:Toggle({Name = "Remove weapon obstruction (experimental)", Flag = "gun_no_obstruction", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_obstruction:Set(false); return end
+        local ok, frameworkError = installGunFrameworks()
+        if not ok then warn("[gamesense] " .. frameworkError); Library.Flags.gun_no_obstruction:Set(false); return end
+        noSpreadHook = manager
+    end
+    restoreGunFields()
+    gunSettings.obstruction = v
+    if noSpreadHook then noSpreadHook.blockADS = v end
+end})
+weaponMods:Toggle({Name = "Remove sprint animation (experimental)", Flag = "gun_no_sprint_animation", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_sprint_animation:Set(false); return end
+        noSpreadHook = manager
+    end
+    if noSpreadHook then noSpreadHook.noSprint = v; if not v then noSpreadHook.sprinting = nil end end
+end})
+Library:Connection(RunService.Heartbeat, function()
+    if not noSpreadHook or not noSpreadHook.noSprint then return end
+    local players = ReplicatedStorage:FindFirstChild("Players")
+    local data = players and players:FindFirstChild(Client.Name)
+    local status = data and data:FindFirstChild("Status")
+    local variables = status and status:FindFirstChild("GameplayVariables")
+    noSpreadHook.sprinting = variables and variables:FindFirstChild("Sprinting") or nil
+end, "sprint animation target")
 
 -- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.
 -- Wrap table members only while enabled; cached function references may not be affected.
@@ -7713,6 +7786,9 @@ targetingSection:Slider({Name = "Status height", Flag = "target_status_height", 
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
 targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
+targetingSection:Slider({Name = "Target panel transparency", Flag = "target_info_transparency", Min = 0, Max = 90, Default = 0, Ending = "%", Callback = function(v)
+    targetInfo.BackgroundTransparency, targetInner.BackgroundTransparency = v / 100, v / 100
+end})
 targetingSection:Slider({Name = "Target info X", Flag = "target_info_x", Min = 0, Max = 2000, Default = 20, Callback = function(v) targeting.infoX = v end})
 targetingSection:Slider({Name = "Target info Y", Flag = "target_info_y", Min = 0, Max = 1200, Default = 350, Callback = function(v) targeting.infoY = v end})
 local function visibleTarget(camera, character, part)
@@ -7731,6 +7807,7 @@ local function visibleTarget(camera, character, part)
     local result = Workspace:Raycast(origin, part.Position - origin, params)
     return not result or result.Instance:IsDescendantOf(character)
 end
+targeting.wallbang = {enabled = false, manager = nil}
 local function findAimTarget(camera, infoOnly)
     local center = camera.ViewportSize / 2
     local best, bestDistance, bestPriority = nil, math.huge, false
@@ -7753,7 +7830,7 @@ local function findAimTarget(camera, infoOnly)
         if not onScreen or position.Z <= 0 then return end
         local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
         if not infoOnly and targeting.useFov and distance > targeting.fov then return end
-        if not infoOnly and targeting.visibility and not manipulation.enabled and not visibleTarget(camera, character, part) then return end
+        if not infoOnly and targeting.visibility and not manipulation.enabled and not (targeting.wallbang.enabled and targeting.silent) and not visibleTarget(camera, character, part) then return end
         if (prioritized and not bestPriority) or (prioritized == bestPriority and distance < bestDistance) then
             best, bestDistance, bestPriority = part, distance, prioritized
         end
@@ -7821,6 +7898,50 @@ Library:Connection(RunService.RenderStepped, function()
     end
     for root in pairs(resolver.roots) do if not seen[root] then resolver.roots[root] = nil end end
 end, "Pin.Reta replicated position resolver")
+
+-- Backtrack's wallbang changes bullet-module Raycast results only. This is a
+-- client-side prediction; the server may still reject an obstructed hit.
+do
+    local function installWallbangHook()
+        local env, key = getgenv(), "__gamesense_delta_wallbang_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" or type(debug) ~= "table" or type(debug.traceback) ~= "function" then
+            return nil, "Wallbang needs namecall hooks and debug.traceback"
+        end
+        local manager = {enabled = false, target = nil, installed = false}
+        local original
+        local ok, old = pcall(function()
+            return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+                if manager.enabled and manager.target and not checkcaller() and object == Workspace and getnamecallmethod() == "Raycast" then
+                    local origin = select(1, ...)
+                    local target = manager.target
+                    if typeof(origin) == "Vector3" and target.Parent then
+                        local traceOk, trace = pcall(debug.traceback)
+                        if traceOk and type(trace) == "string" and trace:find("Bullet", 1, true) then
+                            local position = target.Position
+                            return {Instance = target, Position = position, Distance = (position - origin).Magnitude, Normal = Vector3.new(1, 0, 0), Material = target.Material}
+                        end
+                    end
+                end
+                return original(object, ...)
+            end))
+        end)
+        if not ok or type(old) ~= "function" then return nil, "Could not install wallbang hook: " .. tostring(old) end
+        original, manager.installed = old, true
+        env[key] = manager
+        return manager
+    end
+    targetingSection:Toggle({Name = "Wallbang (experimental)", Flag = "aim_wallbang", Callback = function(v)
+        if v then
+            local manager, err = installWallbangHook()
+            if not manager then warn("[gamesense] " .. err); Library.Flags.aim_wallbang:Set(false); return end
+            targeting.wallbang.manager = manager
+        end
+        targeting.wallbang.enabled = v
+        if targeting.wallbang.manager then targeting.wallbang.manager.enabled = v; if not v then targeting.wallbang.manager.target = nil end end
+    end})
+    targetingSection:Label({Message = "Wallbang requires silent aim; server dependent"})
+end
 
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
@@ -8074,6 +8195,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if targetInfo then targetInfo.Visible = false end
         if bulletHook then bulletHook.target, bulletHook.origin = nil, nil end
         if instantHitHook then instantHitHook.target = nil end
+        if targeting.wallbang.manager then targeting.wallbang.manager.target = nil end
         targeting.currentTarget = nil
         releaseTrigger(); return
     end
@@ -8110,6 +8232,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         end
     end
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
+    if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
     if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
         manipulation.origin = part and findManipulatedOrigin(camera, part) or nil
@@ -8611,6 +8734,8 @@ display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) s
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
 display:Toggle({Name = "Outline", Flag = "crosshair_outline", Default = true, Callback = function(v) state.crosshairOutline = v end})
 display:Toggle({Name = "Center dot", Flag = "crosshair_dot", Callback = function(v) state.dot = v end})
+display:Toggle({Name = "Divide crosshair gap", Flag = "crosshair_divide_gap", Callback = function(v) state.crosshairDivideGap = v end})
+display:Dropdown({Name = "Crosshair text font", Flag = "crosshair_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "Plex", Callback = function(v) state.crosshairFont = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] or 2 end})
 display:Toggle({Name = "Rainbow", Flag = "crosshair_rainbow", Callback = function(v) state.crosshairRainbow = v end})
 display:Toggle({Name = "Pulse radius", Flag = "crosshair_pulse", Callback = function(v) state.crosshairPulse = v end})
 display:Toggle({Name = "Crosshair text", Flag = "crosshair_text", Callback = function(v) state.crosshairText = v end})
@@ -8878,7 +9003,7 @@ local function applyPotatoObject(object)
     if not worldState.potato or potato.saved[object] then return end
     local camera = Workspace.CurrentCamera
     if camera and object:IsDescendantOf(camera) then return end
-    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform"}) do
+    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform", "AiZones", "DroppedItems"}) do
         if object.Name == name or object:FindFirstAncestor(name) then return end
     end
     for _, player in ipairs(Players:GetPlayers()) do
@@ -9808,12 +9933,13 @@ Library.Unload = function(self)
     tpBar:Destroy()
     releaseTrigger()
     if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
+    if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
     tracer.enabled = false; clearTracers()
     cleanupGunFrameworks()
     instantEquip = false; restoreEquipTracks()
-    if noSpreadHook then noSpreadHook.enabled = false end
+    if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
     springState.recoil, springState.bob = false, false
     cleanupSprings()
     clearWaterPlatform()
@@ -9896,8 +10022,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local center = camera.ViewportSize / 2
     if drawingSupported then
-        local g = state.gap
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
+        local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
         visualTimers.crosshairAngle = (visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
         local sine, cosine = math.sin(visualTimers.crosshairAngle), math.cos(visualTimers.crosshairAngle)
@@ -9916,7 +10042,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.dot.Position, crosshair.dot.Color = center, crosshairColor
         crosshair.label.Visible = state.crosshair and state.crosshairText
         crosshair.label.Position = center + Vector2.new(0, state.crosshairTextOffset + g + r)
-        crosshair.label.Text, crosshair.label.Color = state.crosshairTextValue, crosshairColor
+        crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, crosshairColor, state.crosshairFont or 2
     end
     local now = os.clock()
     if now - visualTimers.lastUpdate >= state.refresh then

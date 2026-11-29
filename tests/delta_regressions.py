@@ -1,0 +1,136 @@
+"""Focused Luau regression tests. Run with LUAU=/path/to/luau python3 tests/delta_regressions.py.
+These mocks exercise client-side control flow, not Roblox or server behavior.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / 'gamesense_combined.lua').read_text()
+LUAU = os.environ.get('LUAU') or shutil.which('luau')
+if not LUAU:
+    raise SystemExit('Set LUAU to a Luau interpreter executable')
+
+
+def fragment(start, end):
+    return SOURCE[SOURCE.index(start):SOURCE.index(end, SOURCE.index(start))]
+
+
+def run(name, pre, body, post):
+    with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+        f.write(pre + '\n' + body + '\n' + post)
+        path = f.name
+    try:
+        subprocess.run([LUAU, path], check=True)
+        print('PASS', name)
+    finally:
+        os.unlink(path)
+
+
+run('connection retry', '''
+local clock = 0
+local os = {clock = function() return clock end}
+local warns, attempts = 0, 0
+local function warn(_) warns += 1 end
+local Library = {Connections = {}, Errors = {}}
+local signal = {}
+function signal:Connect(fn) self.fn = fn; return {Disconnect=function() self.disconnected=true end} end
+''', fragment('    function Library:Connection(', '    function Library:TweenObject'), '''
+Library:Connection(signal, function(a, b, c)
+    attempts += 1
+    assert(a == 1 and b == nil and c == 3)
+    if attempts == 1 then error('temporary') end
+end, 'test')
+signal.fn(1,nil,3); assert(warns == 1 and attempts == 1 and not signal.disconnected)
+signal.fn(1,nil,3); assert(attempts == 1)
+clock = 1; signal.fn(1,nil,3); assert(attempts == 2 and warns == 1)
+''')
+
+run('config ordering and failures', '''
+local events, captured = {}, nil
+local HttpService = {}
+function HttpService:JSONEncode(config) captured=config; return 'encoded' end
+function HttpService:JSONDecode(_) return {z_toggle=true, a_toggle=true, setting=42, textbox='hello', bad='bad', config_name='wrong', tpkill=true} end
+local function control(name, toggle, throws)
+    return {ConfigType=toggle and 'toggle' or nil, Get=function() return name end,
+        Set=function(_, value) table.insert(events, name .. ':' .. tostring(value)); if throws then error('test error') end end}
+end
+local Library = {Flags={z_toggle=control('z',true), a_toggle=control('a',true), setting=control('setting'), textbox=control('textbox'), bad=control('bad',false,true), config_name=control('name'), tpkill=control('teleport',true)}}
+local warnings=0; local function warn(_) warnings+=1 end
+local function typeof(x) return type(x) end
+''', fragment('    function Library:GetConfig()', '    function Library:SectionDragging'), '''
+assert(Library:GetConfig()=='encoded' and captured.config_name==nil and captured.tpkill==nil)
+Library:LoadConfig('encoded')
+assert(#events==5 and events[1]=='bad:bad' and events[2]=='setting:42' and events[3]=='textbox:hello')
+assert(events[4]=='a:true' and events[5]=='z:true' and warnings==1)
+''')
+
+run('wallbang scope', '''
+local environment = {}; local function getgenv() return environment end
+local hooked, calls, method, caller, trace = nil, 0, 'Raycast', false, 'Bullet module'
+local function hookmetamethod(_,_,fn) hooked=fn; return function(...) calls+=1; return 'original' end end
+local function newcclosure(fn) return fn end
+local function checkcaller() return caller end
+local function getnamecallmethod() return method end
+local debug={traceback=function() return trace end}
+local vmt={}; vmt.__index=function(v,k) if k=='Magnitude' then return math.abs(v.x) end end
+vmt.__sub=function(a,b) return setmetatable({x=a.x-b.x},vmt) end
+local Vector3={new=function(x) return setmetatable({x=x},vmt) end}
+local function typeof(v) if type(v)=='table' and getmetatable(v)==vmt then return 'Vector3' end return type(v) end
+local game, Workspace={}, {}
+local targeting={silent=true,wallbang={enabled=false}}
+local callback; local targetingSection={Toggle=function(_,o) callback=o.Callback end,Label=function() end}
+local Library={Flags={aim_wallbang={Set=function() error('unexpected hook failure') end}}}
+local function warn(x) error(x) end
+''', fragment('do\n    local function installWallbangHook()', '-- Opt-in CreateBullet hook'), '''
+callback(true); local manager=targeting.wallbang.manager
+local target={Parent=true,Position=Vector3.new(10),Material='metal'}; manager.target=target
+local result=hooked(Workspace,Vector3.new(2),Vector3.new(1)); assert(result.Instance==target and result.Distance==8)
+trace='Other script'; assert(hooked(Workspace,Vector3.new(2))=='original')
+trace='Bullet'; caller=true; assert(hooked(Workspace,Vector3.new(2))=='original')
+caller=false; assert(hooked({},Vector3.new(2))=='original')
+callback(false); assert(hooked(Workspace,Vector3.new(2))=='original' and manager.target==nil and calls==4)
+''')
+
+run('bullet tracer origin', 'local env = {}\nlocal function getgenv() return env end\nlocal function newcclosure(fn) return fn end\nlocal fired = nil\nlocal function old(self, ...) fired = {...}; for _,v in ipairs(fired) do if type(v)=="table" and v.Name=="AimPart" then fired.frame=v.CFrame end end; return "ok", 2 end\nlocal wrapped\nlocal function hookfunction(fn, replacement) wrapped = replacement; return fn end\nlocal ReplicatedStorage = {FindFirstChild=function(_, name)\n if name == "Modules" then return {FindFirstChild=function() return {FindFirstChild=function() return {} end} end} end\n if name == "AmmoTypes" then return {FindFirstChild=function(_, n) return n == "BulletType" end} end\nend}\nlocal function require(_) return {CreateBullet=old} end\nlocal CFrame = {new=function(origin,target) return {origin=origin,target=target} end}\nlocal function typeof(v) return type(v) == "table" and v.Name and "Instance" or type(v) end\nlocal toggles = {}; local sliders = {}\nlocal targetingSection = {}\nfunction targetingSection:Toggle(o) toggles[o.Flag] = o end\nfunction targetingSection:Slider(o) sliders[o.Flag] = o end\nlocal targeting = {silent=false, trigger=false, hitChance=100}\nlocal Library = {Flags={}}\nfor _, n in ipairs({"silent_aim", "triggerbot"}) do Library.Flags[n] = {Set=function(_, v) toggles[n].Callback(v) end} end\nlocal function mouse1press() end\nlocal function mouse1release() end\nlocal function warn(msg) error(msg) end\n', fragment('-- Opt-in CreateBullet hook', '-- Pin.Reta instant-hit timestamp adjustment'), '\nlocal manager = assert(installBulletHook())\nlocal captured\nmanager.onBullet=function(p,t,o) captured={p,t,o} end\nlocal part={Name="AimPart",Position="origin",CFrame={original=true,LookVector="look"},IsA=function() return true end}\nlocal oldFrame=part.CFrame\nassert(wrapped({},"BulletType",part)=="ok" and captured[1]==part and captured[2]==nil)\nmanager.enabled=true; manager.target={Parent=true,Position="enemy"}; manager.hitChance=100\nassert(wrapped({},"BulletType",part)=="ok" and captured[2]==manager.target and part.CFrame==oldFrame)\nmanager.origin="manipulated"; local old = part.CFrame\nassert(wrapped({},"BulletType",part)=="ok" and part.CFrame==old and fired.frame.origin=="manipulated" and captured[3]=="manipulated")\nmanager.origin=nil; manager.onBullet=nil; manager.enabled=false\nassert(wrapped({},"BulletType",part)=="ok" and installBulletHook()==manager)\nprint("current bullet tracer and silent hook mock passed")\n')
+
+run('target HUD', 'local m={}; m.__index=function(v,k) if k=="Magnitude" then return math.abs(v.x) end end; m.__sub=function(a,b) return setmetatable({x=a.x-b.x},m) end\nlocal camera={CFrame={Position=setmetatable({x=0},m)}}; local Workspace={CurrentCamera=camera}\nlocal function box() return {} end\nlocal targetInfo,targetTitle,targetDetails,targetWeapon,targetHealth,targetAvatar,targetBar=box(),box(),box(),box(),box(),box(),box()\nlocal targetAvatarId=0\nlocal target=nil\nlocal targeting={indicator=true,infoX=20,infoY=40}\nlocal humanoid={Health=75,MaxHealth=100}\nlocal char={Name="Alice"}; function char:FindFirstChildOfClass(c) if c=="Humanoid" then return humanoid end end\nlocal part={Parent=char,Position=setmetatable({x=30},m)}\nlocal Players={GetPlayerFromCharacter=function() return nil end}\nlocal ReplicatedStorage={FindFirstChild=function() end}\nlocal UDim2={fromOffset=function(x,y) return {x,y} end,new=function(...) return {...} end}\nlocal Library={Theme={Default={Accent="green"}},Connection=function(_,signal,fn) signal.fn=fn end}\nlocal function findAimTarget(_,infoOnly) assert(infoOnly); return target end\nlocal function visibleTarget() return true end\nlocal RunService={RenderStepped={}}\n', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera then targetInfo.Visible', '\n-- Timed teleport-above-target'), '\nRunService.RenderStepped.fn(); assert(targetInfo.Visible and targetTitle.Text=="Target info" and targetDetails.Text=="No target in view")\ntarget=part; RunService.RenderStepped.fn(); assert(targetTitle.Text=="Alice" and targetHealth.Text=="75 / 100 HP")\ntargeting.indicator=false; RunService.RenderStepped.fn(); assert(not targetInfo.Visible); print("target HUD waiting, fallback and hide mock passed")')
+
+run('tracer cleanup and manipulated origin', 'local records={}\nlocal Instance={new=function(c) local v={class=c}; function v:Destroy() self.destroyed=true end; table.insert(records,v); return v end}\nlocal Vector3={new=function(x,y,z) return {x=x,y=y,z=z} end}\nlocal U={}; U.__add=function(a,b) return setmetatable({v=a.v+b.v},U) end; U.__mul=function(a,b) return setmetatable({v=a.v*b},U) end\nlocal CFrame={new=function(v) return {position=v} end}\nlocal Color3={new=function() return "white" end,fromRGB=function() return "green" end}\nlocal ColorSequence={new=function(a,b) return {a,b} end}\nlocal Enum={TextureMode={Wrap="wrap"},EasingStyle={Linear="linear"}}\nlocal TweenInfo={new=function() return {} end}\nlocal TweenService={Create=function(_,o,_,props) return {Play=function() o.widthGoal=props end} end}\nlocal Workspace={}; local Debris={AddItem=function() end}; local task={delay=function() end}\n', fragment('local tracer = {enabled = false', 'targetingSection:Toggle({Name = "Bullet tracer'), '\ntracer.enabled=true; tracer.style="Beam"; local origin={v=4}; local aim={Position={v=1},CFrame={LookVector=setmetatable({v=1},U)}}; local target={Position={v=10}}\nemitTracer(aim,target,origin); assert(records[2].CFrame.position==origin and records[4].CFrame.position==target.Position); assert(records[6].class=="Beam" and records[6].Texture=="rbxassetid://446111271"); clearTracers(); assert(records[1].destroyed); print("pin tracer manipulated origin and cleanup mock passed")')
+
+run('inventory viewer', 'local t=100\nlocal os={clock=function() return t end}\nlocal mt={}; mt.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X*v.X+v.Y*v.Y) end end\nmt.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y},mt) end\nmt.__div=function(a,b) return setmetatable({X=a.X/b,Y=a.Y/b},mt) end\nlocal Vector2={new=function(x,y) return setmetatable({X=x,Y=y},mt) end}\nlocal UDim2={fromOffset=function(x,y) return {x=x,y=y} end}\nlocal function obj(name, children, cls, attrs)\n local o={Name=name,children=children or {},cls=cls or "Folder",attrs=attrs or {}}\n function o:FindFirstChild(n) return self.children[n] end\n function o:GetChildren() local list={}; for _,v in pairs(self.children) do table.insert(list,v) end; return list end\n function o:FindFirstChildOfClass(n) for _,v in pairs(self.children) do if v.cls==n then return v end end end\n function o:GetAttribute(n) return self.attrs[n] end\n function o:IsA(n) return self.cls==n end\n return o\nend\nlocal ammo=obj("Ammo",nil,"Folder",{Amount=5}); local inv=obj("Inventory",{Ammo=ammo})\nlocal head=obj("Head",nil,"BasePart"); head.Position={X=2}\nlocal char=obj("Alice",{Head=head}); head.Parent=char\nlocal player={Name="Alice",Character=char}\nlocal Client={Name="me"}; local Players={}\nfunction Players:GetPlayers() return {Client,player} end\nfunction Players:GetPlayerFromCharacter(c) return c==char and player or nil end\nfunction Players:FindFirstChild(n) return n=="Alice" and player or nil end\nlocal data=obj("Alice",{Inventory=inv}); local dataPlayers=obj("Players",{Alice=data})\nlocal ReplicatedStorage=obj("ReplicatedStorage",{Players=dataPlayers})\nlocal camera={ViewportSize=Vector2.new(100,100)}; function camera:WorldToViewportPoint(p) return {X=50+p.X,Y=50,Z=20},true end\nlocal Workspace={CurrentCamera=camera,FindFirstChild=function() return nil end}\nlocal state={inventory=true,inventoryDelay=0.1,inventoryX=0,inventoryY=0,inventoryTarget="Auto target",inventoryFull=false,inventoryValue=false}\nstate.inventoryScaleObject={}; state.inventoryScale=1; state.inventorySpacing=1\nlocal inventoryLayout={}; local UDim={new=function(x,y) return {x,y} end}\nlocal targeting={}; local playerList={Get=function() return nil end}\nlocal inventoryPanel,inventoryHeader,inventoryText={},{},{}\nlocal rendered={}; local function renderInventoryRows(items,msg) rendered.items,rendered.msg=items,msg end\nlocal RunService={Heartbeat={}}; local Library={Connection=function(_,signal,fn) signal.fn=fn end}\n', fragment('local function nearestInventoryCharacter', '\n-- Search only data'), '\nRunService.Heartbeat.fn(); assert(inventoryPanel.Visible and inventoryHeader.Text=="Inventory | Alice" and rendered.items[1].text=="Ammo x5")\nstate.inventoryTarget="Selected player"; t+=1; RunService.Heartbeat.fn(); assert(rendered.msg=="Select a player in the Players list.")\nstate.inventory=false; RunService.Heartbeat.fn(); assert(not inventoryPanel.Visible)\nprint("inventory auto, selection and visibility mock passed")')
+
+run("skin rollback", 'local skinState={painted={},library={}}\nlocal part={Color="old",Material="oldMaterial",Reflectance=0.2,TextureID="original"}\nfunction part:IsA(c) return c=="BasePart" or c=="MeshPart" end\nlocal model={Parent=true}; part.Parent=model\nfunction model:GetDescendants() return {part} end\nlocal reference={}\n', fragment("local function snapshotSkinModel", "local function cleanupSkins()") + fragment("local function applySelectedSkin", 'hitFeedback:Toggle({Name = "Unlock skins'), 'skinState.original=function(self, ref, target, skin)\n assert(ref==reference and target==model)\n if skin=="bad" then part.TextureID=""; part.Color="white"\n elseif skin=="error" then part.TextureID=""; error("failed")\n else part.TextureID="skin texture"; part.Color="new" end\nend\nlocal ok=applySelectedSkin(model,reference,"bad"); assert(not ok and part.TextureID=="original" and part.Color=="old")\nok=applySelectedSkin(model,reference,"error"); assert(not ok and part.TextureID=="original")\nok=applySelectedSkin(model,reference,"good"); assert(ok and part.TextureID=="skin texture")\nok=applySelectedSkin(model,reference,nil); assert(ok and part.TextureID=="original" and part.Color=="old" and not skinState.painted[model]); print("skin application rollback and reference mock passed")\n')
+
+run('attribute hooks remain independent', '''
+local env, wrapped, method, caller={},nil,'GetAttribute',false
+local function getgenv() return env end
+local function hookmetamethod(_,_,fn) wrapped=fn; return function() return 'original' end end
+local function newcclosure(fn) return fn end
+local function getnamecallmethod() return method end
+local function checkcaller() return caller end
+local game={}
+''', fragment('local function installNoSpreadHook()', 'weaponMods:Toggle({Name = "No spread'), '''
+local manager=assert(installNoSpreadHook()); local sprint, other={},{}
+manager.enabled=true; assert(wrapped(other,'AccuracyDeviation')==0)
+manager.blockADS=true; assert(wrapped(other,'BlockADS')==false)
+manager.noSprint=true; manager.sprinting=sprint
+assert(wrapped(sprint,'Value')==false and wrapped(other,'Value')=='original')
+manager.enabled=false; assert(wrapped(other,'AccuracyDeviation')=='original' and wrapped(other,'BlockADS')==false)
+manager.blockADS=false; manager.noSprint=false; assert(wrapped(other,'BlockADS')=='original')
+manager.enabled=true; caller=true; assert(wrapped(other,'AccuracyDeviation')=='original')
+''')
+
+run('idempotent toggle set', '''
+local calls=0
+local Toggle={State=false}
+function Toggle:ToggleGUI(value) self.State=value; calls+=1 end
+''', fragment('            Toggle.ConfigType = "toggle"', '            function Toggle:SetName('), '''
+Toggle:Set(false); assert(calls==0)
+Toggle:Set(true); Toggle:Set(true); assert(Toggle.State and calls==1)
+Toggle:Set(false); assert(not Toggle.State and calls==2)
+''')
+
+run("potato restore and NPC exclusion", 'local flags={}; local world={}; function world:Toggle(o) flags[o.Flag]=o.Callback end\nlocal worldState={potato=false}; local applyCalls=0; local function applyWorldSettings() applyCalls+=1 end\nlocal task={spawn=function(fn) fn() end,wait=function() end}\nlocal Enum={Material={SmoothPlastic="smooth"}}\nlocal terrain={WaterWaveSize=2,WaterWaveSpeed=3,WaterReflectance=4,WaterTransparency=0.5}\nlocal part={Name="rock",Parent=true,Material="rock",Reflectance=0.5,CastShadow=true}\nfunction part:IsA(class) return class=="BasePart" end\nfunction part:IsDescendantOf(_) return false end; function part:FindFirstAncestor(_) return nil end\nlocal decal={Name="decal",Parent=true,Transparency=0.3}\nfunction decal:IsA(class) return class=="Decal" end\nfunction decal:IsDescendantOf(_) return false end; function decal:FindFirstAncestor(_) return nil end\nlocal effect={Parent=true,Enabled=true}; function effect:IsA(c) return c=="PostEffect" end\nlocal Lighting={GetChildren=function() return {effect} end}\nlocal Workspace={Terrain=terrain,DescendantAdded={},GetDescendants=function() return {part,decal} end}\nlocal Players={GetPlayers=function() return {} end}\nlocal Library={}; function Library:Connection(signal,cb) signal.fn=cb end\n\nlocal npc={Name="body",Parent=true,Material="npc",Reflectance=0.1,CastShadow=true}\nfunction npc:IsA(c) return c=="BasePart" end\nfunction npc:IsDescendantOf(_) return false end\nfunction npc:FindFirstAncestor(name) if name=="AiZones" then return true end end\nfunction Workspace:GetDescendants() return {part,decal,npc} end\n', fragment("-- Pin.Reta potato mode", "local foliageTick = 0"), 'flags.world_potato(true); assert(worldState.potato and part.Material=="smooth" and decal.Transparency==1 and effect.Enabled==false and terrain.WaterWaveSize==0)\nflags.world_potato(false); assert(not worldState.potato and part.Material=="rock" and decal.Transparency==0.3 and effect.Enabled==true and terrain.WaterWaveSize==2)\nprint("potato map mock restoration passed")\n\nassert(npc.Material=="npc" and npc.CastShadow==true)\n')
