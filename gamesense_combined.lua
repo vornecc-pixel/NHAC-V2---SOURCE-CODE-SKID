@@ -8979,6 +8979,90 @@ do
     movement:Slider({Name = "Pickup range", Flag = "pickup_range", Min = 0.1, Max = 20, Decimal = 0.1, Default = 8, Callback = function(v) pickup.range = v end})
     Library:Connection(RunService.Heartbeat, function() pickup.scan(os.clock()) end, "pickup aura")
 end
+-- Backtrack trader helpers: only local replicated models are modified. These
+-- do not unlock trades on the server and server replication may undo a move.
+do
+    local traders = {enabled = false, selected = {}, reveal = setmetatable({}, {__mode = "k"}), moved = setmetatable({}, {__mode = "k"}), hidden = setmetatable({}, {__mode = "k"})}
+    state.traders = traders
+    function traders.write(store, object, property, value)
+        local bucket = store[object]
+        if not bucket then bucket = {}; store[object] = bucket end
+        local saved = bucket[property]
+        local current = object[property]
+        if not saved then saved = {original = current}; bucket[property] = saved
+        elseif current ~= saved.applied then saved.original = current end
+        object[property] = value; saved.applied = value
+    end
+    function traders.restore(store)
+        for object, bucket in pairs(store) do
+            for property, saved in pairs(bucket) do
+                pcall(function() if object.Parent and object[property] == saved.applied then object[property] = saved.original end end)
+            end
+            store[object] = nil
+        end
+    end
+    function traders.clearReveal()
+        traders.restore(traders.reveal)
+        for model, saved in pairs(traders.hidden) do
+            pcall(function() if model.Parent and model:GetAttribute("Hidden") == false then model:SetAttribute("Hidden", saved.value) end end)
+            traders.hidden[model] = nil
+        end
+    end
+    function traders.update()
+        if not traders.enabled then traders.clearReveal(); return end
+        for _, name in ipairs({"Boss", "Jake"}) do
+            local model = Workspace:FindFirstChild(name)
+            if model and model:IsA("Model") then
+                if not traders.hidden[model] then traders.hidden[model] = {value = model:GetAttribute("Hidden")} end
+                model:SetAttribute("Hidden", false)
+                for _, object in ipairs(model:GetDescendants()) do
+                    if object:IsA("BasePart") and object.Name ~= "HumanoidRootPart" and object.Name ~= "FaceHitBox" and object.Name ~= "HeadTopHitBox" and (not object.Parent or object.Parent.Name ~= "Hint") then
+                        traders.write(traders.reveal, object, "Transparency", 0)
+                    elseif object:IsA("Decal") and object.Name == "face" then
+                        traders.write(traders.reveal, object, "Transparency", 0)
+                    elseif object:IsA("BillboardGui") and object.Parent and (object.Parent.Name == "Head" or object.Parent.Name == "TargetAttachment") then
+                        traders.write(traders.reveal, object, "Enabled", true)
+                    end
+                end
+            end
+        end
+    end
+    function traders.move()
+        traders.restore(traders.moved)
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return 0 end
+        local count, moved = #traders.selected, 0
+        if count == 0 then return 0 end
+        for i, name in ipairs(traders.selected) do
+            local model = Workspace:FindFirstChild(name)
+            local target = model and model:IsA("Model") and model:FindFirstChild("HumanoidRootPart")
+            if target and target:IsA("BasePart") then
+                local angle = i / count * math.pi * 2
+                local position = root.Position + Vector3.new(math.sin(angle) * 6, 0, math.cos(angle) * 6)
+                traders.write(traders.moved, target, "CFrame", CFrame.lookAt(position, root.Position))
+                for _, object in ipairs(model:GetDescendants()) do
+                    if object:IsA("BasePart") then traders.write(traders.moved, object, "CanCollide", false) end
+                end
+                moved += 1
+            end
+        end
+        return moved
+    end
+    local section = Misc:Section({Name = "Traders (local only)", Side = "Right", Fill = true})
+    section:Toggle({Name = "Reveal Boss and Jake locally", Flag = "trader_reveal", Callback = function(v) traders.enabled = v; traders.update() end})
+    section:MultiBox({Name = "Traders", Flag = "trader_selected", Content = {"Anna", "Blaze", "Boss", "Designer", "Jake", "Mihkel", "Nurse", "Seryozha"}, Default = {"Blaze", "Mihkel", "Nurse", "Seryozha"}, Callback = function(v) traders.selected = v end})
+    section:Button({Name = "Bring selected traders locally", Confirmation = true, Callback = function()
+        local count = traders.move()
+        Library:Notify({Message = string.format("Moved %d replicated trader(s) locally; server unchanged", count), Delay = 5})
+    end})
+    section:Button({Name = "Restore trader positions", Callback = function() traders.restore(traders.moved) end})
+    section:Label({Message = "Server access and trade unlocks are unchanged"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not traders.enabled or os.clock() - (traders.last or 0) < 1 then return end
+        traders.last = os.clock(); traders.update()
+    end, "local trader reveal")
+end
+
 -- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
 -- Skip pulses while other options own the local character transform.
 local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
@@ -11518,6 +11602,7 @@ Library.Unload = function(self)
     restoreMuzzleTint()
     if state.uiRemovals then state.uiRemovals.clear() end
     if state.whiz then state.whiz.clear() end
+    if state.traders then state.traders.clearReveal(); state.traders.restore(state.traders.moved) end
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()

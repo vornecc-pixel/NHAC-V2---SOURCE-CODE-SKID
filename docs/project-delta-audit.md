@@ -183,3 +183,12 @@ client confirmation sounds. It is not a general ballistic impact trace or
 proof of server damage. Added a reversible volume override for replicated
 `SFX/Whiz` sound templates. Focused mocks cover opt-in behavior, bounded
 marker cleanup and volume restoration; gameplay and audio remain unverified.
+
+## Trader helpers
+
+Added Backtrack-inspired local-only Boss/Jake reveal and selected trader
+positioning around the local character, with position, collision and visual
+restoration controls and unload cleanup. These operate on client-side model
+properties only: they do not unlock server trades or guarantee that a moved
+trader remains interactable. The source paths and replication behavior require
+live testing. Full source integration remains incomplete.

@@ -677,7 +677,7 @@ local near,far,corpse=item(4),item(20),item(2,true); local items={GetChildren=fu
 local take={IsA=function(_,k) return k=='RemoteEvent' end,FireServer=function(_,a,b) table.insert(calls,{a,b}) end}
 local Workspace={FindFirstChild=function(_,k) return k=='DroppedItems' and items end}; local remotes={FindFirstChild=function() return take end}; local ReplicatedStorage={FindFirstChild=function() return remotes end}
 local state={}; local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
-''', fragment('-- Backtrack\'s DroppedItems/Remotes.Take pickup path', '\n-- Pin.Reta UG resolver'), '''
+''', fragment('-- Backtrack\'s DroppedItems/Remotes.Take pickup path', '\n-- Backtrack trader helpers'), '''
 local p=state.pickupAura; p.scan(1); assert(#calls==0); controls.pickup_aura(true); p.scan(1); assert(#calls==1 and calls[1][1]==near and calls[1][2]==near.PrimaryPart.Position)
 p.scan(1.5); assert(#calls==1); p.scan(2); assert(#calls==2); controls.pickup_aura(false); p.scan(4); assert(#calls==2)
 ''')
@@ -865,4 +865,20 @@ local w=state.whiz; controls.whiz_override(true); assert(sound.Volume==0.5)
 sound.Volume=1.25; w.update(); assert(sound.Volume==0.5); controls.whiz_volume(0.1); assert(sound.Volume==0.1)
 list={}; w.update(); assert(sound.Volume==1.25 and next(w.saved)==nil)
 list={sound}; w.update(); sound.Volume=1.75; controls.whiz_override(false); assert(sound.Volume==1.75)
+''')
+
+run('local trader reveal and position restoration', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y,Z=a.Z+b.Z},vec) end
+local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vec) end}; local CFrame={lookAt=function(pos,target) return {pos=pos,target=target} end}
+local function base(name) return {Name=name,Parent={Name='Model'},Transparency=1,CanCollide=true,IsA=function(_,k) return k=='BasePart' end} end
+local root=base('HumanoidRootPart'); root.CFrame='original'; local torso=base('Torso'); local face={Name='face',Parent={Name='Head'},Transparency=1,IsA=function(_,k) return k=='Decal' end}
+local hidden=true; local model={Parent=true,IsA=function(_,k) return k=='Model' end,GetAttribute=function() return hidden end,SetAttribute=function(_,_,v) hidden=v end,GetDescendants=function() return {root,torso,face} end,FindFirstChild=function(_,n) return n=='HumanoidRootPart' and root end}
+local Workspace={FindFirstChild=function(_,n) if n=='Boss' then return model end end}; local localRoot={Position=Vector3.new(0,0,0)}; local Client={Character={FindFirstChild=function() return localRoot end}}
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,MultiBox=function(_,o) controls[o.Flag]=o.Callback end,Button=function() end,Label=function() end}; local Misc={Section=function() return section end}
+local state={}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack trader helpers', '\n-- Pin.Reta UG resolver'), '''
+local t=state.traders; controls.trader_reveal(true); assert(hidden==false and torso.Transparency==0 and root.Transparency==1 and face.Transparency==0)
+controls.trader_selected({'Boss'}); assert(t.move()==1 and root.CFrame~='original' and not root.CanCollide and not torso.CanCollide)
+t.restore(t.moved); assert(root.CFrame=='original' and root.CanCollide and torso.CanCollide)
+torso.Transparency=0.6; controls.trader_reveal(false); assert(hidden==true and torso.Transparency==0.6 and face.Transparency==1)
 ''')
