@@ -2941,6 +2941,7 @@ do -- Library
                     Parent = DropdownMain
                 })
                 --
+                Item.Object = Inactive
                 local Button_4 = Library:CreateObject("TextButton", {
                     FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
                     TextColor3 = Color3.fromRGB(0, 0, 0),
@@ -3028,6 +3029,25 @@ do -- Library
                 if Value == Options.Default then
                     Item:Activate()
                 end
+            end
+            --
+            -- Replace dynamic choices without recreating the enclosing control.
+            function Dropdown:SetValues(values)
+                if Dropdown.Open then Dropdown:Toggle(true) end
+                for _, item in pairs(Dropdown.Items) do
+                    if item.Object then
+                        for _, object in ipairs(item.Object:GetDescendants()) do
+                            Library.Objects[object], Library.Theme.Objects[object] = nil, nil
+                        end
+                        Library.Objects[item.Object], Library.Theme.Objects[item.Object] = nil, nil
+                        item.Object:Destroy()
+                    end
+                end
+                Dropdown.Items, Dropdown.CurrentItem = {}, nil
+                Dropdown.Value = "Select config"
+                DropdownValue_5.Text = Dropdown.Value
+                Options.Content = values
+                for _, value in ipairs(values) do Dropdown:AddValue(value) end
             end
             --
             function Dropdown:Toggle(Fast)
@@ -7831,7 +7851,10 @@ local function installBulletHook()
             if redirect then
                 if aimPart and loadedAmmo then
                     local oldCFrame = aimPart.CFrame
-                    local redirected = pcall(function() aimPart.CFrame = CFrame.new(aimPart.Position, target.Position) end)
+                    local redirected = pcall(function()
+                        local origin = manager.origin or aimPart.Position
+                        aimPart.CFrame = CFrame.new(origin, target.Position)
+                    end)
                     if redirected then
                         local result = table.pack(pcall(original, self, table.unpack(args, 1, args.n)))
                         pcall(function() aimPart.CFrame = oldCFrame end)
@@ -7912,12 +7935,14 @@ targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manip
         manager.onFire = function() manipulation.fireTime = os.clock() end
     end
     manipulation.enabled, manipulation.origin, manipulation.lastTarget = v, nil, nil
+    if not v and bulletHook then bulletHook.origin = nil end
     if instantHitHook then
         instantHitHook.enabled = v or instantHitState
         if not v then instantHitHook.origin, instantHitHook.onFire = nil, nil end
     end
     if not v and not state.aaEnabled and not state.fakeLag then stopDesync() end
 end})
+targetingSection:Label({Message = "Manipulation requires silent aim"})
 targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 15, Default = 5, Callback = function(v) manipulation.distance = v end})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
 local function findManipulatedOrigin(camera, part)
@@ -8023,7 +8048,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if statusBg then statusBg.Visible, statusFill.Visible = false, false end
         for _, circle in ipairs(fovGlow) do circle.Visible = false end
         if targetInfo then targetInfo.Visible = false end
-        if bulletHook then bulletHook.target = nil end
+        if bulletHook then bulletHook.target, bulletHook.origin = nil, nil end
         if instantHitHook then instantHitHook.target = nil end
         releaseTrigger(); return
     end
@@ -8095,6 +8120,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
         manipulation.origin = part and findManipulatedOrigin(camera, part) or nil
     end
+    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil end
     if instantHitHook then
         instantHitHook.target = targeting.silent and part or nil
         instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
@@ -8393,7 +8419,7 @@ end, "Project Delta movement")
 -- Pin.Reta streaming and detector checks use replicated UAC/status data only.
 -- Signals are heuristics, not evidence that a player is staff or cheating.
 local detectors = {stream = false, mods = false, suspicious = false, lastScan = 0, lastStream = 0}
-local detectorAlerts, streamRequests = {}, {}
+local detectorAlerts, streamRequests, pendingDetectorAlerts = {}, {}, {}
 local detectorSection = Misc:Section({Name = "Streaming and detectors", Side = "Right", Fill = true})
 detectorSection:Toggle({Name = "Request streamed players", Flag = "force_render", Callback = function(v) detectors.stream = v end})
 detectorSection:Toggle({Name = "Staff signals (unverified)", Flag = "mod_detector", Callback = function(v) detectors.mods = v end})
@@ -8403,7 +8429,7 @@ local function detectorAlert(player, reason)
     local key = tostring(player.UserId) .. ":" .. reason
     if detectorAlerts[key] then return end
     detectorAlerts[key] = true
-    Library:Notify({Message = player.Name .. ": " .. reason .. " (unverified)", Delay = 8})
+    table.insert(pendingDetectorAlerts, player.Name .. ": " .. reason)
 end
 Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
@@ -8433,7 +8459,6 @@ Library:Connection(RunService.Heartbeat, function()
     if (detectors.mods or detectors.suspicious) and now - detectors.lastScan >= 3 then
         detectors.lastScan = now
         local report = ReplicatedStorage:FindFirstChild("ReportList")
-        local bodyParts = {Head=true, LeftFoot=true, LeftHand=true, LeftLowerArm=true, LeftLowerLeg=true, LeftUpperArm=true, LeftUpperLeg=true, LowerTorso=true, RightFoot=true, RightHand=true, RightLowerArm=true, RightLowerLeg=true, RightUpperArm=true, RightUpperLeg=true, UpperTorso=true}
         for _, player in ipairs(Players:GetPlayers()) do
             if player ~= Client then
                 local data = replicated:FindFirstChild(player.Name)
@@ -8442,9 +8467,6 @@ Library:Connection(RunService.Heartbeat, function()
                     local variables = status and status:FindFirstChild("GameplayVariables")
                     local premium = variables and variables:GetAttribute("PremiumLevel")
                     if type(premium) == "number" and premium >= 4 then detectorAlert(player, "high premium level") end
-                    if player.Character then for _, part in ipairs(player.Character:GetChildren()) do
-                        if bodyParts[part.Name] and part:IsA("BasePart") and part.Transparency >= 1 then detectorAlert(player, "invisible body part"); break end
-                    end end
                 end
                 if detectors.suspicious then
                     local journey = status and status:FindFirstChild("Journey")
@@ -8464,6 +8486,13 @@ Library:Connection(RunService.Heartbeat, function()
                     end
                 end
             end
+        end
+        if #pendingDetectorAlerts > 0 then
+            local count = #pendingDetectorAlerts
+            local message = pendingDetectorAlerts[1]
+            if count > 1 then message ..= " (and " .. tostring(count - 1) .. " more)" end
+            Library:Notify({Message = message .. " — unverified", Delay = 6})
+            table.clear(pendingDetectorAlerts)
         end
     end
 end, "Project Delta streaming and detectors")
@@ -9393,21 +9422,54 @@ style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = 
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 
 local config = Configs:Section({Name = "Configurations", Fill = true})
-config:TextBox({Name = "Config name", Flag = "config_name", Default = "default"})
-local function configPath()
-    local name = Library.Flags.config_name:Get()
+config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
+local selectedConfig
+local configList = config:Dropdown({Name = "Saved configs", Flag = "config_selection", Content = {}, Default = "Select config", Callback = function(v) selectedConfig = v end})
+local function validConfigName(name)
     if type(name) ~= "string" or not name:match("^[%w_%-]+$") or #name > 40 then
         error("Config name must contain only letters, numbers, underscores or hyphens")
     end
-    return "gamesense/Configs/" .. name .. ".cfg"
+    return name
+end
+local function pathForConfig(name) return "gamesense/Configs/" .. validConfigName(name) .. ".cfg" end
+local function refreshConfigs(selectName)
+    if type(listfiles) ~= "function" then error("Executor does not support listfiles") end
+    local names, seen = {}, {}
+    for _, path in ipairs(listfiles("gamesense/Configs")) do
+        local name = path:gsub("\\", "/"):match("([^/]+)%.cfg$")
+        if name and #name <= 40 and name:match("^[%w_%-]+$") and not seen[name] then
+            seen[name] = true; table.insert(names, name)
+        end
+    end
+    table.sort(names, function(a,b) return a:lower() < b:lower() end)
+    selectedConfig = nil
+    configList:SetValues(names)
+    if selectName and seen[selectName] then configList:Set(selectName) end
 end
 local function runConfig(action)
     local ok, err = pcall(action)
-    if not ok then warn("[gamesense] config: " .. tostring(err)) end
+    if not ok then warn("[gamesense] config: " .. tostring(err)); Library:Notify({Message = "Config error: " .. tostring(err), Delay = 6}) end
 end
-config:Button({Name = "Save config", Callback = function() runConfig(function() writefile(configPath(), Library:GetConfig()) end) end})
-config:Button({Name = "Load config", Callback = function() runConfig(function() Library:LoadConfig(readfile(configPath())) end) end})
-config:Button({Name = "Delete config", Callback = function() runConfig(function() local path = configPath(); if isfile(path) then delfile(path) end end) end})
+config:Button({Name = "Refresh saved configs", Callback = function() runConfig(function() refreshConfigs(selectedConfig) end) end})
+config:Button({Name = "Save as name above", Callback = function() runConfig(function()
+    local name = validConfigName(Library.Flags.config_name:Get())
+    writefile(pathForConfig(name), Library:GetConfig())
+    refreshConfigs(name)
+end) end})
+config:Button({Name = "Load selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local name = selectedConfig
+    Library:LoadConfig(readfile(pathForConfig(name)))
+    configList:Set(name)
+    selectedConfig = name
+end) end})
+config:Button({Name = "Delete selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local path = pathForConfig(selectedConfig)
+    if isfile(path) then delfile(path) end
+    refreshConfigs()
+end) end})
+runConfig(function() refreshConfigs() end)
 
 -- Save and restore properties touched by Project Delta visual options.
 local viewmodelJoints = setmetatable({}, {__mode = "k"})
@@ -9432,7 +9494,7 @@ Library.Unload = function(self)
     stopTpKill()
     tpBar:Destroy()
     releaseTrigger()
-    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.onBullet = nil end
+    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.onBullet = nil end
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
     tracer.enabled = false; clearTracers()
