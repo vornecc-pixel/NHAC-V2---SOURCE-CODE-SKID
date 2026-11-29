@@ -255,3 +255,15 @@ existing reversible viewmodel manager, independent of hiding all arms. Mocks
 cover filtering, restoration, external updates and respawn; actual viewmodel
 and character structures and appearance are unverified in Roblox. Integration
 and the reported damage-registration issue remain incomplete/unverified.
+
+## Crosshair gradient follow-up
+
+Added Backtrack-inspired inner/outer crosshair colors and opacity plus outline
+color/opacity. The existing Drawing crosshair approximates each source GUI
+spoke gradient with eight reusable line segments; it is not the exact
+UIGradient renderer, and rainbow applies to the normal crosshair rather than
+the selected gradient endpoints. Segments hide on disable or missing camera
+and are removed on unload. Geometry, interpolation and lifecycle pass focused
+mocks; actual Drawing rendering and performance remain unverified in Roblox.
+Full source integration and the reported damage-registration issue remain
+incomplete/unverified.

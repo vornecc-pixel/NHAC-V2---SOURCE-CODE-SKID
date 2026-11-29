@@ -10055,6 +10055,44 @@ function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
     return base - (divide and (base / math.max(gap, 0.1)) or (base - gap)), radius
 end
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
+-- Backtrack's spoke gradients, approximated by reusable Drawing segments.
+do
+    local gradient = {enabled = false, inner = Color3.new(1, 1, 1), outer = Color3.fromRGB(153, 196, 39), innerOpacity = 1, outerOpacity = 1, outline = Color3.new(0, 0, 0), outlineOpacity = 1, segments = {}}
+    state.crosshairGradient = gradient
+    function gradient.hide()
+        for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do line.Visible = false end end
+    end
+    function gradient.clear()
+        for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do pcall(function() line:Remove() end) end end
+        gradient.segments = {}
+    end
+    function gradient.update(index, from, to, thickness, visible)
+        local lines = gradient.segments[index]
+        if not lines and visible then
+            lines = {}; gradient.segments[index] = lines
+            for i = 1, 8 do lines[i] = drawing("Line", {Visible = false, ZIndex = 2}) end
+        end
+        if not lines then return end
+        for i, line in ipairs(lines) do
+            line.Visible = visible
+            if visible then
+                local a, b = (i - 1) / #lines, i / #lines
+                local t = (a + b) / 2
+                line.From, line.To = from + (to - from) * a, from + (to - from) * b
+                line.Color = gradient.inner:Lerp(gradient.outer, t)
+                line.Transparency = gradient.innerOpacity + (gradient.outerOpacity - gradient.innerOpacity) * t
+                line.Thickness = thickness
+            end
+        end
+    end
+    display:Toggle({Name = "Crosshair gradient", Flag = "crosshair_gradient", Callback = function(v) gradient.enabled = v; if not v then gradient.hide() end end})
+    display:Label({Message = "Crosshair gradient inner"}):ColorPicker({Flag = "crosshair_gradient_inner", Default = gradient.inner, Callback = function(v) gradient.inner = v end})
+    display:Label({Message = "Crosshair gradient outer"}):ColorPicker({Flag = "crosshair_gradient_outer", Default = gradient.outer, Callback = function(v) gradient.outer = v end})
+    display:Slider({Name = "Gradient inner opacity", Flag = "crosshair_gradient_inner_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.innerOpacity = v / 100 end})
+    display:Slider({Name = "Gradient outer opacity", Flag = "crosshair_gradient_outer_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outerOpacity = v / 100 end})
+    display:Label({Message = "Crosshair outline color"}):ColorPicker({Flag = "crosshair_outline_color", Default = gradient.outline, Callback = function(v) gradient.outline = v end})
+    display:Slider({Name = "Crosshair outline opacity", Flag = "crosshair_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outlineOpacity = v / 100 end})
+end
 display:Toggle({Name = "Outline", Flag = "crosshair_outline", Default = true, Callback = function(v) state.crosshairOutline = v end})
 display:Toggle({Name = "Center dot", Flag = "crosshair_dot", Callback = function(v) state.dot = v end})
 display:Toggle({Name = "Divide crosshair gap", Flag = "crosshair_divide_gap", Callback = function(v) state.crosshairDivideGap = v end})
@@ -12089,6 +12127,7 @@ Library.Unload = function(self)
     targetInfo:Destroy()
     for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end
     for _, object in pairs(outlineLines) do pcall(function() object:Remove() end) end
+    if state.crosshairGradient then state.crosshairGradient.clear() end
     local camera = Workspace.CurrentCamera
     if camera and initialFov then camera.FieldOfView = initialFov end
     return originalUnload(self)
@@ -12141,7 +12180,12 @@ Library:Connection(RunService.RenderStepped, function(dt)
 end, "camera and viewmodel visuals")
 Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
-    if not camera then return end
+    if not camera then
+        if state.crosshairGradient then state.crosshairGradient.hide() end
+        for _, object in pairs(crosshair) do object.Visible = false end
+        for _, object in pairs(outlineLines) do object.Visible = false end
+        return
+    end
     local center = camera.ViewportSize / 2
     if drawingSupported then
         if state.crosshair then center = state.crosshairCenter(camera) end
@@ -12161,12 +12205,14 @@ Library:Connection(RunService.RenderStepped, function(dt)
         end
         for i, direction in ipairs(directions) do
             local line = crosshair[i]
-            line.Visible = state.crosshair
+            line.Visible = state.crosshair and not state.crosshairGradient.enabled
             line.From = center + direction * inner
             line.To = center + direction * outer
             line.Color, line.Thickness = crosshairColor, state.thickness
+            state.crosshairGradient.update(i, line.From, line.To, state.thickness, state.crosshair and state.crosshairGradient.enabled)
             local outline = outlineLines[i]
             outline.Visible = state.crosshair and state.crosshairOutline
+            outline.Color, outline.Transparency = state.crosshairGradient.outline, state.crosshairGradient.outlineOpacity
             outline.From, outline.To, outline.Thickness = line.From, line.To, state.thickness + 2
         end
         crosshair.dot.Visible = state.crosshair and state.dot

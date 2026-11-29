@@ -1050,3 +1050,18 @@ local time=1; local os={clock=function() return time end}; local cb; local Libra
 callbacks.vm_remove_clothing(true); cb(); assert(sleeve.LocalTransparencyModifier==1 and misc.LocalTransparencyModifier==0.2)
 callbacks.vm_remove_clothing(false); time=2; cb(); assert(sleeve.LocalTransparencyModifier==0.2 and sleeve.TextureID=='tex')
 ''')
+
+run('Backtrack crosshair gradient segments reuse and cleanup', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({x=a.x+b.x},vec) end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end; vec.__mul=function(a,b) return setmetatable({x=a.x*b},vec) end
+local function v(x) return setmetatable({x=x},vec) end
+local function color(n) return {value=n,Lerp=function(self,other,t) return self.value+(other.value-self.value)*t end} end
+local Color3={new=function() return color(0) end,fromRGB=function() return color(8) end}
+local created={}; local function drawing(_,p) p.Remove=function(self) self.removed=true end; table.insert(created,p); return p end
+local state={}; local callbacks={}; local display={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack\'s spoke gradients, approximated', 'display:Toggle({Name = "Outline", Flag = "crosshair_outline"'), '''
+local g=state.crosshairGradient; callbacks.crosshair_gradient(true); callbacks.crosshair_gradient_inner_opacity(100); callbacks.crosshair_gradient_outer_opacity(0)
+g.update(1,v(0),v(80),2,true); assert(#created==8 and created[1].From.x==0 and created[8].To.x==80 and created[1].Color==0.5 and created[8].Color==7.5 and created[1].Transparency==0.9375)
+g.update(1,v(8),v(88),3,true); assert(#created==8 and created[1].From.x==8 and created[1].Thickness==3)
+callbacks.crosshair_gradient(false); assert(not created[1].Visible); g.update(2,v(0),v(1),1,false); assert(#created==8)
+g.clear(); assert(created[1].removed and next(g.segments)==nil)
+''')
