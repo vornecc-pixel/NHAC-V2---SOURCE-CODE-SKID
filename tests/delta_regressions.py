@@ -876,7 +876,7 @@ local hidden=true; local model={Parent=true,IsA=function(_,k) return k=='Model' 
 local Workspace={FindFirstChild=function(_,n) if n=='Boss' then return model end end}; local localRoot={Position=Vector3.new(0,0,0)}; local Client={Character={FindFirstChild=function() return localRoot end}}
 local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,MultiBox=function(_,o) controls[o.Flag]=o.Callback end,Button=function() end,Label=function() end}; local Misc={Section=function() return section end}
 local state={}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
-''', fragment('-- Backtrack trader helpers', '\n-- Pin.Reta UG resolver'), '''
+''', fragment('-- Backtrack trader helpers', '\n-- Backtrack landmine touch utility'), '''
 local t=state.traders; controls.trader_reveal(true); assert(hidden==false and torso.Transparency==0 and root.Transparency==1 and face.Transparency==0)
 controls.trader_selected({'Boss'}); assert(t.move()==1 and root.CFrame~='original' and not root.CanCollide and not torso.CanCollide)
 t.restore(t.moved); assert(root.CFrame=='original' and root.CanCollide and torso.CanCollide)
@@ -917,4 +917,32 @@ local p=assert(s.plan(folder,200)); assert(p[3].destination=='Slot200')
 a.slot='Other1'; local bad,msg=s.plan(folder); assert(not bad and msg=='Mixed or duplicate slots')
 a.slot='Slot1'; b.slot='Slot2'; c.slot='Slot3'; local badRemote={FireServer=function() moves+=1 end}; local before=moves
 local done,reason=s.folder(folder,nil,badRemote,s.generation); assert(not done and reason=='Move not confirmed; stopped' and moves==before+1)
+''')
+
+run('landmine utility pairs touches and cancels safely', '''
+local state={}; local root={Parent=true}; local humanoid={Health=100}; local Client={Character={FindFirstChild=function() return root end,FindFirstChildOfClass=function() return humanoid end}}
+local trigger={IsA=function(_,n) return n=='BasePart' end}; local mine={FindFirstChild=function(_,n) return n=='Trigger' and trigger end}; local folder={GetChildren=function() return {mine,mine} end}; local zones={FindFirstChild=function() return folder end}; local Workspace={FindFirstChild=function() return zones end}
+local touches={}; local function firetouchinterest(_,_,state) table.insert(touches,state) end
+local notices={}; local Library={Notify=function(_,o) table.insert(notices,o.Message) end}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end}; local Misc={Section=function() return section end}
+local scheduled; local task={spawn=function(f) scheduled=f end,wait=function() end}
+''', fragment('-- Backtrack landmine touch utility.', '\n-- Backtrack vehicle interaction sequence.'), '''
+local m=state.landmineUtility; m.run(); assert(m.busy); scheduled(); assert(not m.busy and #touches==2 and touches[1]==0 and touches[2]==1 and #notices==1)
+controls.landmine_mode('All'); m.run(); task.wait=function() m.generation+=1 end; scheduled(); assert(#touches==4 and touches[3]==0 and touches[4]==1 and not m.busy and #notices==1)
+''')
+
+run('UAZ selection skips occupied and sends scoped requests', '''
+local vec={}; vec.__sub=function(a,b) return {Magnitude=math.abs(a.x-b.x)} end; local function pos(x) return setmetatable({x=x},vec) end
+local state={}; local root={Position=pos(0)}; local hum={Health=100}; local char={FindFirstChild=function() return root end,FindFirstChildOfClass=function() return hum end}; local Client={Character=char}
+local events={}; local remote={IsA=function(_,v) return v=='RemoteEvent' end,FireServer=function(_,v) table.insert(events,v and v.Action or 'exit') end}; local remotes={FindFirstChild=function() return remote end}; local ReplicatedStorage={FindFirstChild=function() return remotes end}
+local function vehicle(distance,occupied)
+ local seat={Occupant=occupied,IsA=function(_,s) return s=='Seat' end,Sit=function(self,h) self.Occupant=h end}; local exit=remote
+ local chassis={FindFirstChild=function() return seat end}; local door={}; local doorFolder={FindFirstChild=function() return door end}; local body={FindFirstChildOfClass=function() return {Position=pos(distance)} end,FindFirstChild=function() return doorFolder end}
+ local v={Parent=true,FindFirstChild=function(_,n) return ({Body=body,Chassis=chassis,Remotes={FindFirstChild=function() return exit end}})[n] end,GetDescendants=function() return {seat} end}; return v,seat
+end
+local occupied=vehicle(1,{}); local near,seat=vehicle(3,nil); local far=vehicle(20,nil); local vehicles={GetChildren=function() return {occupied,far,near} end}; local Workspace={FindFirstChild=function() return vehicles end}
+local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end}; local Misc={Section=function() return section end}
+local notices={}; local Library={Notify=function(_,o) table.insert(notices,o.Message) end}; local task={spawn=function(f) f() end,wait=function() end}
+''', fragment('-- Backtrack vehicle interaction sequence.', '\n-- Pin.Reta UG resolver'), '''
+local u=state.uazUtility; assert(u.select(root).model==near); controls.uaz_selection('Farthest'); assert(u.select(root).model==far); controls.uaz_selection('Nearest')
+u.run(); assert(#events==5 and events[1]=='Enter' and events[2]=='Enter' and events[3]=='exit' and events[4]=='Exit' and events[5]=='exit' and not u.busy and notices[1]:find('unknown'))
 ''')

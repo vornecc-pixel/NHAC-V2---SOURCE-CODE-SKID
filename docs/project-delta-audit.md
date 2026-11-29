@@ -206,3 +206,14 @@ remote. This does send real server requests and may rearrange items; test only
 when that is intended. Mocks cover ordering, swaps, missing confirmation and
 animation lifecycle. Game-specific slot conventions and server behavior remain
 unverified. This checkpoint does not complete full source parity.
+
+## Landmine and vehicle actions
+
+Added one-shot, confirmed landmine touch attempts and the source UAZ
+enter/exit request sequence. Actions are cancellable and disabled by default;
+landmine touches pair begin/end calls and may harm the local character. Vehicle
+selection excludes occupied vehicles and checks for new occupants before each
+request. These utilities only report attempts, not successful detonation or
+vehicle relocation. Executor APIs, game paths and server behavior require
+live verification; the UAZ requests can affect server state and should be used
+only intentionally. Integration remains incomplete.

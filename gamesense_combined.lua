@@ -9104,6 +9104,129 @@ do
     end, "local trader reveal")
 end
 
+-- Backtrack landmine touch utility. It is an explicit one-shot action, never
+-- config-activated, and reports touch attempts rather than server outcomes.
+do
+    local mines = {mode = "One", busy = false, generation = 0}
+    state.landmineUtility = mines
+    function mines.run()
+        if mines.busy then return end
+        if type(firetouchinterest) ~= "function" then Library:Notify({Message = "Landmine utility requires firetouchinterest", Delay = 5}); return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local zones = Workspace:FindFirstChild("AiZones")
+        local folder = zones and zones:FindFirstChild("OutpostLandmines")
+        if not root or not humanoid or humanoid.Health <= 0 or not folder then Library:Notify({Message = "Character or landmine folder unavailable", Delay = 5}); return end
+        mines.busy, mines.generation = true, mines.generation + 1
+        local generation, mode = mines.generation, mines.mode
+        task.spawn(function()
+            local attempted = 0
+            for _, mine in ipairs(folder:GetChildren()) do
+                if generation ~= mines.generation or not root.Parent or humanoid.Health <= 0 then break end
+                local trigger = mine:FindFirstChild("Trigger")
+                if trigger and trigger:IsA("BasePart") then
+                    local ok = pcall(firetouchinterest, root, trigger, 0)
+                    if ok then
+                        task.wait()
+                        -- Always send the matching touch end even if cancelled.
+                        pcall(firetouchinterest, root, trigger, 1)
+                        attempted += 1
+                        if mode == "One" then break end
+                    end
+                end
+            end
+            mines.busy = false
+            if generation == mines.generation then Library:Notify({Message = string.format("Landmine touch attempts: %d (server result unknown)", attempted), Delay = 5}) end
+        end)
+    end
+    local section = Misc:Section({Name = "Landmine utility", Side = "Right", Fill = true})
+    section:Dropdown({Name = "Detonation mode", Flag = "landmine_mode", Content = {"One", "All"}, Default = "One", Callback = function(v) mines.mode = v end})
+    section:Button({Name = "Attempt landmine touches", Confirmation = true, Callback = mines.run})
+    section:Button({Name = "Cancel landmine touches", Callback = function() if mines.busy then mines.generation += 1 end end})
+    section:Label({Message = "Can harm your character; server results are not guaranteed"})
+end
+
+-- Backtrack vehicle interaction sequence. Only unoccupied matching vehicles
+-- are considered; requests are explicit, server-side and not guaranteed.
+do
+    local utility = {mode = "Nearest", busy = false, generation = 0}
+    state.uazUtility = utility
+    function utility.select(root)
+        local vehicles = Workspace:FindFirstChild("Vehicles")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local interaction = remotes and remotes:FindFirstChild("VehicleInteractions")
+        if not vehicles or not interaction or not interaction:IsA("RemoteEvent") then return nil end
+        local options = {}
+        for _, model in ipairs(vehicles:GetChildren()) do
+            local body = model:FindFirstChild("Body")
+            local mesh = body and body:FindFirstChildOfClass("MeshPart")
+            local doorFolder = body and body:FindFirstChild("FRdoor")
+            local door = doorFolder and doorFolder:FindFirstChild("FR_Door")
+            local chassis = model:FindFirstChild("Chassis")
+            local seat = chassis and chassis:FindFirstChild("SeatFR")
+            local vehicleRemotes = model:FindFirstChild("Remotes")
+            local exit = vehicleRemotes and vehicleRemotes:FindFirstChild("ExitSeat")
+            local occupied = false
+            for _, object in ipairs(model:GetDescendants()) do
+                if (object:IsA("Seat") or object:IsA("VehicleSeat")) and object.Occupant then occupied = true; break end
+            end
+            if not occupied and mesh and door and seat and (seat:IsA("Seat") or seat:IsA("VehicleSeat")) and exit and exit:IsA("RemoteEvent") then
+                table.insert(options, {model = model, mesh = mesh, door = door, seat = seat, exit = exit, interaction = interaction, distance = (mesh.Position - root.Position).Magnitude})
+            end
+        end
+        if #options == 0 then return nil end
+        if utility.mode == "Random" then return options[math.random(1, #options)] end
+        table.sort(options, function(a, b) if utility.mode == "Farthest" then return a.distance > b.distance end; return a.distance < b.distance end)
+        return options[1]
+    end
+    function utility.run()
+        if utility.busy then return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local selected = root and humanoid and humanoid.Health > 0 and utility.select(root)
+        if not selected then Library:Notify({Message = "No eligible unoccupied UAZ or vehicle remotes found", Delay = 6}); return end
+        utility.busy, utility.generation = true, utility.generation + 1
+        local generation = utility.generation
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local function valid()
+                    return generation == utility.generation and Client.Character == character and humanoid.Health > 0 and selected.model.Parent and not selected.seat.Occupant
+                end
+                if not valid() then return end
+                selected.seat:Sit(humanoid)
+                local function enter() selected.interaction:FireServer({Vehicle = selected.model, Action = "Enter", Door = selected.door}) end
+                -- Once seated, the local humanoid is a valid occupant.
+                local function stillValid()
+                    if generation ~= utility.generation or Client.Character ~= character or humanoid.Health <= 0 or not selected.model.Parent then return false end
+                    for _, object in ipairs(selected.model:GetDescendants()) do
+                        if (object:IsA("Seat") or object:IsA("VehicleSeat")) and object.Occupant and object.Occupant ~= humanoid then return false end
+                    end
+                    return true
+                end
+                for _ = 1, 2 do if not stillValid() then return end; enter(); task.wait(0.2) end
+                if not stillValid() then return end
+                selected.exit:FireServer(); task.wait(0.1)
+                if not stillValid() then return end
+                selected.interaction:FireServer({Vehicle = selected.model, Action = "Exit", Door = selected.door})
+                selected.exit:FireServer()
+            end)
+            -- If interrupted while still seated, attempt a safe seat exit.
+            if (not ok or generation ~= utility.generation) and selected.seat.Occupant == humanoid then pcall(function() selected.exit:FireServer() end) end
+            utility.busy = false
+            if generation == utility.generation then
+                Library:Notify({Message = ok and "Vehicle interaction attempted; server result unknown" or ("Vehicle request failed: " .. tostring(err)), Delay = 6})
+            end
+        end)
+    end
+    local section = Misc:Section({Name = "Vehicle utility", Side = "Right", Fill = true})
+    section:Dropdown({Name = "UAZ selection", Flag = "uaz_selection", Content = {"Nearest", "Farthest", "Random"}, Default = "Nearest", Callback = function(v) utility.mode = v end})
+    section:Button({Name = "Attempt UAZ interaction", Confirmation = true, Callback = utility.run})
+    section:Button({Name = "Cancel UAZ interaction", Callback = function() if utility.busy then utility.generation += 1 end end})
+    section:Label({Message = "Skips occupied vehicles; this sends server requests"})
+end
+
 -- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
 -- Skip pulses while other options own the local character transform.
 local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
@@ -11792,6 +11915,8 @@ Library.Unload = function(self)
     if state.whiz then state.whiz.clear() end
     if state.traders then state.traders.clearReveal(); state.traders.restore(state.traders.moved) end
     if state.inventorySorter then state.inventorySorter.generation += 1; state.inventorySorter.busy = false end
+    if state.landmineUtility then state.landmineUtility.generation += 1 end
+    if state.uazUtility then state.uazUtility.generation += 1 end
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()
