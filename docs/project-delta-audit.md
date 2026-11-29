@@ -631,3 +631,17 @@ removed output/session windows remain absent. Focused mocks cover quoting,
 confirmation expiry and error paths; compilation and regression tests pass.
 Roblox teleport and executor clipboard compatibility are not verified. This
 batch is fewer than 20 independent features, and parity remains incomplete.
+
+### Predicted shot impact follow-up
+
+Integrated a Backtrack-inspired predicted shot impact marker, with material,
+color, opacity and lifetime controls. It is separate from the existing
+sound-associated confirmed-hit visualization: it shows only the target point
+passed to the existing redirected-shot observer, not an actual collision or
+server-confirmed hit. Tracer and predicted impact share a guarded visual
+dispatcher; turning one off leaves the other active, with bounded marker
+retention and cleanup on disable/unload. Mock tests cover coexistence, settings,
+cleanup and the no-target case; the Luau compiler and regression suite pass.
+The existing bullet hook and effects must still be tested in the live game,
+including whether damage registers with each enabled. This batch is fewer than
+20 independent mechanics and does not complete source parity.

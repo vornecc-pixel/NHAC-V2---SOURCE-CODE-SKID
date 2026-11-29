@@ -9037,15 +9037,62 @@ local function emitTracer(aimPart, target, manipulatedOrigin)
         if index then table.remove(tracer.active, index) end
     end)
 end
+-- Backtrack's predicted impact is a client-selected target point, not a hit.
+;(function()
+    local impact = {enabled = false, material = "ForceField", color = Color3.fromRGB(255, 98, 127), opacity = 1, lifetime = 1.5, active = {}}
+    state.shotImpact = impact
+    function impact.clear()
+        for _, object in ipairs(impact.active) do pcall(function() object:Destroy() end) end
+        table.clear(impact.active)
+    end
+    function impact.emit(target)
+        if not impact.enabled or not target or not target.Parent then return end
+        local marker = Instance.new("Part")
+        marker.Name, marker.Size, marker.Position = "OvertonightPredictedImpact", Vector3.new(0.5, 0.5, 0.5), target.Position
+        marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = true, false, false, false
+        marker.Material, marker.Color, marker.Transparency = Enum.Material[impact.material] or Enum.Material.ForceField, impact.color, 1 - impact.opacity
+        marker.Parent = Workspace
+        if #impact.active >= 100 then pcall(function() table.remove(impact.active, 1):Destroy() end) end
+        table.insert(impact.active, marker)
+        Debris:AddItem(marker, impact.lifetime)
+        task.delay(impact.lifetime, function()
+            local index = table.find(impact.active, marker)
+            if index then table.remove(impact.active, index) end
+        end)
+    end
+    function impact.dispatch(aimPart, target, origin)
+        -- Isolate visual errors from each other and the weapon hook.
+        if tracer.enabled then pcall(emitTracer, aimPart, target, origin) end
+        if impact.enabled then pcall(impact.emit, target) end
+    end
+    function impact.sync()
+        if bulletHook then bulletHook.onBullet = (tracer.enabled or impact.enabled) and impact.dispatch or nil end
+    end
+    targetingSection:Toggle({Name = "Predicted shot impact (experimental)", Flag = "shot_impact", Callback = function(v)
+        if v then
+            local manager, err = installBulletHook()
+            if not manager then warn("[gamesense] " .. tostring(err)); Library.Flags.shot_impact:Set(false); return end
+            bulletHook = manager
+        end
+        impact.enabled = v
+        impact.sync()
+        if not v then impact.clear() end
+    end})
+    targetingSection:Label({Message = "Predicted target point only; not a confirmed hit"})
+    targetingSection:Dropdown({Name = "Shot impact material", Flag = "shot_impact_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "ForceField", Callback = function(v) impact.material = v end})
+    targetingSection:Label({Message = "Shot impact color"}):ColorPicker({Flag = "shot_impact_color", Default = impact.color, Callback = function(v) impact.color = v end})
+    targetingSection:Slider({Name = "Shot impact opacity", Flag = "shot_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) impact.opacity = v / 100 end})
+    targetingSection:Slider({Name = "Shot impact lifetime", Flag = "shot_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) impact.lifetime = v end})
+end)()
 targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_tracer", Callback = function(v)
     if v then
         local manager, err = installBulletHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.bullet_tracer:Set(false); return end
         bulletHook = manager
-        manager.onBullet = emitTracer
     end
     tracer.enabled = v
-    if not v then if bulletHook then bulletHook.onBullet = nil end; clearTracers() end
+    state.shotImpact.sync()
+    if not v then clearTracers() end
 end})
 targetingSection:Dropdown({Name = "Tracer style", Flag = "tracer_style", Content = {"Tracer 1", "Tracer 2", "Beam", "Backtrack"}, Default = "Tracer 1", Callback = function(v) tracer.style = v end})
 targetingSection:Dropdown({Name = "Backtrack tracer texture", Flag = "tracer_texture", Content = {"DNA", "Energy", "Laser", "Lightning", "Neon", "Pulsing"}, Default = "Neon", Callback = function(v) tracer.texture = v end})
@@ -13296,6 +13343,7 @@ Library.Unload = function(self)
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
     tracer.enabled = false; clearTracers()
+    if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
     cleanupGunFrameworks()
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end
