@@ -8223,6 +8223,34 @@ movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Defa
 movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
 movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
+-- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
+-- Skip pulses while other options own the local character transform.
+local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
+local function restoreUnderground()
+    if underground.root and underground.root.Parent and underground.original then
+        local root = underground.root
+        pcall(function()
+            root.CFrame = underground.original
+            root.AssemblyLinearVelocity = Vector3.new(underground.velocity.X, 0, underground.velocity.Z)
+        end)
+    end
+    underground.root, underground.original, underground.velocity = nil, nil, nil
+end
+movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", Callback = function(v) underground.enabled = v; if not v then restoreUnderground() end end})
+movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
+Library:Connection(RunService.Heartbeat, function()
+    local now = os.clock()
+    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
+    if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
+    if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
+    local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+    local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+    if not root or not humanoid or humanoid.Health <= 0 then return end
+    underground.root, underground.original, underground.velocity = root, root.CFrame, root.AssemblyLinearVelocity
+    underground.started, underground.lastPulse = now, now
+    root.CFrame = root.CFrame * CFrame.new(0, -underground.depth, 0)
+    root.AssemblyLinearVelocity = Vector3.zero
+end, "underground resolver")
 local thirdPerson = {enabled = false, distance = 10, original = nil}
 local function restoreThirdPerson()
     local saved = thirdPerson.original
@@ -9428,6 +9456,7 @@ Library.Unload = function(self)
     restoreMuzzle()
     restoreMuzzleTint()
     restoreThirdPerson()
+    restoreUnderground()
     stopFreecam()
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
