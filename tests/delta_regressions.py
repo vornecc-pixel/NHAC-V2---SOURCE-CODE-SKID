@@ -169,7 +169,7 @@ function Library:Notify(o) table.insert(notifications,o.Message); table.insert(n
 local Instance={new=function() local s={}; function s:Play() table.insert(sounds,self) end; return s end}
 local game={GetService=function() return {} end}; local Debris={AddItem=function() end}; local hitSounds={gamesense='test-sound'}
 function Library:Connection(signal,fn) signal.fn=fn end
-local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function() end,Button=function(_,o) controls[o.Name]=o.Callback end}
+local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end}
 local Misc={Section=function() return section end}
 local function obj(name,children,attrs)
  local o={Name=name,children=children or {},attrs=attrs or {},Parent=true}
@@ -189,11 +189,14 @@ local player={Name='Alice',Parent=true}
 Players.PlayerAdded.fn(player); assert(#notifications==0)
 controls.notify_join(true); controls.notify_join_kd(true); controls.notify_join_hours(true)
 Players.PlayerAdded.fn(player); assert(notifications[1]=='Alice joined (K/D 5.00 / 2.00h)' and not notices[1].Flashing and #sounds==0)
-controls.notify_leave(true); controls.notify_leave_flash(true); controls.notify_leave_sound(true); Players.PlayerRemoving.fn(player); assert(notifications[2]=='Alice left' and notices[2].Flashing and #sounds==1 and sounds[1].SoundId=='test-sound')
-controls.notify_reports(true); RunService.Heartbeat.fn(); reports.attrs['1']=3; clock+=2; RunService.Heartbeat.fn(); assert(notifications[3]=='Replicated report count increased: 3')
+controls.notify_leave(true); controls.notify_leave_flash(true); controls.notify_leave_sound(true); controls.notify_leave_duration(6.5); controls.notify_leave_duration_custom(true); controls.notify_leave_volume(40); controls.notify_leave_volume_custom(true); Players.PlayerRemoving.fn(player); assert(notifications[2]=='Alice left' and notices[2].Flashing and notices[2].Delay==6.5 and #sounds==1 and sounds[1].SoundId=='test-sound' and sounds[1].Volume==0.4)
+controls.notify_reports_duration(8); controls.notify_reports_duration_custom(true); controls.notify_reports(true); RunService.Heartbeat.fn(); reports.attrs['1']=3; clock+=2; RunService.Heartbeat.fn(); assert(notifications[3]=='Replicated report count increased: 3' and notices[3].Delay==8)
 controls.notify_flare(true); Workspace.DescendantAdded.fn({Parent=effects,Name='FlareGun'}); assert(notifications[4]=='An EDF flare was fired')
 controls.notify_drops(true); Workspace.DescendantAdded.fn({Parent=containers,Name='SupplyDropMilitary'}); assert(notifications[5]=='Military supply drop detected')
 Workspace.DescendantAdded.fn({Parent={},Name='SupplyDropMilitary'}); assert(#notifications==5)
+controls.notify_duration(4); controls.notify_join_duration(7); controls.notify_join_duration_custom(true); Players.PlayerAdded.fn(player); assert(notices[6].Delay==7)
+controls.notify_join_duration_custom(false); Players.PlayerAdded.fn(player); assert(notices[7].Delay==4)
+for _,key in ipairs({'join','leave','reports','flare','drops'}) do assert(controls['notify_'..key..'_duration_custom'] and controls['notify_'..key..'_duration'] and controls['notify_'..key..'_volume_custom'] and controls['notify_'..key..'_volume']) end
 ''')
 
 run('freecam focus and ghost lifecycle', '''
@@ -1204,7 +1207,8 @@ for i=1,100 do emitTracer(aim,target,v(4)) end; assert(#tracer.active==100 and r
 run('categorized hit sounds and restoration', '''
 local modifiedSounds={}; local audioOriginal={}; local state={customHitsound=false,hitsoundName='legacy',hitsoundVolume=0.5}
 local hitSounds={['never lose']='default',legacy='legacy-id',['csgo kill']='kill-id',rust='rust-id'}; local hitSoundNames={'never lose','rust','csgo kill'}
-local controls={}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}
+local controls={}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end}
+local made={}; local Instance={new=function() local x={Play=function(self) self.played=true end,Destroy=function(self) self.destroyed=true end}; table.insert(made,x); return x end}; local game={GetService=function() return {} end}; local Debris={AddItem=function(_,o,n) o.debris=n end}; local function warn() end
 ''', fragment('local function restoreHitSounds(category)', '\nlocal hitFeedback = Combat:Section') + '\n' + fragment('-- Backtrack uses distinct MainGui sound IDs', '-- ProjectileInflict observations'), '''
 local function sound(id) return {Parent=true,SoundId=id,Volume=0.8,PlaybackSpeed=1.2,IsA=function(_,s) return s=='Sound' end} end
 local head=sound('rbxassetid://4585351098'); state.hitSoundStyles.apply(head); assert(head.SoundId=='rbxassetid://4585351098')
@@ -1213,6 +1217,8 @@ controls.hitsound_head_enabled(true); controls.hitsound_head_name('rust'); contr
 audioOriginal[head]={id=head.SoundId,volume=0.8,speed=1.2}; head.Volume=0.1; state.hitSoundStyles.apply(head); assert(head.SoundId=='rust-id' and head.Volume==2.5 and head.PlaybackSpeed==0.7 and not audioOriginal[head])
 head.Volume=0.4; controls.hitsound_head_enabled(false); assert(head.SoundId=='rbxassetid://4585351098' and head.Volume==0.4 and head.PlaybackSpeed==1.2)
 local kill=sound('rbxassetid://9120454415'); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='rbxassetid://9120454415'); controls.hitsound_kill_enabled(true); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='kill-id' and modifiedSounds[kill].id=='rbxassetid://9120454415')
+controls['Preview Headshot sound'](); assert(made[1].played and made[1].SoundId=='rust-id' and made[1].Volume==2.5 and made[1].PlaybackSpeed==0.7 and made[1].debris==15)
+controls['Preview Kill sound'](); assert(made[1].destroyed and made[2].SoundId=='kill-id'); state.hitSoundStyles.clearPreview(); assert(made[2].destroyed)
 local unrelated=sound('other'); state.hitSoundStyles.apply(unrelated); assert(unrelated.SoundId=='other'); restoreHitSounds(); assert(kill.SoundId=='rbxassetid://9120454415')
 ''')
 

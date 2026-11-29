@@ -672,3 +672,17 @@ still use the first entry; hold bindings retain the documented ownership
 limitation. Focused mocks verify dead-check selection and the expanded hotkeys,
 including a static check that each target toggle exists. Compilation and the
 regression suite pass; actual game targeting and input remain unverified.
+
+### Notification and sound-preview follow-up
+
+Integrated Backtrack's independent join, leave and report notification
+lifetimes and report-volume control; the same optional duration and sound-volume
+controls are also available for flare and drop categories. Overrides default
+off so existing global settings remain effective. Added explicit local previews
+for headshot, body and kill sounds, respecting each style's selected sound,
+volume and pitch; a new preview destroys the prior preview and unload cleans it
+up. No hit remote is used by previews. Focused mocks cover overrides, fallback,
+preview replacement and cleanup; compiler and regression tests pass. Sound
+assets and event timing require live testing. This is fewer than 20 independent
+mechanics, and full source parity remains incomplete. The original Backtrack
+aspect-ratio camera transform was reviewed but not included in this batch.

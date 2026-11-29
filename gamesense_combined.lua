@@ -12135,6 +12135,24 @@ do
         sound.SoundId, sound.Volume, sound.PlaybackSpeed = original.appliedId, volume, speed
         if name == "moan" then sound.TimePosition = 2 end
     end
+    function styles.clearPreview()
+        if styles.previewSound then pcall(function() styles.previewSound:Destroy() end); styles.previewSound = nil end
+    end
+    function styles.preview(category)
+        local item = styles[category]
+        if not item then return end
+        styles.clearPreview()
+        local ok, err = pcall(function()
+            local sound = Instance.new("Sound")
+            styles.previewSound = sound
+            sound.Name, sound.SoundId, sound.Volume, sound.PlaybackSpeed = "OvertonightSoundPreview", hitSounds[item.name] or hitSounds["never lose"], item.volume, item.pitch
+            sound.Parent = game:GetService("SoundService")
+            sound:Play()
+            if item.name == "moan" then sound.TimePosition = 2 end
+            Debris:AddItem(sound, 15)
+        end)
+        if not ok then styles.clearPreview(); warn("[gamesense] sound preview: " .. tostring(err)) end
+    end
     for _, spec in ipairs({{"Headshot", "head"}, {"Body", "body"}, {"Kill", "kill"}}) do
         local label, key = spec[1], spec[2]
         local item = styles[key]
@@ -12142,6 +12160,7 @@ do
         hitFeedback:Dropdown({Name = label .. " sound", Flag = "hitsound_" .. key .. "_name", Content = hitSoundNames, Default = item.name, Callback = function(v) item.name = v end})
         hitFeedback:Slider({Name = label .. " sound volume", Flag = "hitsound_" .. key .. "_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) item.volume = v / 100 end})
         hitFeedback:Slider({Name = label .. " sound pitch", Flag = "hitsound_" .. key .. "_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) item.pitch = v end})
+        hitFeedback:Button({Name = "Preview " .. label .. " sound", Callback = function() styles.preview(key) end})
     end
 end
 
@@ -12401,19 +12420,23 @@ do
     options.categories = {}
     for _, spec in ipairs({{"Join", "join"}, {"Leave", "leave"}, {"Reports", "reports"}, {"Flare", "flare"}, {"Drops", "drops"}}) do
         local label, key = spec[1], spec[2]
-        local category = {sound = false, flashing = false}
+        local category = {sound = false, flashing = false, customDuration = false, duration = 3, customVolume = false, volume = 1}
         options.categories[key] = category
         notifications:Toggle({Name = label .. " sound", Flag = "notify_" .. key .. "_sound", Callback = function(v) category.sound = v end})
         notifications:Toggle({Name = label .. " flash", Flag = "notify_" .. key .. "_flash", Callback = function(v) category.flashing = v end})
+        notifications:Toggle({Name = label .. " custom duration", Flag = "notify_" .. key .. "_duration_custom", Callback = function(v) category.customDuration = v end})
+        notifications:Slider({Name = label .. " duration", Flag = "notify_" .. key .. "_duration", Min = 1, Max = 10, Decimal = 0.1, Default = 3, Callback = function(v) category.duration = v end})
+        notifications:Toggle({Name = label .. " custom sound volume", Flag = "notify_" .. key .. "_volume_custom", Callback = function(v) category.customVolume = v end})
+        notifications:Slider({Name = label .. " sound volume", Flag = "notify_" .. key .. "_volume", Min = 0, Max = 200, Default = 100, Ending = "%", Callback = function(v) category.volume = v / 100 end})
     end
     local function send(message, categoryName)
         local category = options.categories[categoryName] or {}
         if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
-            activeLibrary:Notify({Message = message, Delay = options.duration, Flashing = options.flashing or category.flashing})
+            activeLibrary:Notify({Message = message, Delay = category.customDuration and category.duration or options.duration, Flashing = options.flashing or category.flashing})
             if options.sound or category.sound then
                 pcall(function()
                     local sound = Instance.new("Sound")
-                    sound.Name, sound.SoundId, sound.Volume = "OvertonightNotification", hitSounds["gamesense"], options.volume
+                    sound.Name, sound.SoundId, sound.Volume = "OvertonightNotification", hitSounds["gamesense"], category.customVolume and category.volume or options.volume
                     sound.Parent = game:GetService("SoundService")
                     sound:Play(); Debris:AddItem(sound, 5)
                 end)
@@ -13362,6 +13385,7 @@ Library.Unload = function(self)
     cleanupSprings()
     if state.weaponSpring then state.weaponSpring.sway, state.weaponSpring.lean = false, false; state.weaponSpring.clear() end
     clearWaterPlatform()
+    if state.hitSoundStyles then state.hitSoundStyles.clearPreview() end
     restoreHitSounds()
     restoreAudio()
     cleanupSkins()
