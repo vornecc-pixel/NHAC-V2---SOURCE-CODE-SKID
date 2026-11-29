@@ -8747,7 +8747,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or instantHitState) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or instantHitState or (state.peek and state.peek.target)) and findAimTarget(camera) or nil
     targeting.currentTarget = part
     if statusBg then
         local showStatus = targeting.status and part ~= nil
@@ -8887,8 +8887,8 @@ tpSection:Toggle({Name = "TP kill (5 seconds, experimental)", Flag = "tpkill", C
     local character, camera = Client.Character, Workspace.CurrentCamera
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled then
-        warn("[gamesense] Disable fly, anti-aim, fake lag and manipulation before TP kill")
+    if state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled or (state.peek and state.peek.active) then
+        warn("[gamesense] Disable fly, anti-aim, fake lag, manipulation and peeking before TP kill")
         Library.Flags.tpkill:Set(false); return
     end
     if os.clock() - tpKill.lastUsed < 5 or not root or not humanoid or humanoid.Health <= 0 or not camera then
@@ -9411,7 +9411,7 @@ movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", C
 movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
 Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
-    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
+    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
     if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
     if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
     local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
@@ -9422,6 +9422,59 @@ Library:Connection(RunService.Heartbeat, function()
     root.CFrame = root.CFrame * CFrame.new(0, -underground.depth, 0)
     root.AssemblyLinearVelocity = Vector3.zero
 end, "underground resolver")
+-- Backtrack peek pulses, with hold keys, a time limit and explicit transform
+-- ownership. These move the real local character and are server-dependent.
+do
+    local peek = {sky = false, target = false, skyHeight = 30, targetHeight = 50, timeout = 1, skyKey = Enum.KeyCode.Z, targetKey = Enum.KeyCode.V, active = false, armed = true, lastPulse = -math.huge}
+    state.peek = peek
+    function peek.restore()
+        local root, saved, applied = peek.root, peek.saved, peek.applied
+        pcall(function()
+            local current = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+            if root and current == root and root.Parent and saved and applied and (root.Position - applied.Position).Magnitude < 6 then root.CFrame = saved end
+        end)
+        peek.root, peek.saved, peek.applied = nil, nil, nil
+    end
+    function peek.stop()
+        peek.restore(); peek.active, peek.mode = false, nil
+    end
+    function peek.update(now, skyHeld, targetHeld, blocked)
+        if peek.root then peek.restore() end
+        if not skyHeld and not targetHeld then peek.armed = true; peek.stop(); return end
+        if blocked then peek.armed = false; peek.stop(); return end
+        if peek.active and ((peek.mode == "sky" and (not peek.sky or not skyHeld)) or (peek.mode == "target" and (not peek.target or not targetHeld)) or now - peek.started >= peek.timeout) then peek.armed = false; peek.stop(); return end
+        if not peek.active and peek.armed then
+            local mode = peek.sky and skyHeld and "sky" or (peek.target and targetHeld and "target" or nil)
+            if not mode then return end
+            peek.mode, peek.active, peek.started, peek.armed = mode, true, now, false
+        end
+        if not peek.active or now - peek.lastPulse < 0.12 then return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local target = peek.mode == "target" and targeting.currentTarget or nil
+        if not root or not humanoid or humanoid.Health <= 0 or (peek.mode == "target" and (not target or not target.Parent)) then peek.stop(); return end
+        local ok = pcall(function()
+            local saved = root.CFrame
+            local destination = peek.mode == "sky" and (saved + Vector3.new(0, peek.skyHeight, 0)) or (CFrame.new(target.Position + Vector3.new(0, peek.targetHeight, 0)) * saved.Rotation)
+            peek.root, peek.saved, peek.applied = root, saved, destination
+            root.CFrame = destination
+        end)
+        if not ok then peek.stop() else peek.lastPulse = now end
+    end
+    movement:Toggle({Name = "Sky peek (hold key, experimental)", Flag = "sky_peek", Callback = function(v) peek.sky = v; if not v and peek.mode == "sky" then peek.stop() end end})
+    movement:Slider({Name = "Sky peek height", Flag = "sky_peek_height", Min = 10, Max = 300, Default = 30, Callback = function(v) peek.skyHeight = v end})
+    movement:Label({Message = "Sky peek key"}):Keybind({Default = Enum.KeyCode.Z, UseMode = false, Flag = "sky_peek_key", Callback = function(v) peek.skyKey = v end})
+    movement:Toggle({Name = "Target peek (hold key, experimental)", Flag = "target_peek", Callback = function(v) peek.target = v; if not v and peek.mode == "target" then peek.stop() end end})
+    movement:Slider({Name = "Target peek height", Flag = "target_peek_height", Min = 1, Max = 300, Default = 50, Callback = function(v) peek.targetHeight = v end})
+    movement:Label({Message = "Target peek key"}):Keybind({Default = Enum.KeyCode.V, UseMode = false, Flag = "target_peek_key", Callback = function(v) peek.targetKey = v end})
+    movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
+    movement:Label({Message = "Moves your character; may be rejected or unsafe"})
+    Library:Connection(RunService.Heartbeat, function()
+        local blocked = state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
+        peek.update(os.clock(), UserInputService:IsKeyDown(peek.skyKey), UserInputService:IsKeyDown(peek.targetKey), blocked)
+    end, "peek pulses")
+end
 -- Pin.Reta uses the normal Roblox zoom camera and aligns the root to the
 -- camera's horizontal look direction. Subject the camera to the live head so
 -- animated head movement and respawns are followed as well.
@@ -9500,7 +9553,7 @@ function thirdPerson.update()
     if thirdPerson.mouseSaved == nil then thirdPerson.mouseSaved = UserInputService.MouseBehavior end
     UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
     -- Avoid fighting transform-owning options and skip vertical look vectors.
-    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not underground.root then
+    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
         local look = camera.CFrame.LookVector
         local horizontal = Vector3.new(look.X, 0, look.Z)
         if horizontal.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + horizontal) end
@@ -12224,6 +12277,7 @@ Library.Unload = function(self)
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()
+    if state.peek then state.peek.stop() end
     if state.extraMovement then state.extraMovement.clear() end
     if state.waterPhysics then state.waterPhysics.restore() end
     if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end

@@ -291,3 +291,16 @@ Focused mocks cover these lifecycles, sorting and bullet dispatch; actual
 Drawing rendering, server behavior and the damage-registration report remain
 untested in Roblox. Remaining source features and parity gaps are not exhausted
 by this checkpoint.
+
+## Peek controls
+
+Added opt-in hold-key sky and target peek pulses based on Backtrack's vertical
+and target-relative movement. The implementation uses the character root
+CFrame only, not the source Classic/PivotTo mode or camera-look behavior.
+It stops on release, timeout, death, respawn, disable, unload, loss of target,
+or conflicting movement modes. Restoration only occurs when the root remains
+near the applied position; an external move is not overwritten, but this also
+means a large physics displacement can prevent return to the saved position.
+These options physically move the local character and may be unsafe or rejected
+by the server; test only deliberately. Focused mocks cover pulses, timeout,
+cancellation and ownership, not live physics, replication or anti-cheat.

@@ -1150,3 +1150,24 @@ local targeting={indicator=true,infoX=0,infoY=0,healthStyle={enabled=false,low={
 callback(); assert(targetBar.BackgroundColor3=='theme'); targeting.healthStyle.enabled=true; callback(); assert(targetBar.BackgroundColor3==0.25)
 humanoid.Health=200; callback(); assert(targetBar.BackgroundColor3==1)
 ''')
+
+run('peek pulse ownership cancellation and timeout', '''
+local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.abs(t.y) end end; vec.__add=function(a,b) return setmetatable({y=a.y+b.y},vec) end; vec.__sub=function(a,b) return setmetatable({y=a.y-b.y},vec) end
+local Vector3={new=function(_,y) return setmetatable({y=y},vec) end}
+local cf={}; cf.__index=function(t,k) if k=='Position' then return t.p elseif k=='Rotation' then return 'rotation' end end
+cf.__add=function(a,b) return setmetatable({p=a.p+b},cf) end; cf.__mul=function(a,_) return a end
+local CFrame={new=function(p) return setmetatable({p=p},cf) end}
+local char={}; local root={Parent=char}; local old=setmetatable({p=Vector3.new(0,0,0)},cf)
+setmetatable(root,{__index=function(t,k) if k=='Position' then return t.CFrame.Position end end}); root.CFrame=old
+local hum={Health=100}; function char:FindFirstChild(n) if n=='HumanoidRootPart' then return root end end; function char:FindFirstChildOfClass() return hum end
+local Client={Character=char}; local target={Parent=true,Position=Vector3.new(0,100,0)}; local targeting={currentTarget=target}
+local Enum={KeyCode={Z='Z',V='V'}}; local state={}; local callbacks={}; local movement={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {Keybind=function() end} end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}; local underground={}; local tpKill={}; local manipulation={}; local UserInputService={}
+''', fragment('-- Backtrack peek pulses, with hold keys', '-- Pin.Reta uses the normal Roblox zoom camera'), '''
+local p=state.peek; callbacks.sky_peek(true); p.update(1,true,false,false); assert(p.active and root.Position.y==30)
+p.update(1.05,true,false,false); assert(root.CFrame==old); p.update(1.2,true,false,false); assert(root.Position.y==30)
+p.update(2.1,true,false,false); assert(not p.active and root.CFrame==old); p.update(3,true,false,false); assert(not p.active)
+p.update(3,false,false,false); callbacks.target_peek(true); p.update(4,false,true,false); assert(root.Position.y==150)
+p.update(4.1,false,true,true); assert(not p.active and root.CFrame==old)
+p.update(5,false,false,false); p.update(6,true,false,false); root.CFrame=CFrame.new(Vector3.new(0,99,0)); p.stop(); assert(root.Position.y==99)
+''')
