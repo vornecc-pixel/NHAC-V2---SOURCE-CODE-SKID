@@ -603,7 +603,7 @@ local hum={Health=75,MaxHealth=100}; local char={FindFirstChild=function(_,n) if
 setmetatable(good,{__index=function(_,k) if k=='Character' then return char elseif k=='Name' then return 'Good' elseif k=='DisplayName' then return 'Good' end; error('invalid member: '..k) end})
 setmetatable(bad,{__index=function() error('broken player') end})
 local realType=type; local function type(x) if x==good or x==bad then return 'userdata' end; return realType(x) end
-local a,b=objects(),objects(); local overlay={[bad]=b,[good]=a}; local playerShapes={}; local skeletonLinks={}
+local a,b=objects(),objects(); local overlay={[bad]=b,[good]=a}; local playerShapes={}; local skeletonLinks={{'Head','Head'}}
 local style={opacity=1,outline=true,outlineColor='black',visibleOutlineColor='black'}
 local styles={name=style,secondaryName=style,distance=style,weapon=style,health=style,flagKd={enabled=false,opacity=1,outline=true},flagVisible={enabled=false,opacity=1,outline=true},flagDesync={enabled=false,opacity=1,outline=true},flagTransparent={enabled=false,opacity=1,outline=true},boxOutline=style,skeleton=style}
 local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={},names=true,distance=true,health=true,weapon=true,outline=true,espStyles=styles,espFont=0,fontSize=14,maxDistance=1000,espBox=true,espHealthBar=true,espHealthThickness=2,espBoxAlpha=1,espFillAlpha=0.5,espColor=function() return 'color' end,formatEspDistance=function() return '10' end,updateWeaponIcon=function() end,updateEspBoxGradient=function() end,updateEspBoxGlow=function() end,updateHealthGlow=function() end,updateHealthGradient=function() end}
@@ -616,6 +616,10 @@ local function warn(msg) print(msg) end
 ''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
+local before=drawCount; assert(#playerShapes[good].lines==0); state.esp=false; local disabledOnly={}; overlay[disabledOnly]=objects(); renderCallback(); assert(playerShapes[disabledOnly]==nil); overlay[disabledOnly]=nil; assert(not a.name.Visible and not playerShapes[good].box.Visible and playerShapes[good].suspended and drawCount==before)
+renderCallback(); assert(drawCount==before); state.esp=true; renderCallback(); assert(a.name.Visible and playerShapes[good].box.Visible and not playerShapes[good].suspended)
+state.espSkeleton=true; renderCallback(); assert(#playerShapes[good].lines==1 and playerShapes[good].lines[1].Visible and drawCount==before+1)
+state.espSkeleton=false; renderCallback(); assert(not playerShapes[good].lines[1].Visible and drawCount==before+1)
 local cleaned=0; state.boxChams={clear=function() cleaned+=1 end}; Workspace.CurrentCamera=nil; renderCallback(); assert(cleaned==2)
 ''')
 
@@ -1768,4 +1772,26 @@ local function update()
 end
 update(); assert(writes==0); targeting.showFov=true; update(); assert(values.Visible and values.Radius==50.5 and writes==6)
 targeting.fovGlow=false; update(); assert(not values.Visible and writes==7); update(); assert(writes==7)
+''')
+
+run('disabled crosshair skips geometry and hides once while preserving angle', '''
+local writes=0; local values={Visible=true}; local draw=setmetatable({}, {__index=values,__newindex=function(_,k,v) writes+=1; values[k]=v end})
+local crosshair={draw}; local outlineLines={}; local hidden=0
+local state={crosshair=false,crosshairSpeed=180,crosshairDrawActive=true,visualTimers={crosshairAngle=0},crosshairGradient={hide=function() hidden+=1 end}}
+local drawingSupported=true
+local function update(dt)
+''', fragment('    if drawingSupported and not state.crosshair then\n        state.visualTimers.crosshairAngle', '    local center = camera.ViewportSize / 2\n    if drawingSupported then\n        state.crosshairDrawActive = true'), '''
+end
+update(0.5); assert(hidden==1 and writes==1 and not values.Visible and math.abs(state.visualTimers.crosshairAngle-math.pi/2)<0.001)
+update(0.5); assert(hidden==1 and writes==1 and math.abs(state.visualTimers.crosshairAngle-math.pi)<0.001)
+''')
+
+run('status displays share per-frame visibility without caching shooting checks', '''
+local calls=0; local part={Parent={}}; local camera={}; local visible=false
+local function visibleTarget(c,character,p) assert(c==camera and character==part.Parent and p==part); calls+=1; return visible end
+local function frame()
+''', fragment('    local frameVisibility\n    local function frameVisible()', '    if statusBg then\n        local showStatus'), '''
+assert(frameVisible()==visible and frameVisible()==visible); return calls
+end
+assert(frame()==1); visible=true; assert(frame()==2)
 ''')

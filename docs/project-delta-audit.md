@@ -708,3 +708,18 @@ possible here. Compilation and focused/full mock regressions pass, including
 section routing, saved flag checks, adaptive transitions and glow cleanup. The
 reorganized GUI, layout, executor support and performance still require
 in-game testing.
+
+### Disabled-feature rendering optimization
+
+Player and NPC ESP now skip shape allocation and character inspection while
+their respective ESP is disabled, hiding already-created drawings and chams on
+the transition. Skeleton lines are created only when skeleton rendering is
+actually enabled; disabled skeletons skip body-part lookups. The crosshair
+skips geometry, colors and Drawing property writes while disabled, hiding
+existing objects on transition while retaining its spin phase. The two target
+status displays reuse one visibility check per render update; shot visibility
+checks remain independent because camera aiming may change the camera later in
+the frame. Mock tests cover disable/re-enable, lazy skeleton creation, crosshair
+cleanup and status visibility caching. Luau compilation and the full regression
+suite pass. FPS, memory impact, executor Drawing behavior and in-game visuals
+have not been measured or verified; no FPS target is guaranteed.

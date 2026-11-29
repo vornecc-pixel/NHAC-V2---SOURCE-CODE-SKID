@@ -9269,6 +9269,13 @@ Library:Connection(RunService.RenderStepped, function(dt)
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
         manipulation.origin = part and findManipulatedOrigin(camera, part, cached) or nil
     end
+    -- The two status displays share one ray before camera aim runs. Shooting
+    -- checks remain independent because camera position can change later.
+    local frameVisibility
+    local function frameVisible()
+        if frameVisibility == nil then frameVisibility = not not (part and part.Parent and visibleTarget(camera, part.Parent, part)) end
+        return frameVisibility
+    end
     if statusBg then
         local showStatus = targeting.status and part ~= nil
         statusBg.Visible, statusFill.Visible = showStatus, showStatus
@@ -9276,11 +9283,11 @@ Library:Connection(RunService.RenderStepped, function(dt)
             local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
             statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
             statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
-            statusFill.Color = visibleTarget(camera, part.Parent, part) and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.lastTarget == part and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
+            statusFill.Color = frameVisible() and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.lastTarget == part and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
         end
     end
     if targeting.textStatus.enabled then
-        local isVisible = part and part.Parent and visibleTarget(camera, part.Parent, part) or false
+        local isVisible = frameVisible()
         targeting.textStatus.update(camera, part, isVisible, manipulation.enabled and manipulation.lastTarget == part and manipulation.origin ~= nil)
     else targeting.textStatus.hide() end
     if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil; bulletHook.aimOriginMode = manipulation.method end
@@ -13620,8 +13627,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
         for _, object in pairs(outlineLines) do object.Visible = false end
         return
     end
+    if drawingSupported and not state.crosshair then
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        if state.crosshairDrawActive then
+            if state.crosshairGradient then state.crosshairGradient.hide() end
+            for _, object in pairs(crosshair) do object.Visible = false end
+            for _, object in pairs(outlineLines) do object.Visible = false end
+            state.crosshairDrawActive = false
+        end
+        return
+    end
     local center = camera.ViewportSize / 2
     if drawingSupported then
+        state.crosshairDrawActive = true
         if state.crosshair then center = state.crosshairCenter(camera) end
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
@@ -13672,21 +13690,37 @@ Library:Connection(RunService.RenderStepped, function()
         for player, objects in pairs(overlay) do
             local ok, err = pcall(function()
             local shapes = playerShapes[player]
+            local isNpc = type(player) == "table" and player.isNpc == true
+            local espEnabled = (isNpc and state.npcs) or (not isNpc and state.esp)
+            if not espEnabled then
+                for _, object in pairs(objects) do if object.Visible then object.Visible = false end end
+                if shapes and not shapes.suspended then
+                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline", "weaponIcon"}) do
+                        if shapes[key] then shapes[key].Visible = false end
+                    end
+                    for _, key in ipairs({"lines", "healthSegments", "boxGradient", "fillGradient", "boxGlow"}) do
+                        for _, object in ipairs(shapes[key] or {}) do object.Visible = false end
+                    end
+                    for _, group in ipairs(shapes.healthGlow or {}) do for _, object in ipairs(group) do object.Visible = false end end
+                    if shapes.chams then shapes.chams.Enabled = false end
+                    if state.boxChams then state.boxChams.clear(shapes) end
+                    shapes.suspended = true
+                end
+                return
+            end
+            if shapes then shapes.suspended = false end
             if not shapes then
                 shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 3}),
                     boxFill = drawing("Square", {Visible = false, Filled = true, ZIndex = 1}),
                     boxOutline = drawing("Square", {Visible = false, Filled = false, Thickness = 3, Color = Color3.new(0, 0, 0), ZIndex = 2}),
                     healthBar = drawing("Line", {Visible = false, ZIndex = 3}),
                     healthBack = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), ZIndex = 2}), lines = {}}
-                for i = 1, #skeletonLinks do shapes.lines[i] = drawing("Line", {Visible = false, Thickness = 1}) end
                 playerShapes[player] = shapes
             end
             local character = player.Character
-            local isNpc = type(player) == "table" and player.isNpc == true
             local root = character and (character:FindFirstChild("HumanoidRootPart") or (isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local shown = false
-            local espEnabled = (isNpc and state.npcs) or (not isNpc and state.esp)
             local cfg = isNpc and state.botEsp.separate and state.botEsp.settings or state
             local botColor = isNpc and state.botEsp.separate and state.botEsp.color or nil
             if espEnabled and root and humanoid and humanoid.Health > 0 then
@@ -13807,18 +13841,23 @@ Library:Connection(RunService.RenderStepped, function()
                     state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
                     state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
-                    for index, link in ipairs(skeletonLinks) do
-                        local line = shapes.lines[index]
-                        local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
-                        line.Visible = false
-                        if cfg.espSkeleton and a and b and a:IsA("BasePart") and b:IsA("BasePart") then
-                            local pa, va = camera:WorldToViewportPoint(a.Position)
-                            local pb, vb = camera:WorldToViewportPoint(b.Position)
-                            if va and vb and pa.Z > 0 and pb.Z > 0 then
-                                line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
-                                line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+                    if cfg.espSkeleton then
+                        for index, link in ipairs(skeletonLinks) do
+                            local line = shapes.lines[index]
+                            if not line then line = drawing("Line", {Visible = false, Thickness = 1}); shapes.lines[index] = line end
+                            local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
+                            line.Visible = false
+                            if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                                local pa, va = camera:WorldToViewportPoint(a.Position)
+                                local pb, vb = camera:WorldToViewportPoint(b.Position)
+                                if va and vb and pa.Z > 0 and pb.Z > 0 then
+                                    line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
+                                    line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+                                end
                             end
                         end
+                    else
+                        for _, line in ipairs(shapes.lines) do if line.Visible then line.Visible = false end end
                     end
                 end
             end
