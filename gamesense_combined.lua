@@ -7723,7 +7723,12 @@ local function visibleTarget(camera, character, part)
     local noCollision = Workspace:FindFirstChild("NoCollision")
     if noCollision then table.insert(ignored, noCollision) end
     params.FilterDescendantsInstances, params.IgnoreWater = ignored, true
-    local result = Workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, params)
+    local origin = camera.CFrame.Position
+    if state.freecamOn and state.freecamVisOriginal and Client.Character then
+        local head = Client.Character:FindFirstChild("Head") or Client.Character:FindFirstChild("HumanoidRootPart")
+        if head and head:IsA("BasePart") then origin = head.Position end
+    end
+    local result = Workspace:Raycast(origin, part.Position - origin, params)
     return not result or result.Instance:IsDescendantOf(character)
 end
 local function findAimTarget(camera)
@@ -8305,10 +8310,12 @@ Library:Connection(RunService.Heartbeat, function()
 end, "third person")
 
 -- Local camera only; disabling restores the captured camera and mouse state.
-local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil}
+local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil, showDistance = true}
+local freecamDistance = drawingSupported and drawing("Text", {Center = true, Visible = false, Outline = true}) or nil
 local function stopFreecam()
     local saved = freecam.saved
-    freecam.enabled = false
+    freecam.enabled, state.freecamOn = false, false
+    if freecamDistance then freecamDistance.Visible = false end
     if saved then
         pcall(function()
             if saved.camera.Parent then
@@ -8326,8 +8333,11 @@ movement:Toggle({Name = "Free camera", Flag = "freecam", Callback = function(v)
     freecam.saved = {camera = camera, type = camera.CameraType, subject = camera.CameraSubject, frame = camera.CFrame, mouse = UserInputService.MouseBehavior}
     local pitch, yaw = camera.CFrame:ToOrientation()
     freecam.pitch, freecam.yaw, freecam.frame, freecam.enabled = pitch, yaw, camera.CFrame, true
+    state.freecamOn = true
     camera.CameraType = Enum.CameraType.Scriptable
 end})
+movement:Toggle({Name = "Freecam distance to character", Flag = "freecam_distance", Default = true, Callback = function(v) freecam.showDistance = v end})
+movement:Toggle({Name = "Freecam visibility from character", Flag = "freecam_original_visibility", Callback = function(v) state.freecamVisOriginal = v end})
 movement:Slider({Name = "Free camera speed", Flag = "freecam_speed", Min = 10, Max = 575, Default = 50, Callback = function(v) freecam.speed = v end})
 Library:Connection(RunService.RenderStepped, function(dt)
     if not freecam.enabled then return end
@@ -8354,6 +8364,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if move.Magnitude > 0 then move = move.Unit end
     freecam.frame = CFrame.new(freecam.frame.Position + move * freecam.speed * math.min(dt, 0.1)) * orientation
     camera.CameraType, camera.CFrame = Enum.CameraType.Scriptable, freecam.frame
+    if freecamDistance then
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        freecamDistance.Visible = false
+        if root and freecam.showDistance then
+            local point, visible = camera:WorldToViewportPoint(root.Position)
+            if visible and point.Z > 0 then
+                freecamDistance.Text = string.format("%d studs", math.floor((root.Position - camera.CFrame.Position).Magnitude))
+                freecamDistance.Position = Vector2.new(point.X, point.Y)
+                freecamDistance.Size, freecamDistance.Font, freecamDistance.Color = state.fontSize, state.espFont, state.color
+                freecamDistance.Visible = true
+            end
+        end
+    end
 end, "free camera")
 local lastBunnyHop = 0
 Library:Connection(RunService.Heartbeat, function()
@@ -8515,6 +8538,24 @@ visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.
 visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback = function(v) state.espChamsVisible = v end})
 visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
 visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
+local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
+visual:Toggle({Name = "Highlight high K/D (unverified)", Flag = "esp_high_kd", Callback = function(v) highKd.enabled = v end})
+visual:Label({Message = "High K/D outline"}):ColorPicker({Flag = "esp_high_kd_color", Default = highKd.color, Callback = function(v) highKd.color = v end})
+local function playerHighKd(player, now)
+    if not highKd.enabled then return false end
+    local cached = highKd.cache[player]
+    if not cached or now - cached.time > 2 then
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(player.Name)
+        local stats = data and (data:FindFirstChild("WipeStatistics", true) or data:FindFirstChild("Statistics", true))
+        local kills = stats and tonumber(stats:GetAttribute("Kills")) or 0
+        local deaths = stats and tonumber(stats:GetAttribute("Deaths")) or 0
+        cached = {time = now, marked = kills / math.max(1, deaths) > 5}
+        highKd.cache[player] = cached
+    end
+    return cached.marked
+end
+Library:Connection(Players.PlayerRemoving, function(player) highKd.cache[player] = nil end, "K/D marker cleanup")
 visual:Toggle({Name = "Names", Flag = "esp_names", Default = true, Callback = function(v) state.names = v end})
 visual:Toggle({Name = "Distance", Flag = "esp_distance", Default = true, Callback = function(v) state.distance = v end})
 visual:Toggle({Name = "Health", Flag = "esp_health", Default = true, Callback = function(v) state.health = v end})
@@ -8949,15 +8990,76 @@ Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or 
 -- ownership on the server and are removed on disable if still empty.
 local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
 local skinHook
+-- Keep a reversible snapshot: UpdateSkin implementations can fail after
+-- removing textures. Never leave a failed application as a flat white model.
+local function snapshotSkinModel(model)
+    local snapshot = {parts = {}, assets = {}, textured = false}
+    for _, object in ipairs(model:GetDescendants()) do
+        if object:IsA("BasePart") then
+            local saved = {color = object.Color, material = object.Material, reflectance = object.Reflectance}
+            if object:IsA("MeshPart") then saved.texture = object.TextureID; if saved.texture ~= "" then snapshot.textured = true end end
+            snapshot.parts[object] = saved
+        elseif object:IsA("SurfaceAppearance") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SpecialMesh") then
+            local ok, copy = pcall(function() return object:Clone() end)
+            if ok and copy then table.insert(snapshot.assets, {original = object, parent = object.Parent, copy = copy}) end
+            if object:IsA("SurfaceAppearance") then
+                if object.ColorMap ~= "" then snapshot.textured = true end
+            elseif object:IsA("SpecialMesh") then
+                if object.TextureId ~= "" then snapshot.textured = true end
+            elseif object.Texture ~= "" then snapshot.textured = true end
+        end
+    end
+    return snapshot
+end
+local function discardSkinSnapshot(snapshot)
+    for _, asset in ipairs(snapshot.assets) do pcall(function() asset.copy:Destroy() end) end
+end
+local function restoreSkinSnapshot(model, snapshot)
+    local originals = {}
+    for _, asset in ipairs(snapshot.assets) do originals[asset.original] = true end
+    if model.Parent then
+        for _, object in ipairs(model:GetDescendants()) do
+            if (object:IsA("SurfaceAppearance") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SpecialMesh")) and not originals[object] then
+                -- Only remove added visual assets on parts captured in the snapshot.
+                if snapshot.parts[object.Parent] then pcall(function() object:Destroy() end) end
+            end
+        end
+        for part, saved in pairs(snapshot.parts) do
+            pcall(function()
+                if part.Parent then
+                    part.Color, part.Material, part.Reflectance = saved.color, saved.material, saved.reflectance
+                    if saved.texture ~= nil then part.TextureID = saved.texture end
+                end
+            end)
+        end
+        for _, asset in ipairs(snapshot.assets) do
+            pcall(function()
+                if asset.parent and asset.parent.Parent then
+                    if asset.original.Parent == asset.parent then
+                        if asset.original:IsA("SurfaceAppearance") then
+                            asset.original.ColorMap, asset.original.NormalMap = asset.copy.ColorMap, asset.copy.NormalMap
+                            asset.original.MetalnessMap, asset.original.RoughnessMap = asset.copy.MetalnessMap, asset.copy.RoughnessMap
+                        elseif asset.original:IsA("SpecialMesh") then asset.original.TextureId = asset.copy.TextureId
+                        else
+                            asset.original.Texture = asset.copy.Texture
+                            asset.original.Color3, asset.original.Transparency = asset.copy.Color3, asset.copy.Transparency
+                        end
+                    else asset.copy:Clone().Parent = asset.parent end
+                end
+            end)
+        end
+    end
+end
 local function cleanupSkins()
+    -- Release chams' cached texture first, so it cannot reapply an old skin
+    -- after the skin snapshot has been restored.
+    restoreVmParts()
     skinState.enabled = false
     skinState.generation += 1
     if skinHook then skinHook.enabled = false; skinHook.change = nil end
     for model, previous in pairs(skinState.painted) do
-        pcall(function()
-            if model.Parent and skinState.original then skinState.original(skinState.library, nil, model, previous.skin) end
-            if model.Parent then model:SetAttribute("GamesenseSkin", previous.marker) end
-        end)
+        pcall(restoreSkinSnapshot, model, previous.snapshot)
+        discardSkinSnapshot(previous.snapshot)
         skinState.painted[model] = nil
     end
     for active, saved in pairs(skinState.active) do
@@ -9055,29 +9157,44 @@ local function populateSkins(generation)
     end
 end
 local function wrapSkinLibrary(generation)
-    if skinState.wrapper or not skinState.enabled or skinState.generation ~= generation then return end
+    if skinState.library or not skinState.enabled or skinState.generation ~= generation then return end
     local modules = ReplicatedStorage:FindFirstChild("Modules")
     local module = modules and modules:FindFirstChild("FunctionLibraryExtension")
     if not module then return end
     local ok, lib = pcall(require, module)
-    if not ok or not skinState.enabled or skinState.generation ~= generation or type(lib) ~= "table" or type(lib.UpdateSkin) ~= "function" then return end
-    local original = lib.UpdateSkin
-    local wrapper = function(self, reference, model, skin, ...)
-        if skinState.enabled and typeof(reference) == "Instance" and reference:IsA("ObjectValue") then
-            local inventory = getSkinInventory()
-            if inventory then for _, item in ipairs(inventory:GetChildren()) do
-                if item:IsA("ObjectValue") and item.Value == reference.Value then
-                    local forced = item:GetAttribute("SpoofedSkin")
-                    if forced == nil then forced = item:GetAttribute("Skin") end
-                    if forced ~= nil then skin = forced ~= "" and forced or nil end
-                    break
-                end
-            end end
-        end
-        return original(self, reference, model, skin, ...)
+    if ok and skinState.enabled and skinState.generation == generation and type(lib) == "table" and type(lib.UpdateSkin) == "function" then
+        skinState.library, skinState.original = lib, lib.UpdateSkin
     end
-    local changed = pcall(function() lib.UpdateSkin = wrapper end)
-    if changed and lib.UpdateSkin == wrapper then skinState.library, skinState.original, skinState.wrapper = lib, original, wrapper end
+end
+local function findSkinDefinition(weaponName, skinName)
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins"}) do
+        local folder = ReplicatedStorage:FindFirstChild(folderName)
+        local weapon = folder and folder:FindFirstChild(weaponName)
+        local skin = weapon and weapon:FindFirstChild(skinName)
+        if skin then return skin end
+    end
+end
+local function applySelectedSkin(model, reference, wanted)
+    local previous = skinState.painted[model]
+    if previous and previous.wanted == wanted then return true end
+    if previous then
+        restoreSkinSnapshot(model, previous.snapshot)
+        discardSkinSnapshot(previous.snapshot)
+        skinState.painted[model] = nil
+    end
+    if not wanted then return true end
+    local snapshot = snapshotSkinModel(model)
+    local ok, err = pcall(skinState.original, skinState.library, reference, model, wanted)
+    local after = snapshotSkinModel(model)
+    local stripped = snapshot.textured and not after.textured
+    discardSkinSnapshot(after)
+    if not ok or stripped then
+        restoreSkinSnapshot(model, snapshot)
+        discardSkinSnapshot(snapshot)
+        return false, stripped and "skin update removed model textures" or tostring(err)
+    end
+    skinState.painted[model] = {snapshot = snapshot, wanted = wanted}
+    return true
 end
 hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", Callback = function(v)
     if not v then cleanupSkins(); return end
@@ -9088,7 +9205,7 @@ hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", 
     local generation = skinState.generation
     manager.remotes = ReplicatedStorage:FindFirstChild("Remotes")
     manager.change = function(item, skin)
-        if typeof(item) ~= "Instance" then return false end
+        if typeof(item) ~= "Instance" or type(skin) ~= "string" or skin == "" then return false end
         if not skinState.modified[item] then
             local before = item:GetAttribute("SpoofedSkin")
             skinState.modified[item] = {has = before ~= nil, value = before}
@@ -9116,43 +9233,69 @@ hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", 
         end
     end)
 end})
+local lastSkinError
+local skinRetryAfter = setmetatable({}, {__mode = "k"})
 Library:Connection(RunService.Heartbeat, function()
     if not skinState.enabled then return end
     local now = os.clock()
-    if skinHook and not skinHook.remotes then skinHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     if now - skinState.lastPaint < 0.25 then return end
     skinState.lastPaint = now
+    for model, previous in pairs(skinState.painted) do
+        if not model.Parent then
+            discardSkinSnapshot(previous.snapshot)
+            skinState.painted[model] = nil
+        end
+    end
     local inventory, _, data = getSkinInventory()
     local holding = data and data:FindFirstChild("Holding")
     local active = holding and holding.Value
-    if not (inventory and active and active:IsA("ObjectValue")) then return end
-    for _, item in ipairs(inventory:GetChildren()) do
-        if item:IsA("ObjectValue") and item.Value == active.Value then
-            local forced = item:GetAttribute("SpoofedSkin")
-            if forced ~= nil then
-                local wanted = forced ~= "" and forced or nil
-                if not skinState.active[active] then skinState.active[active] = {value = active:GetAttribute("Skin")} end
-                if active:GetAttribute("Skin") ~= wanted then active:SetAttribute("Skin", wanted) end
-                local weaponName = active.Value and active.Value.Name
-                if wanted and weaponName and skinState.library then
-                    local containers = {}
-                    if Client.Character then table.insert(containers, Client.Character) end
-                    if Workspace.CurrentCamera then table.insert(containers, Workspace.CurrentCamera) end
-                    for _, container in ipairs(containers) do
-                        if container then
-                            local model = container:FindFirstChild(weaponName, true)
-                            if model and model:IsA("Model") and model:GetAttribute("GamesenseSkin") ~= wanted then
-                                if not skinState.painted[model] then skinState.painted[model] = {skin = skinState.active[active].value, marker = model:GetAttribute("GamesenseSkin")} end
-                                local ok = pcall(function() skinState.library:UpdateSkin(nil, model, wanted) end)
-                                if ok then model:SetAttribute("GamesenseSkin", wanted) end
-                            end
-                        end
-                    end
-                end
-            end
-            break
+    if not (inventory and active and active:IsA("ObjectValue") and active.Value) then return end
+    local item = active:GetAttribute("SpoofedSkin") ~= nil and active or nil
+    if not item then
+        for _, candidate in ipairs(inventory:GetChildren()) do
+            if candidate:IsA("ObjectValue") and candidate.Value == active.Value and candidate:GetAttribute("SpoofedSkin") ~= nil then item = candidate; break end
         end
     end
+    if not item then return end
+    local forced = item:GetAttribute("SpoofedSkin")
+    if forced == nil then return end
+    local wanted = forced ~= "" and forced or nil
+    local weaponName = active.Value.Name
+    if not skinState.library then wrapSkinLibrary(skinState.generation) end
+    local issue
+    if wanted and not findSkinDefinition(weaponName, wanted) then
+        issue = "Skin definition not replicated for " .. weaponName .. "/" .. wanted
+    elseif wanted and not skinState.original then
+        issue = "Project Delta UpdateSkin is unavailable"
+    else
+        local containers = {}
+        if Client.Character then table.insert(containers, Client.Character) end
+        if Workspace.CurrentCamera then table.insert(containers, Workspace.CurrentCamera) end
+        local found = false
+        for _, container in ipairs(containers) do
+            local model = container:FindFirstChild(weaponName, true)
+            if model and model:IsA("Model") then
+                found = true
+                if container == Workspace.CurrentCamera and vmStyle.gun then
+                    issue = "Disable gun chams to see weapon skins"
+                elseif not skinRetryAfter[model] or skinRetryAfter[model].wanted ~= wanted or now >= skinRetryAfter[model].time then
+                    local ok, err = applySelectedSkin(model, active, wanted)
+                    if not ok then
+                        skinRetryAfter[model] = {wanted = wanted, time = now + 5}
+                        issue = "Skin not applied: " .. tostring(err)
+                    else skinRetryAfter[model] = nil end
+                else
+                    issue = "Skin application failed; retrying slowly"
+                end
+            end
+        end
+        if not found then issue = "Equipped weapon model not found yet" end
+    end
+    if issue and issue ~= lastSkinError then
+        lastSkinError = issue
+        warn("[gamesense] " .. issue)
+        Library:Notify({Message = issue, Delay = 6})
+    elseif not issue then lastSkinError = nil end
 end, "client skin display")
 
 -- ProjectileInflict observations and recognized confirmation sounds, following
@@ -9520,6 +9663,7 @@ Library.Unload = function(self)
     restoreThirdPerson()
     restoreUnderground()
     stopFreecam()
+    if freecamDistance then pcall(function() freecamDistance:Remove() end) end
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     inventoryPanel:Destroy()
@@ -9627,6 +9771,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 local distance = (camera.CFrame.Position - root.Position).Magnitude
                 if visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance) then
                     objects.name.Text = state.espRealName and player.Name or player.DisplayName
+                    local highKdMarked = playerHighKd(player, now)
+                    if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
                     objects.name.Visible = state.names
                     local tool = character:FindFirstChildOfClass("Tool")
                     local weaponName = tool and tool.Name
@@ -9658,7 +9804,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     if not boxValid then objects.name.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false end
                     shapes.box.Visible = state.espBox and boxValid
                     shapes.boxFill.Visible = state.espBoxFill and boxValid
-                    shapes.boxOutline.Visible = state.espBox and state.espBoxOutline and boxValid
+                    shapes.boxOutline.Visible = state.espBox and (state.espBoxOutline or highKdMarked) and boxValid
+                    shapes.boxOutline.Color = highKdMarked and highKd.color or Color3.new(0, 0, 0)
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
                     shapes.box.Color, shapes.box.Transparency = state.color, state.espBoxAlpha
                     shapes.boxFill.Color, shapes.boxFill.Transparency = state.color, state.espFillAlpha
