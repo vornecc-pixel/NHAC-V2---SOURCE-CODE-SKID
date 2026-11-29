@@ -1006,3 +1006,47 @@ hook(good); callbacks.multi_use(false); drain(); assert(good.sent==3)
 callbacks.multi_use(true); now=7; hook(good); drain(); assert(good.sent==6)
 now=7.01; hook(good); drain(); assert(good.sent==6)
 ''')
+
+run('Backtrack self chams restore and respawn', '''
+local state={}; local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+local Color3={fromRGB=function() return 'pink' end}; local Enum={Material={ForceField='force',Neon='neon'}}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}; local Client={}; local os={clock=function() return 1 end}
+local function mesh(name)
+ local m={Name=name,Parent=true,Material='plastic',Color='old',LocalTransparencyModifier=0.2}
+ function m:IsA(c) return c=='MeshPart' end
+ function m:FindFirstChildOfClass(c) if self.surface and self.surface.Parent==self then return self.surface end end
+ return m
+end
+local body=mesh('Torso'); local hitbox=mesh('FaceHitBox'); local cloth=mesh('vest'); local surf={Parent=body}; body.surface=surf
+local clothing={IsA=function(_,c) return c=='Model' end,GetAttribute=function() return 'Shirt' end,GetChildren=function() return {cloth} end}
+local character={Parent=true,GetChildren=function() return {body,hitbox,clothing} end}
+''', fragment('-- Backtrack local-character chams:', '-- Suppress matching viewmodel muzzle effects'), '''
+callbacks.self_chams(true); state.selfChams.update(character)
+assert(body.Material=='force' and body.Color=='pink' and body.LocalTransparencyModifier==0.5 and surf.Parent==nil)
+assert(hitbox.Material=='plastic' and cloth.Material=='force')
+callbacks.self_remove_clothing(true); state.selfChams.update(character); assert(cloth.LocalTransparencyModifier==1)
+body.Color='external'; state.selfChams.update(character); assert(body.Color=='pink')
+state.selfChams.update(nil); assert(body.Material=='plastic' and body.Color=='external' and body.LocalTransparencyModifier==0.2 and surf.Parent==body and cloth.LocalTransparencyModifier==0.2)
+state.selfChams.update(character); callbacks.self_chams(false); assert(body.Material=='plastic' and surf.Parent==body)
+''')
+
+run('viewmodel remove clothing uses ItemType and restores', '''
+local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function() end,Label=function() return {ColorPicker=function() end} end}
+local Color3={new=function() return 'white' end}; local Enum={Material={SmoothPlastic='smooth'}}
+local function part(name,parent)
+ local p={Name=name,Parent=parent,Color='old',Material='plastic',Transparency=0,LocalTransparencyModifier=0.2}
+ function p:IsA(c) return c=='BasePart' or c=='MeshPart' end
+ function p:IsDescendantOf(m) return self.Parent==m end
+ function p:FindFirstChildOfClass() return nil end
+ p.TextureID='tex'; return p
+end
+local clothing={IsA=function(_,c) return c=='Model' end,GetAttribute=function(_,a) return a=='ItemType' and 'Shirt' end,FindFirstChild=function() return nil end}
+local other={IsA=function(_,c) return c=='Model' end,GetAttribute=function() return 'Other' end,FindFirstChild=function() return nil end}
+local sleeve=part('sleeve',clothing); local misc=part('misc',other)
+local vm={GetChildren=function() return {clothing,other} end,GetDescendants=function() return {sleeve,misc} end,FindFirstChild=function() return nil end}
+local camera={FindFirstChild=function(_,n) if n=='ViewModel' then return vm end end}; local Workspace={CurrentCamera=camera}
+local time=1; local os={clock=function() return time end}; local cb; local Library={Connection=function(_,_,f) cb=f end}; local RunService={Heartbeat={}}
+''', fragment('local vmStyle = {arms = false', '-- Backtrack viewmodel highlight') + '\n' + fragment('deltaVisuals:Toggle({Name = "Arm chams"', '-- Backtrack local-character chams:'), '''
+callbacks.vm_remove_clothing(true); cb(); assert(sleeve.LocalTransparencyModifier==1 and misc.LocalTransparencyModifier==0.2)
+callbacks.vm_remove_clothing(false); time=2; cb(); assert(sleeve.LocalTransparencyModifier==0.2 and sleeve.TextureID=='tex')
+''')

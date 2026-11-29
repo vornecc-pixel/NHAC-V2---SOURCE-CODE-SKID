@@ -10101,7 +10101,7 @@ deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Dec
 
 -- Project Delta viewmodels use textured meshes and SurfaceAppearance. Suppress
 -- those assets locally while chams are active, and restore them on disable.
-local vmStyle = {arms = false, gun = false, hideArms = false, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
+local vmStyle = {arms = false, gun = false, hideArms = false, removeClothing = false, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
 local vmParts, vmSurfaces = {}, {}
 local function restoreVmPart(part, saved)
     pcall(function()
@@ -10155,6 +10155,7 @@ do
 end
 deltaVisuals:Toggle({Name = "Arm chams", Flag = "vm_arm_chams", Callback = function(v) vmStyle.arms = v end})
 deltaVisuals:Toggle({Name = "Gun chams", Flag = "vm_gun_chams", Callback = function(v) vmStyle.gun = v end})
+deltaVisuals:Toggle({Name = "Remove viewmodel clothing", Flag = "vm_remove_clothing", Callback = function(v) vmStyle.removeClothing = v end})
 deltaVisuals:Toggle({Name = "Hide arms", Flag = "vm_hide_arms", Callback = function(v) vmStyle.hideArms = v end})
 deltaVisuals:Label({Message = "Arm color"}):ColorPicker({Flag = "vm_arm_color", Default = vmStyle.armColor, Callback = function(v) vmStyle.armColor = v end})
 deltaVisuals:Label({Message = "Gun color"}):ColorPicker({Flag = "vm_gun_color", Default = vmStyle.gunColor, Callback = function(v) vmStyle.gunColor = v end})
@@ -10167,11 +10168,19 @@ Library:Connection(RunService.Heartbeat, function()
     lastVmStyle = os.clock()
     local camera = Workspace.CurrentCamera
     local vm = camera and (camera:FindFirstChild("ViewModel") or camera:FindFirstChildOfClass("Model"))
-    local active = vm and (vmStyle.arms or vmStyle.gun or vmStyle.hideArms)
+    local active = vm and (vmStyle.arms or vmStyle.gun or vmStyle.hideArms or vmStyle.removeClothing)
     if not active then restoreVmParts(); return end
     local item = vm:FindFirstChild("Item")
     local excluded = {Muzzle=true, SightMark=true, AimPart=true, SmokePart=true, FirePoint=true, Flash=true, Flame=true}
-    local desiredParts, desiredSurfaces = {}, {}
+    local desiredParts, desiredSurfaces, clothing = {}, {}, {}
+    if vmStyle.removeClothing then
+        for _, model in ipairs(vm:GetChildren()) do
+            if model:IsA("Model") then
+                local itemType = model:GetAttribute("ItemType")
+                if itemType == "Shirt" or itemType == "Gloves" then clothing[model] = true end
+            end
+        end
+    end
     for _, part in ipairs(vm:GetDescendants()) do
         if part:IsA("BasePart") then
             local gun = item and (part == item or part:IsDescendantOf(item)) and not excluded[part.Name] and part.Transparency < 1
@@ -10179,8 +10188,10 @@ Library:Connection(RunService.Heartbeat, function()
             local container = part.Parent
             local shirt = container and container:IsA("Model") and (container:FindFirstChild("LL") or container:FindFirstChild("LH"))
             local arm = not gun and (name:find("arm", 1, true) or name:find("hand", 1, true) or shirt)
-            local tint = gun and vmStyle.gun or arm and vmStyle.arms and not vmStyle.hideArms
-            local hide = arm and vmStyle.hideArms
+            local clothingPart = false
+            for model in pairs(clothing) do if part:IsDescendantOf(model) then clothingPart = true; break end end
+            local hide = (arm and vmStyle.hideArms) or clothingPart
+            local tint = not hide and (gun and vmStyle.gun or arm and vmStyle.arms)
             if tint or hide then
                 desiredParts[part] = true
                 if not vmParts[part] then vmParts[part] = {color = part.Color, material = part.Material, transparency = part.LocalTransparencyModifier, texture = part:IsA("MeshPart") and part.TextureID or nil} end
@@ -10208,6 +10219,69 @@ Library:Connection(RunService.Heartbeat, function()
         end
     end
 end, "viewmodel appearance")
+
+-- Backtrack local-character chams: direct body meshes and ItemType clothing
+-- meshes only. Saved values are restored independently on respawn/disable.
+do
+    local selfChams = {enabled = false, removeClothing = false, material = "ForceField", color = Color3.fromRGB(255, 98, 127), transparency = 0.5, parts = {}, surfaces = {}}
+    state.selfChams = selfChams
+    function selfChams.restorePart(part, saved)
+        pcall(function()
+            if part.Parent then
+                for property, value in pairs(saved.original) do
+                    if part[property] == saved.applied[property] then part[property] = value end
+                end
+            end
+        end)
+        selfChams.parts[part] = nil
+    end
+    function selfChams.restoreSurface(surface, parent)
+        pcall(function() if surface.Parent == nil and parent.Parent then surface.Parent = parent end end)
+        selfChams.surfaces[surface] = nil
+    end
+    function selfChams.clear()
+        for part, saved in pairs(selfChams.parts) do selfChams.restorePart(part, saved) end
+        for surface, parent in pairs(selfChams.surfaces) do selfChams.restoreSurface(surface, parent) end
+    end
+    function selfChams.update(character)
+        if not selfChams.enabled or not character or not character.Parent then selfChams.clear(); return end
+        local eligible, desiredSurfaces = {}, {}
+        local function apply(part, clothing)
+            if not part:IsA("MeshPart") or part.Name == "FaceHitBox" or part.Name == "HeadTopHitBox" then return end
+            eligible[part] = true
+            pcall(function()
+                local saved = selfChams.parts[part]
+                if not saved then saved = {original = {}, applied = {}}; selfChams.parts[part] = saved end
+                local values = {Material = Enum.Material[selfChams.material] or Enum.Material.ForceField, Color = selfChams.color, LocalTransparencyModifier = clothing and selfChams.removeClothing and 1 or selfChams.transparency}
+                for property, value in pairs(values) do
+                    local current = part[property]
+                    if saved.applied[property] == nil or current ~= saved.applied[property] then saved.original[property] = current end
+                    part[property], saved.applied[property] = value, value
+                end
+                local surface = part:FindFirstChildOfClass("SurfaceAppearance")
+                if surface then selfChams.surfaces[surface] = part; surface.Parent = nil end
+                for detached, parent in pairs(selfChams.surfaces) do if parent == part then desiredSurfaces[detached] = true end end
+            end)
+        end
+        for _, child in ipairs(character:GetChildren()) do
+            if child:IsA("MeshPart") then apply(child, false)
+            elseif child:IsA("Model") and child:GetAttribute("ItemType") then
+                for _, part in ipairs(child:GetChildren()) do apply(part, true) end
+            end
+        end
+        for part, saved in pairs(selfChams.parts) do if not eligible[part] then selfChams.restorePart(part, saved) end end
+        for surface, parent in pairs(selfChams.surfaces) do if not desiredSurfaces[surface] then selfChams.restoreSurface(surface, parent) end end
+    end
+    deltaVisuals:Toggle({Name = "Self chams (local)", Flag = "self_chams", Callback = function(v) selfChams.enabled = v; if not v then selfChams.clear() end end})
+    deltaVisuals:Toggle({Name = "Self chams hide equipped clothing", Flag = "self_remove_clothing", Callback = function(v) selfChams.removeClothing = v end})
+    deltaVisuals:Dropdown({Name = "Self chams material", Flag = "self_chams_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "ForceField", Callback = function(v) selfChams.material = v end})
+    deltaVisuals:Label({Message = "Self chams color"}):ColorPicker({Flag = "self_chams_color", Default = selfChams.color, Callback = function(v) selfChams.color = v end})
+    deltaVisuals:Slider({Name = "Self chams transparency", Flag = "self_chams_transparency", Min = 0, Max = 99, Default = 50, Ending = "%", Callback = function(v) selfChams.transparency = v / 100 end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not selfChams.enabled or os.clock() - (selfChams.last or 0) < 0.2 then return end
+        selfChams.last = os.clock(); selfChams.update(Client.Character)
+    end, "self material chams")
+end
 
 -- Suppress matching viewmodel muzzle effects without destroying instances.
 local muzzleHidden = false
@@ -11980,6 +12054,7 @@ Library.Unload = function(self)
     restoreWalkSpeed()
     restoreVisualProperties()
     if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
+    if state.selfChams then state.selfChams.enabled = false; state.selfChams.clear() end
     restoreWorldSettings()
     if state.extraLighting then state.extraLighting.clear() end
     if state.terrainPalette then state.terrainPalette.clear() end

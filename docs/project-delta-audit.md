@@ -240,3 +240,18 @@ Focused mocks cover forwarding, scope, rate limiting and cancellation. The
 actual Consume location, server behavior and hook interactions still need live
 Roblox testing; this narrower scope may exclude a legitimate game remote.
 Full integration and the reported damage-registration issue remain unverified.
+
+## Local appearance follow-up
+
+Added Backtrack-inspired local self material chams for direct character
+MeshParts and equipped ItemType model meshes, with color, material,
+transparency, and an option to hide those equipped clothing meshes. Hitboxes
+are excluded; material/color/local transparency and detached surface
+appearances are restored on disable, character replacement or unload, while
+external property changes are preserved when detected. This does not replace
+or clear Shirt/Pants templates, so it is not full clothing-removal parity.
+Added viewmodel clothing hiding for Shirt/Gloves ItemType models through the
+existing reversible viewmodel manager, independent of hiding all arms. Mocks
+cover filtering, restoration, external updates and respawn; actual viewmodel
+and character structures and appearance are unverified in Roblox. Integration
+and the reported damage-registration issue remain incomplete/unverified.
