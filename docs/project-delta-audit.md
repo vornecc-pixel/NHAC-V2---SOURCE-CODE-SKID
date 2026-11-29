@@ -217,3 +217,13 @@ request. These utilities only report attempts, not successful detonation or
 vehicle relocation. Executor APIs, game paths and server behavior require
 live verification; the UAZ requests can affect server state and should be used
 only intentionally. Integration remains incomplete.
+
+## Hitmarker customization
+
+Added configurable cross, plus, box and diamond marker shapes, color, size,
+lifetime and screen-center or confirmed hit-location placement. The latter
+projects the existing client-confirmed feedback position and hides when it is
+off-screen; it does not establish server damage registration. Geometry,
+projection and fading are covered by focused mocks. Roblox Drawing behavior,
+feedback timing and the previously reported damage issue remain unverified in
+game. Full source integration remains incomplete.

@@ -11011,7 +11011,8 @@ end, "client skin display")
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
     pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100,
-    impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {}}
+    impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {},
+    markerStyle = "Cross", markerPosition = "Screen center", markerSize = 1, markerDuration = 0.25, markerColor = Color3.new(1, 1, 1)}
 local hitLogHook
 local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
@@ -11030,7 +11031,7 @@ local function clearFeedback()
     table.clear(feedback.impactActive)
     for _, line in ipairs(markerLines) do line.Visible = false end
     for _, line in ipairs(markerOutline) do line.Visible = false end
-    feedback.lastMarker = 0
+    feedback.lastMarker, feedback.markerWorldPosition = 0, nil
 end
 local function addFeedback(entry, confirmed)
     if not drawingSupported or not feedback.logs then return end
@@ -11101,6 +11102,17 @@ hitFeedback:Dropdown({Name = "Hit impact material", Flag = "hit_impact_material"
 hitFeedback:Label({Message = "Hit impact color"}):ColorPicker({Flag = "hit_impact_color", Default = feedback.impactColor, Callback = function(v) feedback.impactColor = v end})
 hitFeedback:Slider({Name = "Hit impact lifetime", Flag = "hit_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) feedback.impactLifetime = v end})
 hitFeedback:Slider({Name = "Hit impact opacity", Flag = "hit_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.impactOpacity = v / 100 end})
+hitFeedback:Dropdown({Name = "Hitmarker shape", Flag = "hitmarker_shape", Content = {"Cross", "Plus", "Box", "Diamond"}, Default = "Cross", Callback = function(v) feedback.markerStyle = v end})
+hitFeedback:Dropdown({Name = "Hitmarker position", Flag = "hitmarker_position", Content = {"Screen center", "Hit location"}, Default = "Screen center", Callback = function(v) feedback.markerPosition = v end})
+hitFeedback:Slider({Name = "Hitmarker size", Flag = "hitmarker_size", Min = 0.5, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.markerSize = v end})
+hitFeedback:Slider({Name = "Hitmarker lifetime", Flag = "hitmarker_lifetime", Min = 0.1, Max = 2, Decimal = 0.1, Default = 0.25, Callback = function(v) feedback.markerDuration = v end})
+hitFeedback:Label({Message = "Hitmarker color"}):ColorPicker({Flag = "hitmarker_color", Default = feedback.markerColor, Callback = function(v) feedback.markerColor = v end})
+function feedback.markerSegments(style, scale)
+    if style == "Box" then return {{-1,-1,1,-1}, {1,-1,1,1}, {1,1,-1,1}, {-1,1,-1,-1}}, 9 * scale end
+    if style == "Diamond" then return {{0,-1,1,0}, {1,0,0,1}, {0,1,-1,0}, {-1,0,0,-1}}, 11 * scale end
+    if style == "Plus" then return {{-1,0,-0.45,0}, {1,0,0.45,0}, {0,-1,0,-0.45}, {0,1,0,0.45}}, 11 * scale end
+    return {{-1,-1,-0.45,-0.45}, {1,-1,0.45,-0.45}, {-1,1,-0.45,0.45}, {1,1,0.45,0.45}}, 11 * scale
+end
 hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
 hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
 hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
@@ -11111,7 +11123,7 @@ Library:Connection(game.DescendantAdded, function(object)
     if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
     local entry = table.remove(feedback.pending, 1)
     if entry then
-        addFeedback(entry, true); feedback.lastMarker = os.clock()
+        addFeedback(entry, true); feedback.lastMarker, feedback.markerWorldPosition = os.clock(), entry.position
         if feedback.impacts and entry.position then
             local marker = Instance.new("Part")
             marker.Name, marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = "OvertonightHitImpact", true, false, false, false
@@ -11168,16 +11180,23 @@ Library:Connection(RunService.RenderStepped, function()
         end
     end
     local camera = Workspace.CurrentCamera
-    local showing = feedback.marker and camera and now - feedback.lastMarker < 0.25
-    local directions = {Vector2.new(-1,-1), Vector2.new(1,-1), Vector2.new(-1,1), Vector2.new(1,1)}
+    local age = now - feedback.lastMarker
+    local showing = feedback.marker and camera and feedback.lastMarker > 0 and age < feedback.markerDuration
+    local center = camera and camera.ViewportSize / 2
+    if showing and feedback.markerPosition == "Hit location" and feedback.markerWorldPosition then
+        local point, onScreen = camera:WorldToViewportPoint(feedback.markerWorldPosition)
+        if onScreen and point.Z > 0 then center = Vector2.new(point.X, point.Y) else showing = false end
+    end
+    local segments, scale = feedback.markerSegments(feedback.markerStyle, feedback.markerSize * (1 + age * 4))
     for i, line in ipairs(markerLines) do
         line.Visible = not not showing
         markerOutline[i].Visible = not not showing
         if showing then
-            local center = camera.ViewportSize / 2
-            local scale = 1 + (now - feedback.lastMarker) * 4
-            line.From, line.To = center + directions[i] * (5 * scale), center + directions[i] * (11 * scale)
-            line.Transparency = math.clamp(1 - (now - feedback.lastMarker) / 0.25, 0, 1)
+            local segment = segments[i]
+            line.From = center + Vector2.new(segment[1] * scale, segment[2] * scale)
+            line.To = center + Vector2.new(segment[3] * scale, segment[4] * scale)
+            line.Color = feedback.markerColor
+            line.Transparency = math.clamp(1 - age / feedback.markerDuration, 0, 1)
             markerOutline[i].From, markerOutline[i].To, markerOutline[i].Transparency = line.From, line.To, line.Transparency
         end
     end

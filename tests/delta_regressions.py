@@ -946,3 +946,26 @@ local notices={}; local Library={Notify=function(_,o) table.insert(notices,o.Mes
 local u=state.uazUtility; assert(u.select(root).model==near); controls.uaz_selection('Farthest'); assert(u.select(root).model==far); controls.uaz_selection('Nearest')
 u.run(); assert(#events==5 and events[1]=='Enter' and events[2]=='Enter' and events[3]=='exit' and events[4]=='Exit' and events[5]=='exit' and not u.busy and notices[1]:find('unknown'))
 ''')
+
+run('hitmarker shapes and world projection', '''
+local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
+''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Slider({Name = "Hit star count"'), '''
+local c,scale=feedback.markerSegments('Cross',1); assert(#c==4 and scale==11 and c[1][1]==-1)
+local b=feedback.markerSegments('Box',1); assert(b[1][1]==-1 and b[1][3]==1 and b[2][2]==-1)
+local d=feedback.markerSegments('Diamond',2); assert(d[1][1]==0 and d[1][2]==-1)
+''')
+
+run('hitmarker render projects confirmed location and fades', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y},vec) end; vec.__div=function(a,b) return setmetatable({X=a.X/b,Y=a.Y/b},vec) end
+local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}
+local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
+local function addFeedback() end; local function removeLog() end
+local markerLines,markerOutline={{},{},{},{}},{{},{},{},{}}
+local visible=true; local camera={ViewportSize=Vector2.new(800,600),WorldToViewportPoint=function() return {X=500,Y=250,Z=1},visible end}; local Workspace={CurrentCamera=camera}
+local now=10.25; local os={clock=function() return now end}; local callback; local RunService={RenderStepped={}}; local Library={Connection=function(_,_,f) callback=f end}
+''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Slider({Name = "Hit star count"') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local now = os.clock()\n    for i = #feedback.pending', '\nlocal watchedGuis ='), '''
+callback(); assert(markerLines[1].Visible and markerLines[1].Color=='white' and markerLines[1].Transparency==0.75 and markerLines[1].From.X==478)
+visible=false; callback(); assert(not markerLines[1].Visible)
+feedback.markerPosition='Screen center'; callback(); assert(markerLines[1].Visible and markerLines[1].From.X==378)
+now=11.1; callback(); assert(not markerLines[1].Visible)
+''')
