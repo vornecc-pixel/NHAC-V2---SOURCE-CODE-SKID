@@ -2296,7 +2296,7 @@ do -- Library
         local MultiBox = {
             Open = false,
             Hover = false,
-            Items = Options.Content,
+            Items = {},
             Scrollable = false,
             Value = {},
             SelectedOrder = {},
@@ -2469,13 +2469,22 @@ do -- Library
         do -- Functions
             function MultiBox:Set(Values)
                 if type(Values) ~= "table" then return end
+                if Options.Dynamic then
+                    MultiBox.Pending = {}
+                    for _, value in ipairs(Values) do
+                        if type(value) == "string" and not MultiBox.AllItems[value] then MultiBox.Pending[value] = true end
+                    end
+                end
                 for name, item in pairs(MultiBox.AllItems) do
                     if table.find(Values, name) then item:Activate() else item:Deactivate() end
                 end
             end
             --
             function MultiBox:Get()
-                return MultiBox.Value
+                if not Options.Dynamic or not MultiBox.Pending then return MultiBox.Value end
+                local result = table.clone(MultiBox.Value)
+                for value in pairs(MultiBox.Pending) do table.insert(result, value) end
+                return result
             end
             --
             function MultiBox:SetVisible(Bool)
@@ -2497,6 +2506,8 @@ do -- Library
             end
             --
             function MultiBox:AddValue(Value)
+                if MultiBox.AllItems[Value] then return end
+                if not table.find(Options.Content, Value) then table.insert(Options.Content, Value) end
                 local Item = {
                     Active = false,
                     Hovering = false,
@@ -2658,6 +2669,10 @@ do -- Library
                     Item:SelectItem(Value)
                 else
                     MultiBox.Items[Value] = false
+                end
+                if MultiBox.Pending and MultiBox.Pending[Value] then
+                    MultiBox.Pending[Value] = nil
+                    Item:Activate()
                 end
             end
             --
@@ -6836,6 +6851,7 @@ do -- Library
                 --
                 local Dropdown = Library:MultiBox({
                     Default = Options.Default,
+                    Dynamic = Options.Dynamic,
                     Name = Options.Name,
                     Content = Options.Content,
                     MainUI = Outline,
@@ -7854,6 +7870,9 @@ local function removeShapes(player)
         for _, object in ipairs(item) do pcall(function() object:Remove() end) end
     end
     for _, object in ipairs(shapes.healthSegments or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.boxGradient or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.fillGradient or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.boxGlow or {}) do pcall(function() object:Remove() end) end
     if shapes.chams then shapes.chams:Destroy() end
     playerShapes[player] = nil
 end
@@ -7920,6 +7939,65 @@ function state.updateHealthGradient(shapes, enabled, ratio)
     end
 end
 
+-- A limited set of reusable Drawing objects approximates Backtrack's box
+-- gradients without introducing an additional ScreenGui or per-frame objects.
+function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
+    local steps = 12
+    if boxOn and not shapes.boxGradient then
+        shapes.boxGradient = {}
+        for i = 1, steps * 2 + 2 do shapes.boxGradient[i] = drawing("Line", {Visible = false, Thickness = 1, ZIndex = 3}) end
+    end
+    if fillOn and not shapes.fillGradient then
+        shapes.fillGradient = {}
+        for i = 1, steps do shapes.fillGradient[i] = drawing("Square", {Visible = false, Filled = true, ZIndex = 1}) end
+    end
+    if shapes.boxGradient then
+        for _, line in ipairs(shapes.boxGradient) do line.Visible = not not boxOn end
+        if boxOn then
+            for i = 1, steps do
+                local y1, y2 = pos.Y + size.Y * (i - 1) / steps, pos.Y + size.Y * i / steps
+                local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / steps)
+                local left, right = shapes.boxGradient[i * 2 - 1], shapes.boxGradient[i * 2]
+                left.From, left.To = Vector2.new(pos.X, y1), Vector2.new(pos.X, y2)
+                right.From, right.To = Vector2.new(pos.X + size.X, y1), Vector2.new(pos.X + size.X, y2)
+                left.Color, right.Color, left.Transparency, right.Transparency = color, color, state.espBoxAlpha, state.espBoxAlpha
+            end
+            local top, bottom = shapes.boxGradient[steps * 2 + 1], shapes.boxGradient[steps * 2 + 2]
+            top.From, top.To = Vector2.new(pos.X, pos.Y), Vector2.new(pos.X + size.X, pos.Y)
+            bottom.From, bottom.To = Vector2.new(pos.X, pos.Y + size.Y), Vector2.new(pos.X + size.X, pos.Y + size.Y)
+            top.Color, bottom.Color, top.Transparency, bottom.Transparency = state.espBoxGradientTop, state.espBoxGradientBottom, state.espBoxAlpha, state.espBoxAlpha
+        end
+    end
+    if shapes.fillGradient then
+        for i, strip in ipairs(shapes.fillGradient) do
+            strip.Visible = not not fillOn
+            if fillOn then
+                strip.Position = Vector2.new(pos.X, pos.Y + size.Y * (i - 1) / steps)
+                strip.Size = Vector2.new(size.X, size.Y / steps + 0.5)
+                strip.Color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / steps)
+                strip.Transparency = state.espFillAlpha
+            end
+        end
+    end
+end
+
+function state.updateEspBoxGlow(shapes, enabled, pos, size)
+    if enabled and not shapes.boxGlow then
+        shapes.boxGlow = {}
+        for i = 1, 5 do shapes.boxGlow[i] = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 1}) end
+    end
+    if not shapes.boxGlow then return end
+    for i, glow in ipairs(shapes.boxGlow) do
+        glow.Visible = not not enabled
+        if enabled then
+            local spread = i * (state.espBoxGlowSize or 5) / 5
+            glow.Position, glow.Size = Vector2.new(pos.X - spread, pos.Y - spread), Vector2.new(size.X + spread * 2, size.Y + spread * 2)
+            glow.Color = state.espBoxGlowColor
+            glow.Transparency = math.clamp((state.espBoxGlowOpacity or 0.5) * (1 - (i - 1) / 5), 0, 1)
+        end
+    end
+end
+
 local function removePlayer(player)
     removeShapes(player)
     local entry = overlay[player]
@@ -7933,6 +8011,10 @@ local function addPlayer(player)
     overlay[player] = {
         name = drawing("Text", {Center = true, Visible = false}),
         secondaryName = drawing("Text", {Center = true, Visible = false}),
+        flagKd = drawing("Text", {Center = false, Visible = false}),
+        flagVisible = drawing("Text", {Center = false, Visible = false}),
+        flagDesync = drawing("Text", {Center = false, Visible = false}),
+        flagTransparent = drawing("Text", {Center = false, Visible = false}),
         distance = drawing("Text", {Center = true, Visible = false}),
         weapon = drawing("Text", {Center = true, Visible = false}),
         health = drawing("Text", {Center = false, Visible = false}),
@@ -9034,6 +9116,21 @@ visual:Toggle({Name = "Filled boxes", Flag = "esp_box_fill", Callback = function
 visual:Toggle({Name = "Box outline", Flag = "esp_box_outline", Callback = function(v) state.espBoxOutline = v end})
 visual:Slider({Name = "Box opacity", Flag = "esp_box_alpha", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espBoxAlpha = v / 100 end})
 visual:Slider({Name = "Box fill opacity", Flag = "esp_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) state.espFillAlpha = v / 100 end})
+do
+    state.espBoxGradientTop, state.espBoxGradientBottom = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+    state.espFillGradientTop, state.espFillGradientBottom = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+    visual:Toggle({Name = "Gradient box", Flag = "esp_box_gradient", Callback = function(v) state.espBoxGradient = v end})
+    visual:Toggle({Name = "Gradient box fill", Flag = "esp_fill_gradient", Callback = function(v) state.espFillGradient = v end})
+    state.espBoxGlowColor = Color3.new(1, 1, 1)
+    visual:Toggle({Name = "Box glow", Flag = "esp_box_glow", Callback = function(v) state.espBoxGlow = v end})
+    visual:Slider({Name = "Box glow size", Flag = "esp_box_glow_size", Min = 1, Max = 15, Default = 5, Callback = function(v) state.espBoxGlowSize = v end})
+    visual:Slider({Name = "Box glow opacity", Flag = "esp_box_glow_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) state.espBoxGlowOpacity = v / 100 end})
+    visual:Label({Message = "Box glow color"}):ColorPicker({Flag = "esp_box_glow_color", Default = state.espBoxGlowColor, Callback = function(v) state.espBoxGlowColor = v end})
+    for _, spec in ipairs({{"Box top", "espBoxGradientTop"}, {"Box bottom", "espBoxGradientBottom"}, {"Fill top", "espFillGradientTop"}, {"Fill bottom", "espFillGradientBottom"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Label({Message = label .. " gradient"}):ColorPicker({Flag = "esp_gradient_" .. key, Default = state[key], Callback = function(v) state[key] = v end})
+    end
+end
 visual:Toggle({Name = "Health bar", Flag = "esp_health_bar", Callback = function(v) state.espHealthBar = v end})
 visual:Slider({Name = "Health bar thickness", Flag = "esp_health_thickness", Min = 1, Max = 10, Default = 2, Callback = function(v) state.espHealthThickness = v end})
 visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) state.espSkeleton = v end})
@@ -9075,12 +9172,52 @@ end})
 visual:Slider({Name = "Font size", Flag = "esp_size", Min = 10, Max = 30, Default = 14, Callback = function(v) state.fontSize = v end})
 visual:Slider({Name = "Render distance", Flag = "esp_range", Min = 50, Max = 3000, Default = 1000, Callback = function(v) state.maxDistance = v end})
 visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 20, Max = 500, Default = 50, Callback = function(v) state.refresh = v / 1000 end})
+visual:Dropdown({Name = "Box sizing", Flag = "esp_box_sizing", Content = {"Legacy", "Static", "Dynamic"}, Default = "Legacy", Callback = function(v) state.espBoxSizing = v end})
+visual:Slider({Name = "Static box width", Flag = "esp_static_width", Min = 2, Max = 4, Decimal = 0.1, Default = 3.6, Callback = function(v) state.espStaticWidth = v end})
+visual:Slider({Name = "Static box height", Flag = "esp_static_height", Min = 5, Max = 6, Decimal = 0.1, Default = 5, Callback = function(v) state.espStaticHeight = v end})
+visual:Slider({Name = "Dynamic box padding", Flag = "esp_dynamic_padding", Min = 0.7, Max = 2, Decimal = 0.01, Default = 1, Callback = function(v) state.espDynamicPadding = v end})
+-- Backtrack's static projection and dynamic projected extremities; legacy stays default.
+function state.espBoundingBox(camera, character, root)
+    if state.espBoxSizing == "Static" then
+        local sizeY = state.espStaticHeight or 5
+        local top, vt = camera:WorldToViewportPoint(root.Position + Vector3.new(0, sizeY / 2, 0))
+        local bottom, vb = camera:WorldToViewportPoint(root.Position - Vector3.new(0, sizeY / 2, 0))
+        if not vt or not vb or top.Z <= 0 or bottom.Z <= 0 then return nil end
+        local height = math.max(4, math.abs(top.Y - bottom.Y) * 1.2)
+        local width = math.max(1, height * (state.espStaticWidth or 3.6) / sizeY)
+        return Vector2.new((top.X + bottom.X - width) / 2, (top.Y + bottom.Y - height) / 2 + 2), Vector2.new(width, height)
+    elseif state.espBoxSizing == "Dynamic" then
+        local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+        for _, name in ipairs({"HeadTopHitBox", "Head", "LeftUpperArm", "RightUpperArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand"}) do
+            local part = character:FindFirstChild(name)
+            if part and part:IsA("BasePart") then
+                local half = part.Size * (0.5 * (state.espDynamicPadding or 1))
+                for _, x in ipairs({-1, 1}) do for _, y in ipairs({-1, 1}) do for _, z in ipairs({-1, 1}) do
+                    local point, visible = camera:WorldToViewportPoint(part.CFrame:PointToWorldSpace(Vector3.new(half.X*x, half.Y*y, half.Z*z)))
+                    if visible and point.Z > 0 then minX, minY, maxX, maxY = math.min(minX,point.X), math.min(minY,point.Y), math.max(maxX,point.X), math.max(maxY,point.Y) end
+                end end end
+            end
+        end
+        if minX == math.huge then return nil end
+        return Vector2.new(minX, minY), Vector2.new(math.max(1, maxX - minX), math.max(4, maxY - minY))
+    end
+    return nil
+end
+visual:Dropdown({Name = "Distance unit", Flag = "esp_distance_unit", Content = {"Meters", "Studs"}, Default = "Meters", Callback = function(v) state.espDistanceUnit = v end})
+visual:Toggle({Name = "Show distance unit", Flag = "esp_distance_suffix", Default = true, Callback = function(v) state.espDistanceSuffix = v end})
+function state.formatEspDistance(distance)
+    local meters = state.espDistanceUnit ~= "Studs"
+    local value = math.floor(distance * (meters and 0.333 or 1))
+    local suffix = state.espDistanceSuffix == false and "" or (meters and "m" or "st")
+    return tostring(value) .. suffix
+end
 
 -- Pin.Reta exposes independent opacity and colors for ESP components. Keep
 -- the existing global color as the default; per-component colors are opt-in.
 do
     state.espStyles = {
         name = {opacity = 1}, secondaryName = {opacity = 1}, distance = {opacity = 1}, weapon = {opacity = 1}, health = {opacity = 1},
+        flagKd = {opacity = 1}, flagVisible = {opacity = 1}, flagDesync = {opacity = 1}, flagTransparent = {opacity = 1},
         skeleton = {opacity = 1}, boxOutline = {opacity = 1, color = Color3.new(0, 0, 0)},
         box = {}, boxFill = {}, chamsFill = {}, chamsOutline = {color = Color3.new(1, 1, 1)},
         healthTop = {color = Color3.fromRGB(0, 255, 0)}, healthBottom = {color = Color3.fromRGB(255, 0, 0)},
@@ -9105,6 +9242,16 @@ do
         state.espStyles[key].color = default
         visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = default, Callback = function(v) state.espStyles[key].color = v end})
     end
+    for _, spec in ipairs({{"K/D flag", "flagKd"}, {"Visible flag", "flagVisible"}, {"Position difference flag", "flagDesync"}, {"Transparent head flag", "flagTransparent"}}) do
+        local label, key = spec[1], spec[2]
+        local style = state.espStyles[key]
+        style.color, style.outline, style.outlineColor, style.visibleOutlineColor = Color3.new(1, 1, 1), true, Color3.new(0, 0, 0), Color3.new(0, 0, 0)
+        visual:Toggle({Name = label, Flag = "esp_" .. key, Callback = function(v) style.enabled = v end})
+        visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = style.color, Callback = function(v) style.color = v end})
+        visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    end
+    visual:Slider({Name = "Position difference threshold", Flag = "esp_desync_threshold", Min = 1, Max = 50, Default = 3, Callback = function(v) state.espDesyncThreshold = v end})
+    visual:Toggle({Name = "Health number when damaged only", Flag = "esp_health_damaged", Callback = function(v) state.espHealthDamagedOnly = v end})
     visual:Toggle({Name = "Visible-target outline colors", Flag = "esp_visible_outline", Callback = function(v) state.espVisibleOutline = v end})
     for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}, {"Box", "boxOutline"}}) do
         local label, key = spec[1], spec[2]
@@ -9193,6 +9340,60 @@ do
         end
     end, "player material chams")
     Library:Connection(Players.PlayerRemoving, runtime.restore, "player material chams cleanup")
+end
+
+-- Backtrack world categories and Pin.Reta corpse-specific settings.
+do
+    local section = Visuals:Section({Name = "World ESP", Side = "Right", Fill = true})
+    local styles = {
+        corpse = {enabled = false, name = true, distance = false, outline = false, color = Color3.fromRGB(0, 255, 0), opacity = 1},
+        item = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        vehicle = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        exit = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+    }
+    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), highlightSelf = false}
+    section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
+    for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
+        local label, key = spec[1], spec[2]
+        local style = styles[key]
+        if key ~= "corpse" then section:Toggle({Name = label .. " ESP", Flag = "world_esp_" .. key, Callback = function(v) style.enabled = v end}) end
+        section:Toggle({Name = label .. " name", Flag = "world_name_" .. key, Default = true, Callback = function(v) style.name = v end})
+        section:Toggle({Name = label .. " distance", Flag = "world_distance_" .. key, Callback = function(v) style.distance = v end})
+        section:Toggle({Name = label .. " outline", Flag = "world_outline_" .. key, Default = style.outline, Callback = function(v) style.outline = v end})
+        section:Label({Message = label .. " color"}):ColorPicker({Flag = "world_color_" .. key, Default = style.color, Callback = function(v) style.color = v end})
+        style.outlineColor = Color3.new(0, 0, 0)
+        section:Label({Message = label .. " outline color"}):ColorPicker({Flag = "world_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+        section:Slider({Name = label .. " opacity", Flag = "world_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    end
+    section:Toggle({Name = "Highlight own corpse", Flag = "world_corpse_self", Callback = function(v) state.worldEsp.highlightSelf = v end})
+    section:Label({Message = "Own corpse color"}):ColorPicker({Flag = "world_corpse_self_color", Default = state.worldEsp.selfColor, Callback = function(v) state.worldEsp.selfColor = v end})
+    function state.worldEsp.mark(object, kind, camera, seen)
+        local style = styles[kind]
+        if not style or not object.Parent then return end
+        local position
+        if object:IsA("BasePart") then position = object.Position
+        elseif object:IsA("Model") then
+            local ok, pivot = pcall(function() return object:GetPivot() end)
+            if ok and pivot then position = pivot.Position end
+        end
+        if not position then return end
+        seen[object] = true
+        local text = worldOverlay[object]
+        if not text then text = drawing("Text", {Center = true, Visible = false}); worldOverlay[object] = text end
+        local point, onScreen = camera:WorldToViewportPoint(position)
+        local distance = (camera.CFrame.Position - position).Magnitude
+        text.Visible = (style.name or style.distance) and onScreen and point.Z > 0 and distance <= state.worldEsp.range
+        if not text.Visible then return end
+        local name = kind == "corpse" and (object.Name .. "'s corpse") or kind == "exit" and "Exit" or kind == "heli" and "MI24V" or object.Name
+        local label = style.name and name or ""
+        if style.distance then label ..= (label ~= "" and " [" or "") .. state.formatEspDistance(distance) .. (label ~= "" and "]" or "") end
+        local own = kind == "corpse" and state.worldEsp.highlightSelf and object.Name == Client.Name
+        text.Text, text.Position = label, Vector2.new(point.X, point.Y)
+        text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, style.opacity
+        text.Size, text.Outline, text.Font = state.fontSize, style.outline, state.espFont
+        pcall(function() text.OutlineColor = style.outlineColor end)
+    end
 end
 
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
@@ -10228,6 +10429,7 @@ local function createHudPanel(title, x, y, onMove)
     inner.Size, inner.Position = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1)
     inner.BackgroundColor3, inner.BorderColor3, inner.ZIndex, inner.Parent = Color3.fromRGB(27, 27, 27), Color3.fromRGB(55, 55, 55), 101, frame
     local accent = Instance.new("Frame")
+    accent.Name = "PanelAccent"
     accent.Size, accent.Position, accent.BorderSizePixel = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0
     accent.BackgroundColor3, accent.ZIndex, accent.Parent = Library.Theme.Default.Accent, 102, inner
     Library:AddTheme(accent, {BackgroundColor3 = "Accent"})
@@ -10260,7 +10462,30 @@ local function createHudPanel(title, x, y, onMove)
     end, title .. " drag end")
     return frame, header, text, scroll
 end
-local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) state.inventoryX, state.inventoryY = x, y end)
+local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) if state.inventoryDrag ~= false then state.inventoryX, state.inventoryY = x, y end end)
+-- Optional Pin.Reta appearance controls retain the Gamesense theme by default.
+do
+    local appearance = {custom = false, background = Color3.fromRGB(27, 27, 27), border = Color3.fromRGB(55, 55, 55), accent = Library.Theme.Default.Accent, glow = Library.Theme.Default.Accent, intensity = 0}
+    state.inventoryAppearance = appearance
+    local inner, accent = inventoryHeader.Parent, inventoryHeader.Parent:FindFirstChild("PanelAccent")
+    local glow = Instance.new("UIStroke")
+    glow.Color, glow.Transparency, glow.Thickness, glow.Parent = appearance.glow, 1, 1, inventoryPanel
+    function appearance.apply()
+        inner.BackgroundColor3 = appearance.custom and appearance.background or Color3.fromRGB(27, 27, 27)
+        inner.BorderColor3 = appearance.custom and appearance.border or Color3.fromRGB(55, 55, 55)
+        if accent then accent.BackgroundColor3 = appearance.custom and appearance.accent or Library.Theme.Default.Accent end
+        glow.Color = appearance.glow
+        glow.Thickness = math.max(1, appearance.intensity)
+        glow.Transparency = appearance.intensity > 0 and 0.55 or 1
+    end
+    inventorySection:Toggle({Name = "Allow inventory dragging", Flag = "inventory_drag", Default = true, Callback = function(v) state.inventoryDrag = v end})
+    inventorySection:Toggle({Name = "Custom inventory colors", Flag = "inventory_custom_colors", Callback = function(v) appearance.custom = v; appearance.apply() end})
+    for _, spec in ipairs({{"Background", "background"}, {"Border", "border"}, {"Accent", "accent"}, {"Glow", "glow"}}) do
+        local label, key = spec[1], spec[2]
+        inventorySection:Label({Message = "Inventory " .. label .. " color"}):ColorPicker({Flag = "inventory_color_" .. key, Default = appearance[key], Callback = function(v) appearance[key] = v; appearance.apply() end})
+    end
+    inventorySection:Slider({Name = "Inventory glow intensity", Flag = "inventory_glow", Min = 0, Max = 10, Decimal = 0.1, Default = 0, Callback = function(v) appearance.intensity = v; appearance.apply() end})
+end
 
 state.inventoryScaleObject = Instance.new("UIScale")
 state.inventoryScaleObject.Scale, state.inventoryScaleObject.Parent = state.inventoryScale, inventoryPanel
@@ -10395,10 +10620,39 @@ end, "inventory viewer")
 
 -- Search only data the game already replicates. Multiple comma-separated item
 -- names are supported; this is not an authoritative server inventory query.
-local finder = {enabled = false, query = "", x = 20, y = 60, delay = 1, last = 0}
+local finder = {enabled = false, query = "", selected = {}, x = 20, y = 60, delay = 1, last = 0}
 local finderPanel, finderHeader, finderText = createHudPanel("Item finder", finder.x, finder.y, function(x, y) finder.x, finder.y = x, y end)
 inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled", Callback = function(v) finder.enabled = v; finderPanel.Visible = v end})
 inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
+-- Populate incrementally from the game's own item definitions to avoid a
+-- large synchronous UI construction spike. Text search remains available.
+do
+    local activeLibrary = Library
+    local picker = inventorySection:MultiBox({Name = "Items to find", Flag = "finder_items", Content = {}, Default = {}, Dynamic = true, Callback = function(v) finder.selected = v end})
+    local loading = false
+    local function refresh()
+        if loading then return end
+        loading = true
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local list = ReplicatedStorage:FindFirstChild("ItemsList")
+                if not list then warn("[Overtonight] ItemsList not replicated yet; refresh items later"); return end
+                local entries = list:GetChildren()
+                table.sort(entries, function(a, b) return a.Name:lower() < b.Name:lower() end)
+                for index, item in ipairs(entries) do
+                    if getgenv().Library ~= activeLibrary or not activeLibrary.UI.ScreenGUI or not activeLibrary.UI.ScreenGUI.Parent then return end
+                    local props = item:FindFirstChild("ItemProperties")
+                    if item.Name ~= "Lighter" and (not props or props:GetAttribute("ItemType") ~= "Melee") then picker:AddValue(item.Name) end
+                    if index % 20 == 0 then task.wait() end
+                end
+            end)
+            loading = false
+            if not ok then warn("[Overtonight] Item list: " .. tostring(err)) end
+        end)
+    end
+    inventorySection:Button({Name = "Refresh finder item list", Callback = refresh})
+    refresh()
+end
 inventorySection:Slider({Name = "Finder X", Flag = "finder_x", Min = 0, Max = 3000, Default = 20, Callback = function(v) finder.x = v end})
 inventorySection:Slider({Name = "Finder Y", Flag = "finder_y", Min = 0, Max = 2000, Default = 60, Callback = function(v) finder.y = v end})
 Library:Connection(RunService.Heartbeat, function()
@@ -10409,9 +10663,11 @@ Library:Connection(RunService.Heartbeat, function()
         term = term:match("^%s*(.-)%s*$")
         if term ~= "" then table.insert(queries, term) end
     end
+    local selected = {}
+    for _, name in ipairs(finder.selected) do selected[name:lower()] = true end
     local rows = {}
     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
-    if dataPlayers and #queries > 0 then
+    if dataPlayers and (#queries > 0 or next(selected)) then
         for _, player in ipairs(Players:GetPlayers()) do
             if player ~= Client then
                 local data = dataPlayers:FindFirstChild(player.Name)
@@ -10420,11 +10676,11 @@ Library:Connection(RunService.Heartbeat, function()
                 if inv then
                     for _, item in ipairs(inv:GetDescendants()) do
                         local name = item.Name:lower()
-                        for _, term in ipairs(queries) do
-                            if name:find(term, 1, true) and not seen[item.Name] then
-                                seen[item.Name] = true; table.insert(matches, item.Name); break
-                            end
+                        local matched = selected[name] == true
+                        if not matched then
+                            for _, term in ipairs(queries) do if name:find(term, 1, true) then matched = true; break end end
                         end
+                        if matched and not seen[item.Name] then seen[item.Name] = true; table.insert(matches, item.Name) end
                     end
                 end
                 if #matches > 0 then table.sort(matches); table.insert(rows, player.Name .. ": " .. table.concat(matches, ", ")) end
@@ -10434,7 +10690,7 @@ Library:Connection(RunService.Heartbeat, function()
     end
     table.sort(rows)
     finderHeader.Text = "Item finder | replicated only"
-    finderText.Text = #queries == 0 and "Enter item names" or (#rows == 0 and "No matches" or table.concat(rows, "\n"))
+    finderText.Text = #queries == 0 and not next(selected) and "Select items or enter item names" or (#rows == 0 and "No matches" or table.concat(rows, "\n"))
     finderPanel.Position, finderPanel.Visible = UDim2.fromOffset(finder.x, finder.y), true
 end, "replicated inventory finder")
 
@@ -10641,7 +10897,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.label.Visible = state.crosshair and state.crosshairText
         crosshair.label.Position = center + Vector2.new(0, state.crosshairTextOffset + g + r)
         crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, state.crosshairTextSeparate and state.crosshairLabelColor or crosshairColor, state.crosshairFont or 2
-        crosshair.logo.Visible = state.crosshair and state.crosshairLogo
+        crosshair.logo.Visible = not not (state.crosshair and state.crosshairLogo)
         crosshair.logo.Position = center + Vector2.new(0, g + r + 5)
         crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
         crosshair.logo.Transparency = math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
@@ -10673,7 +10929,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
                     objects.name.Visible = state.names
                     objects.secondaryName.Text = state.espRealName and player.DisplayName or player.Name
-                    objects.secondaryName.Visible = state.espBothNames and (not state.names or player.Name ~= player.DisplayName)
+                    objects.secondaryName.Visible = not not (state.espBothNames and (not state.names or player.Name ~= player.DisplayName))
                     local tool = character:FindFirstChildOfClass("Tool")
                     local weaponName = tool and tool.Name
                     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
@@ -10683,15 +10939,31 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local equipped = variables and variables:FindFirstChild("EquippedTool")
                     if equipped and equipped:IsA("ObjectValue") and equipped.Value then weaponName = equipped.Value.Name end
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", state.weapon and weaponName ~= nil
-                    objects.distance.Text, objects.distance.Visible = math.floor(distance * 0.333) .. "m", state.distance
-                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), state.health
-                    if state.espVisibleOutline and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
+                    objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), state.distance
+                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), state.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
+                    if (state.espVisibleOutline or state.espStyles.flagVisible.enabled) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
                         local targetPart = character:FindFirstChild("Head") or root
                         local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
                         shapes.visibilityCharacter, shapes.visibilityTime = character, now
                         shapes.isVisible = ok and visibleResult or false
                     end
                     local visibleOutline = state.espVisibleOutline and shapes.isVisible
+                    local journey = status and status:FindFirstChild("Journey")
+                    local stats = journey and journey:FindFirstChild("Statistics")
+                    local kills = stats and tonumber(stats:GetAttribute("Kills") or stats:GetAttribute("K_PVP"))
+                    local deaths = stats and tonumber(stats:GetAttribute("Deaths") or stats:GetAttribute("D_PVP"))
+                    objects.flagKd.Visible = not not (state.espStyles.flagKd.enabled and kills ~= nil and deaths ~= nil)
+                    if objects.flagKd.Visible then objects.flagKd.Text = string.format("%.2f K/D", kills / math.max(1, deaths)) end
+                    objects.flagVisible.Visible = not not (state.espStyles.flagVisible.enabled and shapes.isVisible)
+                    objects.flagVisible.Text = "Visible"
+                    local uac = status and status:FindFirstChild("UAC")
+                    local verified = uac and uac:GetAttribute("LastVerifiedPos")
+                    local delta = typeof(verified) == "Vector3" and (root.Position - verified).Magnitude or nil
+                    objects.flagDesync.Visible = not not (state.espStyles.flagDesync.enabled and delta and delta >= (state.espDesyncThreshold or 3))
+                    if objects.flagDesync.Visible then objects.flagDesync.Text = string.format("Position Δ %.1f", delta) end
+                    local flagHead = character:FindFirstChild("Head")
+                    objects.flagTransparent.Visible = not not (state.espStyles.flagTransparent.enabled and flagHead and flagHead:IsA("BasePart") and flagHead.Transparency >= 1)
+                    objects.flagTransparent.Text = "Head transparent"
                     for key, obj in pairs(objects) do
                         local style = state.espStyles[key]
                         obj.Color, obj.Transparency = state.espColor(key), style.opacity
@@ -10709,12 +10981,26 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local boxValid = topVisible and bottomVisible and height > 0
                     local boxSize = Vector2.new(height * 0.55, height)
                     local boxPos = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
+                    if state.espBoxSizing == "Static" or state.espBoxSizing == "Dynamic" then
+                        local projectedPos, projectedSize = state.espBoundingBox(camera, character, root)
+                        boxValid = projectedPos ~= nil
+                        if boxValid then boxPos, boxSize, height = projectedPos, projectedSize, projectedSize.Y end
+                    end
                     local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
-                    objects.name.Position = Vector2.new(position.X, boxPos.Y - state.fontSize - 2)
-                    objects.secondaryName.Position = Vector2.new(position.X, boxPos.Y - state.fontSize - 2 - (state.names and state.fontSize + 1 or 0))
-                    objects.distance.Position = Vector2.new(position.X, boxPos.Y + height + 2)
-                    objects.weapon.Position = Vector2.new(position.X, boxPos.Y + height + 2 + (state.distance and (state.fontSize + 1) or 0))
+                    objects.name.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2)
+                    objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (state.names and state.fontSize + 1 or 0))
+                    objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
+                    objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (state.distance and (state.fontSize + 1) or 0))
                     objects.health.Position = Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
+                    local flagOffset = 0
+                    for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do
+                        local flag = objects[key]
+                        flag.Position = Vector2.new(boxPos.X + boxSize.X + 4, boxPos.Y + flagOffset)
+                        if flag.Visible then flagOffset += state.fontSize + 1 end
+                    end
+                    if not boxValid then
+                        objects.flagKd.Visible, objects.flagVisible.Visible, objects.flagDesync.Visible, objects.flagTransparent.Visible = false, false, false, false
+                    end
                     if not boxValid then objects.name.Visible, objects.secondaryName.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false, false end
                     shapes.box.Visible = state.espBox and boxValid
                     shapes.boxFill.Visible = state.espBoxFill and boxValid
@@ -10724,6 +11010,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
                     shapes.box.Color, shapes.box.Transparency = state.espColor("box"), state.espBoxAlpha
                     shapes.boxFill.Color, shapes.boxFill.Transparency = state.espColor("boxFill"), state.espFillAlpha
+                    state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
+                    state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
+                    if state.espBoxGradient then shapes.box.Visible = false end
+                    if state.espFillGradient then shapes.boxFill.Visible = false end
                     shapes.healthBar.Visible, shapes.healthBack.Visible = state.espHealthBar and boxValid, state.espHealthBar and boxValid
                     if shapes.healthBar.Visible then
                         local x = boxPos.X - 5
@@ -10773,6 +11063,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
                 state.updateHealthGlow(shapes, false, 0)
                 state.updateHealthGradient(shapes, false, 0)
+                state.updateEspBoxGradient(shapes, false, false, nil, nil)
+                state.updateEspBoxGlow(shapes, false, nil, nil)
                 for _, line in ipairs(shapes.lines) do line.Visible = false end
             end
         end
@@ -10803,7 +11095,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
         local zones = Workspace:FindFirstChild("AiZones")
         if state.npcs and zones then for _, zone in ipairs(zones:GetChildren()) do for _, model in ipairs(zone:GetChildren()) do mark(model, false) end end end
         local dropped = Workspace:FindFirstChild("DroppedItems")
-        if state.corpses and dropped then for _, model in ipairs(dropped:GetChildren()) do mark(model, true) end end
+        if dropped then for _, model in ipairs(dropped:GetChildren()) do
+            if model:IsA("Model") then
+                if state.corpses and model:FindFirstChildOfClass("Humanoid") then state.worldEsp.mark(model, "corpse", camera, seen)
+                elseif state.worldEsp.styles.item.enabled and not model:FindFirstChildOfClass("Humanoid") and model:GetAttribute("Collectable") then state.worldEsp.mark(model, "item", camera, seen) end
+            end
+        end end
+        local vehicles = state.worldEsp.styles.vehicle.enabled and Workspace:FindFirstChild("Vehicles")
+        if vehicles then for _, object in ipairs(vehicles:GetChildren()) do state.worldEsp.mark(object, "vehicle", camera, seen) end end
+        local noCollision = state.worldEsp.styles.exit.enabled and Workspace:FindFirstChild("NoCollision")
+        local exits = noCollision and noCollision:FindFirstChild("ExitLocations")
+        if exits then for _, object in ipairs(exits:GetChildren()) do state.worldEsp.mark(object, "exit", camera, seen) end end
+        local airfield = state.worldEsp.styles.heli.enabled and zones and zones:FindFirstChild("HeliAirfield")
+        if airfield then for _, object in ipairs(airfield:GetChildren()) do if object:IsA("Model") and object.Name == "MI24V" then state.worldEsp.mark(object, "heli", camera, seen) end end end
         for model, object in pairs(worldOverlay) do
             if not seen[model] then object:Remove(); worldOverlay[model] = nil end
         end

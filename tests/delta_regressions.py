@@ -330,7 +330,7 @@ local root=makePart('HumanoidRootPart','cloth','root',0,false)
 local tool=makePart('Gun','cloth','gun',0,true)
 local character={Parent=true}; function character:GetDescendants() return {body,hidden,root,tool} end
 local player={Character=character}
-''', fragment('-- Player material chams, independent', '\nlocal display = Visuals:Section'), '''
+''', fragment('-- Player material chams, independent', '\n-- Backtrack world categories'), '''
 controls.esp_material_chams(true); local r=state.playerMaterial; r.apply(player,character)
 assert(body.Material=='neon' and body.Color=='chams' and hidden.Color=='hidden' and root.Color=='root' and tool.Color=='gun')
 body.Color='external'; r.apply(player,character); assert(body.Color=='chams')
@@ -368,4 +368,117 @@ controls.gun_spring_no_sway(false); assert(sway.Force==3 and sway.Speed==4 and s
 gunSettings.obstruction=false; controls.gun_spring_instant_lean(false); assert(wall.Force==11 and wall.Speed==9 and lean.Force==50 and lean.Speed==4)
 controls.gun_spring_no_sway(true); now=now+4; r.update(); assert(sway.Force==0)
 objects={}; now=now+4; r.update(); assert(sway.Force==3 and sway.Position==originalPosition and next(r.saved)==nil)
+''')
+
+run('Backtrack box projection and distance formatting', '''
+local state={espBoxSizing='Static',espStaticWidth=3.6,espStaticHeight=5}
+local mt={}; mt.__index=mt
+function mt.__add(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y,Z=a.Z+b.Z},mt) end
+function mt.__sub(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Z=a.Z-b.Z},mt) end
+function mt.__mul(a,b) return setmetatable({X=a.X*b,Y=a.Y*b,Z=a.Z*b},mt) end
+local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},mt) end}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}
+local root={Position=Vector3.new(100,100,10)}
+local camera={WorldToViewportPoint=function(_,p) return p,true end}
+local part={Size=Vector3.new(2,2,2),CFrame={PointToWorldSpace=function(_,v) return root.Position+v end},IsA=function() return true end}
+local char={FindFirstChild=function(_,name) return name=='Head' and part or nil end}
+''', fragment('function state.espBoundingBox(', '\n-- Pin.Reta exposes independent opacity').split('visual:Dropdown({Name = "Distance unit"')[0] + '\n' + fragment('function state.formatEspDistance(', '\n-- Pin.Reta exposes independent opacity'), '''
+local pos,size=state.espBoundingBox(camera,char,root); assert(math.abs(size.Y-6)<0.001 and math.abs(size.X-4.32)<0.001)
+state.espBoxSizing='Dynamic'; state.espDynamicPadding=1; pos,size=state.espBoundingBox(camera,char,root)
+assert(pos.X==99 and pos.Y==99 and size.X==2 and size.Y==4)
+assert(state.formatEspDistance(300)=='99m'); state.espDistanceUnit='Studs'; state.espDistanceSuffix=false; assert(state.formatEspDistance(300)=='300')
+''')
+
+run('world ESP categories and corpse formatting', '''
+local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function(d) return tostring(d)..'st' end}
+local worldOverlay={}; local Client={Name='Me'}
+local function drawing(_,props) return props end
+local vec={}; vec.__index=vec; function vec.__sub(a,b) return {Magnitude=math.abs(a.x-b.x)} end
+local function point(x) return setmetatable({x=x},vec) end
+local model={Name='Me',Parent=true}; function model:IsA(t) return t=='Model' end; function model:GetPivot() return {Position=point(20)} end
+local camera={CFrame={Position=point(0)},WorldToViewportPoint=function() return {X=100,Y=200,Z=1},true end}; local seen={}
+''', fragment('-- Backtrack world categories', '\nlocal display = Visuals:Section'), '''
+controls.world_distance_corpse(true); controls.world_corpse_self(true); state.worldEsp.mark(model,'corpse',camera,seen)
+local text=worldOverlay[model]; assert(seen[model] and text.Visible and text.Text=="Me's corpse [20st]" and text.Color==state.worldEsp.selfColor)
+controls.world_name_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(text.Text=='20st')
+controls.world_distance_corpse(false); state.worldEsp.mark(model,'corpse',camera,seen); assert(not text.Visible)
+controls.world_name_corpse(true); controls.world_esp_range(10); state.worldEsp.mark(model,'corpse',camera,seen); assert(not text.Visible)
+''')
+
+run('ESP flags tolerate missing data and report observations', '''
+local state={espStyles={flagKd={},flagVisible={},flagDesync={},flagTransparent={}}}
+local function text() return setmetatable({}, {__newindex=function(t,k,v) if k=='Visible' then assert(type(v)=='boolean') end; rawset(t,k,v) end}) end
+local objects={flagKd=text(),flagVisible=text(),flagDesync=text(),flagTransparent=text()}
+local shapes={isVisible=true}; local verified={kind='vector'}
+local function typeof(v) return v==verified and 'Vector3' or type(v) end
+local root={Position=setmetatable({}, {__sub=function() return {Magnitude=8} end})}
+local head={Transparency=1,IsA=function(_,t) return t=='BasePart' end}
+local character={FindFirstChild=function() return head end}
+local status=nil
+local function update(status)
+''', fragment('                    local visibleOutline = state.espVisibleOutline and shapes.isVisible', '                    for key, obj in pairs(objects) do'), '''
+end
+update(nil); assert(objects.flagKd.Visible==false and objects.flagDesync.Visible==false)
+for _,style in pairs(state.espStyles) do style.enabled=true end
+local stats={GetAttribute=function(_,key) if key=='Kills' then return 10 elseif key=='Deaths' then return 2 end end}
+local uac={GetAttribute=function() return verified end}; local journey={FindFirstChild=function() return stats end}
+local data={FindFirstChild=function(_,name) return name=='Journey' and journey or name=='UAC' and uac end}
+update(data); assert(objects.flagKd.Text=='5.00 K/D' and objects.flagKd.Visible)
+assert(objects.flagVisible.Visible and objects.flagDesync.Text=='Position Δ 8.0' and objects.flagTransparent.Text=='Head transparent')
+''')
+
+run('dynamic item picker preserves config during population', '''
+local Options={Dynamic=true}; local MultiBox={AllItems={},Value={}}
+''', fragment('            function MultiBox:Set(Values)', '            function MultiBox:SetVisible(Bool)'), '''
+MultiBox:Set({'rifle','bandage'}); local saved=MultiBox:Get(); assert(#saved==2 and table.find(saved,'rifle'))
+local item={active=false}; function item:Activate() self.active=true end; function item:Deactivate() self.active=false end
+MultiBox.AllItems.rifle=item; MultiBox.Value={'rifle'}; MultiBox.Pending.rifle=nil
+saved=MultiBox:Get(); assert(#saved==2 and table.find(saved,'bandage'))
+MultiBox:Set({}); assert(not item.active and #MultiBox:Get()==1) -- fake item does not update Value
+assert(not next(MultiBox.Pending))
+''')
+
+run('ESP box gradients reuse hide and cleanup', '''
+local function color(x) return {x=x,Lerp=function(self,other,t) return color(self.x+(other.x-self.x)*t) end} end
+local state={espBoxGradientTop=color(0),espBoxGradientBottom=color(1),espFillGradientTop=color(0),espFillGradientBottom=color(1),espBoxAlpha=0.7,espFillAlpha=0.4}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local made={}
+local function drawing(kind,props) props.kind=kind; function props:Remove() self.removed=true end; table.insert(made,props); return props end
+local player={}; local shapes={lines={}}; local playerShapes={[player]=shapes}
+''', fragment('function state.updateEspBoxGradient(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
+state.updateEspBoxGradient(shapes,true,true,{X=10,Y=20},{X=24,Y=48}); assert(#made==38 and #shapes.boxGradient==26 and #shapes.fillGradient==12)
+assert(shapes.boxGradient[1].Visible and shapes.boxGradient[1].From.X==10 and shapes.boxGradient[2].From.X==34)
+assert(shapes.fillGradient[1].Color.x < shapes.fillGradient[12].Color.x and shapes.fillGradient[1].Transparency==0.4)
+state.updateEspBoxGradient(shapes,true,true,{X=10,Y=20},{X=24,Y=48}); assert(#made==38)
+state.updateEspBoxGradient(shapes,false,false,nil,nil); for _,o in ipairs(made) do assert(not o.Visible) end
+removeShapes(player); for _,o in ipairs(made) do assert(o.removed) end
+''')
+
+run('ESP box glow cleanup', '''
+local state={espBoxGlowSize=5,espBoxGlowOpacity=0.5,espBoxGlowColor='glow'}; local made={}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}
+local function drawing(_,props) function props:Remove() self.removed=true end; table.insert(made,props); return props end
+local player={}; local shapes={lines={}}; local playerShapes={[player]=shapes}
+''', fragment('function state.updateEspBoxGlow(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
+state.updateEspBoxGlow(shapes,true,{X=10,Y=20},{X=30,Y=40}); assert(#made==5 and made[1].Position.X==9 and made[5].Size.X==40)
+assert(made[1].Transparency>made[5].Transparency); state.updateEspBoxGlow(shapes,false,nil,nil)
+for _,o in ipairs(made) do assert(not o.Visible) end
+removeShapes(player); for _,o in ipairs(made) do assert(o.removed) end
+''')
+
+run('inventory appearance opt-in and restore', '''
+local function color(r,g,b) return string.format('%d,%d,%d',r,g,b) end
+local Color3={fromRGB=color}; local state={}; local accent={}; local inner={}
+function inner:FindFirstChild() return accent end
+local inventoryHeader={Parent=inner}; local inventoryPanel={}; local created={}
+local Instance={new=function() local x={}; table.insert(created,x); return x end}
+local Library={Theme={Default={Accent='theme'}}}; local controls={}
+local inventorySection={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+''', fragment('-- Optional Pin.Reta appearance controls', '\nstate.inventoryScaleObject = Instance.new'), '''
+controls.inventory_color_background('custom'); assert(inner.BackgroundColor3==color(27,27,27))
+controls.inventory_custom_colors(true); assert(inner.BackgroundColor3=='custom' and accent.BackgroundColor3=='theme')
+controls.inventory_color_accent('pink'); controls.inventory_glow(4); assert(accent.BackgroundColor3=='pink' and created[1].Thickness==4 and created[1].Transparency==0.55)
+controls.inventory_custom_colors(false); controls.inventory_glow(0); assert(inner.BackgroundColor3==color(27,27,27) and accent.BackgroundColor3=='theme' and created[1].Transparency==1)
+controls.inventory_drag(false); assert(state.inventoryDrag==false)
 ''')

@@ -75,3 +75,16 @@ lean, and connected wall-touch spring suppression to obstruction removal.
 Added a Pin.Reta-style normal crosshair geometry option and mouse positioning.
 Mock tests cover restoration, framework discovery and geometry arithmetic;
 none of these establish in-game compatibility or full source parity.
+
+## World ESP and additional visuals
+
+Added Backtrack-inspired static/dynamic bounding, distance units, box/fill
+gradients and box glow; K/D, visibility, transparent-head and replicated-position
+difference flags; corpse-specific formatting plus dropped item, exit, vehicle,
+and MI24V markers from the original workspace paths. The observation flags
+are not evidence of cheating. Added inventory appearance/drag options and an
+incrementally populated source-item multiselect with config-pending support.
+World-object icons and exact Backtrack gradient rotation, bot ESP matrix and
+full source equivalence remain incomplete. Compile and focused Luau mocks
+pass; actual object paths, Drawing behavior, item replication, and performance
+still require a live-game test.
