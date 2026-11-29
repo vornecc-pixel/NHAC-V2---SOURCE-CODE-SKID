@@ -7613,7 +7613,7 @@ end})
 
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
-    npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
+    npcs = false, helicopters = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
     silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false,
     status = false, statusWidth = 100, statusHeight = 6, statusOffset = 32, fovGlow = false, glowIntensity = 1, fovColor = Color3.new(1, 1, 1)}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
@@ -7680,6 +7680,7 @@ targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true,
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
 targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
+targetingSection:Toggle({Name = "Target MI24V / BTR80", Flag = "aim_vehicles", Callback = function(v) targeting.helicopters = v end})
 targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
 local aimParts = {"Head", "FaceHitBox", "HeadTopHitbox", "UpperTorso", "LowerTorso", "HumanoidRootPart", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightFoot", "RightLowerLeg", "RightUpperLeg", "RightHand", "RightLowerArm", "RightUpperArm"}
 targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimParts, Default = "Head", Callback = function(v) targeting.part = v end})
@@ -7709,11 +7710,11 @@ local function findAimTarget(camera)
     local center = camera.ViewportSize / 2
     local best, bestDistance, bestPriority = nil, math.huge, false
     local chosen = targeting.prioritize and playerList:Get() or nil
-    local function consider(character, prioritized)
+    local function consider(character, prioritized, vehicle)
         if not character then return end
         local humanoid = character:FindFirstChildOfClass("Humanoid")
-        local part = character:FindFirstChild(targeting.part)
-        if targeting.randomPart then
+        local part = vehicle and (character:FindFirstChild("CollisionPilot", true) or character:FindFirstChild("Mi24_Prop_M", true)) or character:FindFirstChild(targeting.part)
+        if targeting.randomPart and not vehicle then
             local candidates = {}
             for _, name in ipairs(aimParts) do
                 local candidate = character:FindFirstChild(name)
@@ -7721,7 +7722,7 @@ local function findAimTarget(camera)
             end
             if #candidates > 0 then part = candidates[math.random(1, #candidates)] end
         end
-        if not humanoid or humanoid.Health <= 0 or not part or not part:IsA("BasePart") then return end
+        if (not vehicle and (not humanoid or humanoid.Health <= 0)) or not part or not part:IsA("BasePart") then return end
         if (part.Position - camera.CFrame.Position).Magnitude > targeting.maxDistance then return end
         local position, onScreen = camera:WorldToViewportPoint(part.Position)
         if not onScreen or position.Z <= 0 then return end
@@ -7735,8 +7736,11 @@ local function findAimTarget(camera)
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= Client then consider(player.Character, chosen ~= nil and player.Name == chosen) end
     end
-    local zones = targeting.npcs and Workspace:FindFirstChild("AiZones")
-    if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do consider(npc, false) end end end
+    local zones = (targeting.npcs or targeting.helicopters) and Workspace:FindFirstChild("AiZones")
+    if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do
+        local vehicle = npc.Name == "MI24V" or npc.Name == "BTR80"
+        if (vehicle and targeting.helicopters) or (not vehicle and targeting.npcs) then consider(npc, false, vehicle) end
+    end end end
     return best
 end
 -- Pin.Reta's replicated LastVerifiedPos resolver and hitbox lifting. Only
@@ -7942,7 +7946,7 @@ local function findManipulatedOrigin(camera, part)
     end
     return nil
 end
-local triggerHeld = false
+local triggerHeld, tpRequestFire = false, false
 local function releaseTrigger()
     if triggerHeld then
         triggerHeld = false
@@ -8097,15 +8101,107 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     end
     if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
-    local canShoot = targeting.trigger and not focused and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))
+    local canShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
     if canShoot and not triggerHeld then
         local ok, err = pcall(mouse1press)
         if ok then triggerHeld = true else
             warn("[gamesense] triggerbot: " .. tostring(err))
             Library.Flags.triggerbot:Set(false)
+            if tpRequestFire and Library.Flags.tpkill_auto_trigger then Library.Flags.tpkill_auto_trigger:Set(false) end
+            tpRequestFire = false
         end
     elseif not canShoot then releaseTrigger() end
 end, "Project Delta target selection")
+
+-- Timed teleport-above-target from Pin.Reta. It refuses to run alongside
+-- movement/desync overrides rather than silently changing those options.
+local tpKill = {active = false, height = 200, start = 0, lastUsed = -math.huge, target = nil, root = nil, original = nil, platform = nil, autoLook = false, autoTrigger = false, showBar = true}
+local tpSection = Combat:Section({Name = "Timed target teleport", Side = "Right", Fill = true})
+local tpBar = Instance.new("Frame")
+tpBar.Size, tpBar.Position, tpBar.AnchorPoint = UDim2.fromOffset(102, 8), UDim2.new(0.5, 0, 0.5, 20), Vector2.new(0.5, 0)
+tpBar.BackgroundColor3, tpBar.BorderColor3 = Color3.fromRGB(15, 15, 15), Color3.fromRGB(55, 55, 55)
+tpBar.Visible, tpBar.ZIndex, tpBar.Parent = false, 100, Library.UI.ScreenGUI
+local tpBarFill = Instance.new("Frame")
+tpBarFill.Size, tpBarFill.Position, tpBarFill.BorderSizePixel = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1), 0
+tpBarFill.BackgroundColor3, tpBarFill.ZIndex, tpBarFill.Parent = Library.Theme.Default.Accent, 101, tpBar
+local function stopTpKill()
+    local wasActive = tpKill.active
+    tpKill.active, tpRequestFire = false, false
+    if wasActive then tpKill.lastUsed = os.clock() end
+    if tpKill.platform then tpKill.platform:Destroy(); tpKill.platform = nil end
+    local currentRoot = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+    if tpKill.root and tpKill.root == currentRoot and currentRoot.Parent and tpKill.original then
+        pcall(function()
+            currentRoot.CFrame = tpKill.original + Vector3.new(0, 2, 0)
+            currentRoot.AssemblyLinearVelocity = Vector3.zero
+            local humanoid = Client.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid.Health > 0 then humanoid:ChangeState(Enum.HumanoidStateType.Landed) end
+        end)
+    end
+    tpKill.target, tpKill.root, tpKill.original = nil, nil, nil
+    if not targeting.trigger then releaseTrigger() end
+end
+tpSection:Toggle({Name = "TP kill (5 seconds, experimental)", Flag = "tpkill", Callback = function(v)
+    if not v then stopTpKill(); return end
+    local character, camera = Client.Character, Workspace.CurrentCamera
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled then
+        warn("[gamesense] Disable fly, anti-aim, fake lag and manipulation before TP kill")
+        Library.Flags.tpkill:Set(false); return
+    end
+    if os.clock() - tpKill.lastUsed < 5 or not root or not humanoid or humanoid.Health <= 0 or not camera then
+        warn("[gamesense] TP kill unavailable: cooldown, character or camera")
+        Library.Flags.tpkill:Set(false); return
+    end
+    local target = findAimTarget(camera)
+    if not target then warn("[gamesense] TP kill needs a target in aim FOV"); Library.Flags.tpkill:Set(false); return end
+    tpKill.active, tpKill.root, tpKill.original, tpKill.target, tpKill.start = true, root, root.CFrame, target, os.clock()
+    local platform = Instance.new("Part")
+    platform.Name, platform.Size, platform.Transparency = "GamesenseTPPlatform", Vector3.new(10, 1, 10), 1
+    platform.Anchored, platform.CanCollide, platform.CanTouch, platform.CanQuery = true, true, false, false
+    platform.Parent = Workspace
+    tpKill.platform = platform
+    local destination = target.Position + Vector3.new(0, tpKill.height, 0)
+    platform.CFrame = CFrame.new(destination - Vector3.new(0, 3.5, 0))
+    root.CFrame = CFrame.new(destination) * root.CFrame.Rotation
+end})
+tpSection:Slider({Name = "Height", Flag = "tpkill_height", Min = 5, Max = 300, Default = 200, Callback = function(v) tpKill.height = v end})
+tpSection:Toggle({Name = "Auto look", Flag = "tpkill_auto_look", Callback = function(v) tpKill.autoLook = v end})
+tpSection:Toggle({Name = "Auto trigger", Flag = "tpkill_auto_trigger", Callback = function(v)
+    if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+        warn("[gamesense] Auto trigger requires mouse1press/mouse1release"); Library.Flags.tpkill_auto_trigger:Set(false); return
+    end
+    tpKill.autoTrigger = v
+    if not v then tpRequestFire = false; if not targeting.trigger then releaseTrigger() end end
+end})
+tpSection:Toggle({Name = "Show charge bar", Flag = "tpkill_bar", Default = true, Callback = function(v) tpKill.showBar = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if tpKill.active then
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.fly or state.aaEnabled or state.fakeLag or manipulation.enabled then
+            Library.Flags.tpkill:Set(false)
+            return
+        end
+        local destination = tpKill.target.Position + Vector3.new(0, tpKill.height, 0)
+        root.CFrame = CFrame.new(destination) * root.CFrame.Rotation
+        if tpKill.platform then tpKill.platform.CFrame = CFrame.new(destination - Vector3.new(0, 3.5, 0)) end
+    end
+    local age = os.clock() - tpKill.lastUsed
+    tpBar.Visible = tpKill.showBar and (tpKill.active or age < 5)
+    if tpBar.Visible then
+        local fraction = tpKill.active and math.clamp(1 - (os.clock() - tpKill.start) / 5, 0, 1) or math.clamp(age / 5, 0, 1)
+        tpBarFill.Size, tpBarFill.BackgroundColor3 = UDim2.new(fraction, -2 * fraction, 1, -2), Library.Theme.Default.Accent
+    end
+end, "timed target teleport")
+Library:Connection(RunService.RenderStepped, function()
+    tpRequestFire = tpKill.active and tpKill.autoTrigger and tpKill.target ~= nil and tpKill.target.Parent ~= nil
+    local camera = Workspace.CurrentCamera
+    if tpKill.active and tpKill.autoLook and camera and tpKill.target and tpKill.target.Parent then
+        camera.CFrame = CFrame.new(camera.CFrame.Position, tpKill.target.Position)
+    end
+end, "timed teleport aiming")
 
 local movement = Misc:Section({Name = "Movement", Fill = true})
 local originalWalkSpeeds = setmetatable({}, {__mode = "k"})
@@ -8516,12 +8612,50 @@ Library:Connection(RunService.Heartbeat, function()
     end
 end, "muzzle flash suppression")
 
+-- Pin.Reta custom muzzle tint. Only muzzle-associated objects are changed;
+-- their properties are restored independently of the no-flash option.
+local muzzleTint = {enabled = false, color = Color3.fromRGB(255, 100, 0), saved = setmetatable({}, {__mode = "k"}), lastScan = 0}
+local function restoreMuzzleTint()
+    for object, saved in pairs(muzzleTint.saved) do
+        pcall(function()
+            if object.Parent then
+                object.Color = saved.color
+                if saved.light then object.Brightness, object.Range = saved.brightness, saved.range end
+            end
+        end)
+        muzzleTint.saved[object] = nil
+    end
+end
+deltaVisuals:Toggle({Name = "Custom muzzle color", Flag = "vm_muzzle_color_enabled", Callback = function(v) muzzleTint.enabled = v; if not v then restoreMuzzleTint() end end})
+deltaVisuals:Label({Message = "Muzzle color"}):ColorPicker({Flag = "vm_muzzle_color", Default = muzzleTint.color, Callback = function(v) muzzleTint.color = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if not muzzleTint.enabled or os.clock() - muzzleTint.lastScan < 0.1 then return end
+    muzzleTint.lastScan = os.clock()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    for _, object in ipairs(camera:GetDescendants()) do
+        local name = object.Name:lower()
+        local parentName = object.Parent and object.Parent.Name:lower() or ""
+        local muzzle = name:find("flash", 1, true) or name:find("muzzle", 1, true) or name:find("smoke", 1, true) or parentName:find("muzzle", 1, true) or parentName:find("aimpart", 1, true)
+        if muzzle and (object:IsA("Light") or object:IsA("ParticleEmitter") or object:IsA("BasePart")) then
+            if not muzzleTint.saved[object] then
+                muzzleTint.saved[object] = {color = object.Color, light = object:IsA("Light"), brightness = object:IsA("Light") and object.Brightness or nil, range = object:IsA("Light") and object.Range or nil}
+            end
+            if object:IsA("ParticleEmitter") then object.Color = ColorSequence.new(muzzleTint.color)
+            else
+                object.Color = muzzleTint.color
+                if object:IsA("Light") then object.Brightness, object.Range = 25, 25 end
+            end
+        end
+    end
+end, "custom muzzle tint")
+
 -- Reversible world settings. Only capture values when an option first takes
 -- control, so changing a slider does not corrupt the original snapshot.
 local Lighting = game:GetService("Lighting")
 local worldState = {time = false, hour = Lighting.ClockTime, ambient = false,
     indoor = Color3.fromRGB(90, 90, 90), outdoor = Color3.fromRGB(150, 150, 150),
-    fog = false, shadows = false, foliage = false, grass = false}
+    fog = false, shadows = false, foliage = false, grass = false, potato = false}
 local worldOriginal = {}
 local foliageOriginal = setmetatable({}, {__mode = "k"})
 local grassOriginal
@@ -8544,8 +8678,8 @@ local function applyWorldSettings()
     setLightingOverride("ClockTime", worldState.time, worldState.hour)
     setLightingOverride("Ambient", worldState.ambient, worldState.indoor)
     setLightingOverride("OutdoorAmbient", worldState.ambient, worldState.outdoor)
-    setLightingOverride("FogEnd", worldState.fog, 1000000)
-    setLightingOverride("GlobalShadows", worldState.shadows, false)
+    setLightingOverride("FogEnd", worldState.fog or worldState.potato, 1000000)
+    setLightingOverride("GlobalShadows", worldState.shadows or worldState.potato, false)
 end
 local world = Visuals:Section({Name = "World", Side = "Right", Fill = true})
 world:Toggle({Name = "Override time", Flag = "world_time", Callback = function(v) worldState.time = v; applyWorldSettings() end})
@@ -8572,6 +8706,84 @@ world:Toggle({Name = "Hide terrain grass", Flag = "world_grass", Callback = func
     end
     worldState.grass = v
 end})
+-- Pin.Reta potato mode with bounded processing and reversible local properties.
+-- Character/viewmodel parts are excluded so this does not fight chams.
+local potato = {generation = 0, saved = {}, cleanupRunning = false, terrain = nil, effects = {}}
+local function potatoRestore()
+    worldState.potato = false
+    potato.generation += 1
+    applyWorldSettings()
+    if potato.terrain then
+        for key, value in pairs(potato.terrain) do pcall(function() Workspace.Terrain[key] = value end) end
+        potato.terrain = nil
+    end
+    for effect, enabled in pairs(potato.effects) do pcall(function() if effect.Parent then effect.Enabled = enabled end end) end
+    table.clear(potato.effects)
+    local saved = potato.saved
+    potato.saved = {}
+    if next(saved) then
+        potato.cleanupRunning = true
+        task.spawn(function()
+            local count = 0
+            for object, previous in pairs(saved) do
+                pcall(function()
+                    if object.Parent then
+                        if previous.part then object.Material, object.Reflectance, object.CastShadow = previous.material, previous.reflectance, previous.shadow
+                        else object.Transparency = previous.transparency end
+                    end
+                end)
+                count += 1
+                if count % 50 == 0 then task.wait() end
+            end
+            potato.cleanupRunning = false
+        end)
+    end
+end
+local function applyPotatoObject(object)
+    if not worldState.potato or potato.saved[object] then return end
+    local camera = Workspace.CurrentCamera
+    if camera and object:IsDescendantOf(camera) then return end
+    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform"}) do
+        if object.Name == name or object:FindFirstAncestor(name) then return end
+    end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character and object:IsDescendantOf(player.Character) then return end
+    end
+    if object:IsA("BasePart") then
+        potato.saved[object] = {part=true, material=object.Material, reflectance=object.Reflectance, shadow=object.CastShadow}
+        object.Material, object.Reflectance, object.CastShadow = Enum.Material.SmoothPlastic, 0, false
+    elseif object:IsA("Decal") or object:IsA("Texture") then
+        potato.saved[object] = {transparency=object.Transparency}
+        object.Transparency = 1
+    end
+end
+world:Toggle({Name = "Potato map (experimental)", Flag = "world_potato", Callback = function(v)
+    if not v then potatoRestore(); return end
+    potato.generation += 1
+    local generation = potato.generation
+    worldState.potato = true
+    task.spawn(function()
+        while potato.cleanupRunning and worldState.potato and potato.generation == generation do task.wait(0.05) end
+        if not worldState.potato or potato.generation ~= generation then return end
+        applyWorldSettings()
+        local terrain = Workspace.Terrain
+        potato.terrain = {WaterWaveSize = terrain.WaterWaveSize, WaterWaveSpeed = terrain.WaterWaveSpeed, WaterReflectance = terrain.WaterReflectance, WaterTransparency = terrain.WaterTransparency}
+        terrain.WaterWaveSize, terrain.WaterWaveSpeed, terrain.WaterReflectance, terrain.WaterTransparency = 0, 0, 0, 0
+        for _, effect in ipairs(Lighting:GetChildren()) do
+            if effect:IsA("PostEffect") then potato.effects[effect] = effect.Enabled; effect.Enabled = false end
+        end
+        local count = 0
+        for _, object in ipairs(Workspace:GetDescendants()) do
+            if not worldState.potato or potato.generation ~= generation then return end
+            pcall(applyPotatoObject, object)
+            count += 1
+            if count % 50 == 0 then task.wait() end
+        end
+    end)
+end})
+Library:Connection(Workspace.DescendantAdded, function(object)
+    if worldState.potato and not potato.cleanupRunning then pcall(applyPotatoObject, object) end
+end, "potato map additions")
 local foliageTick = 0
 Library:Connection(RunService.Heartbeat, function()
     applyWorldSettings()
@@ -8588,6 +8800,7 @@ Library:Connection(RunService.Heartbeat, function()
     end
 end, "world settings")
 local function restoreWorldSettings()
+    potatoRestore()
     worldState.time, worldState.ambient, worldState.fog, worldState.shadows = false, false, false, false
     applyWorldSettings(); restoreFoliage()
     if grassOriginal ~= nil and type(sethiddenproperty) == "function" then pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil end
@@ -9188,6 +9401,8 @@ Library.Unload = function(self)
     stopDesync()
     restoreResolvedRoots()
     clearFakeLagGhosts()
+    stopTpKill()
+    tpBar:Destroy()
     releaseTrigger()
     if bulletHook then bulletHook.enabled = false; bulletHook.target = nil; bulletHook.onBullet = nil end
     manipulation.enabled, manipulation.origin = false, nil
@@ -9211,6 +9426,7 @@ Library.Unload = function(self)
     restoreWorldSettings()
     restoreVmParts()
     restoreMuzzle()
+    restoreMuzzleTint()
     restoreThirdPerson()
     stopFreecam()
     for player in pairs(overlay) do removePlayer(player) end
