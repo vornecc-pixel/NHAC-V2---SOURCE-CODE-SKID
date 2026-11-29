@@ -799,3 +799,16 @@ callback(); assert(tree.LocalTransparencyModifier==1 and leaf.LocalTransparencyM
 worldState.foliage=false; now=6; callback(); assert(tree.LocalTransparencyModifier==1 and leaf.LocalTransparencyModifier==0.4)
 worldState.foliage=true; worldState.trees=false; now=9; callback(); assert(tree.LocalTransparencyModifier==0.2 and leaf.LocalTransparencyModifier==1)
 ''')
+
+run('crosshair target placement is visual only and falls back', '''
+local vec={}; vec.__div=function(a,b) return {X=a.X/b,Y=a.Y/b} end
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local state={crosshairPosition='Target'}; local targeting={}; local calls=0
+local part={Parent=true,Position='position'}; local function findAimTarget(_,info) assert(info); calls+=1; return part end
+local UserInputService={GetMouseLocation=function() return {X=4,Y=5} end}
+local visible=true; local camera={ViewportSize=setmetatable({X=800,Y=600},vec),WorldToViewportPoint=function() return {X=10,Y=20,Z=1},visible end}
+''', fragment('-- Backtrack target positioning is visual only', '\n-- Source formulas with a zero-gap guard.'), '''
+local p=state.crosshairCenter(camera); assert(p.X==10 and p.Y==20 and calls==1 and targeting.currentTarget==nil)
+targeting.currentTarget=part; p=state.crosshairCenter(camera); assert(calls==1 and p.X==10)
+visible=false; p=state.crosshairCenter(camera); assert(p.X==400 and p.Y==300)
+state.crosshairPosition='Mouse'; p=state.crosshairCenter(camera); assert(p.X==4)
+''')

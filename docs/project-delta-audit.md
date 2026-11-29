@@ -156,3 +156,11 @@ source heuristic and may misclassify game assets. Local mocks cover filtering,
 restoration and replacement; actual world assets and rendering need in-game
 testing. No session or output windows were added. Full source parity remains
 incomplete.
+
+## Crosshair follow-up
+
+Added Backtrack-style target placement as a visual-only fallback, a fixed
+rotation offset and independently adjustable length/gap animation for Gamesense
+geometry. Existing Pin.Reta geometry and pulse remain separate; target
+placement does not change combat targeting. Mock tests cover placement and
+fallback, while actual Drawing coordinates and animation remain unverified.

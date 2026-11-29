@@ -9720,7 +9720,24 @@ end
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
 display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
-display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
+display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse", "Target"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
+-- Backtrack target positioning is visual only and does not change aim selection.
+function state.crosshairCenter(camera)
+    local center = camera.ViewportSize / 2
+    if state.crosshairPosition == "Mouse" then return UserInputService:GetMouseLocation() end
+    if state.crosshairPosition == "Target" then
+        local part = targeting.currentTarget
+        if not part or not part.Parent then
+            local ok, candidate = pcall(findAimTarget, camera, true)
+            part = ok and candidate or nil
+        end
+        if part and part.Parent then
+            local point, visible = camera:WorldToViewportPoint(part.Position)
+            if visible and point.Z > 0 then return Vector2.new(point.X, point.Y) end
+        end
+    end
+    return center
+end
 -- Source formulas with a zero-gap guard. The legacy geometry stays default.
 function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
     if animated then
@@ -9750,6 +9767,12 @@ display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Defaul
 display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
 display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 50, Default = 5, Callback = function(v) state.gap = v end})
 display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 100, Default = 10, Callback = function(v) state.radius = v end})
+display:Slider({Name = "Rotation angle", Flag = "crosshair_rotation", Min = -180, Max = 180, Default = 0, Callback = function(v) state.crosshairRotation = v end})
+display:Toggle({Name = "Animate length (Gamesense geometry)", Flag = "crosshair_animate_length", Callback = function(v) state.crosshairAnimateLength = v end})
+display:Slider({Name = "Animated length", Flag = "crosshair_length_value", Min = 1, Max = 100, Default = 19, Callback = function(v) state.crosshairLengthValue = v end})
+display:Toggle({Name = "Animate gap (Gamesense geometry)", Flag = "crosshair_animate_gap", Callback = function(v) state.crosshairAnimateGap = v end})
+display:Slider({Name = "Animated gap", Flag = "crosshair_gap_value", Min = 0, Max = 100, Default = 36, Callback = function(v) state.crosshairGapValue = v end})
+display:Slider({Name = "Crosshair animation speed", Flag = "crosshair_animation_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) state.crosshairAnimationSpeed = v end})
 display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = 0, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
 display:Slider({Name = "Thickness", Flag = "crosshair_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.thickness = v end})
 display:Toggle({Name = "Override FOV", Flag = "fov_enabled", Callback = function(v)
@@ -11406,12 +11429,16 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if not camera then return end
     local center = camera.ViewportSize / 2
     if drawingSupported then
-        if state.crosshairPosition == "Mouse" then center = UserInputService:GetMouseLocation() end
+        if state.crosshair then center = state.crosshairCenter(camera) end
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
+        local phase = (math.sin(os.clock() * (state.crosshairAnimationSpeed or 1)) + 1) / 2
+        if state.crosshairAnimateLength then r = r + ((state.crosshairLengthValue or 19) - r) * phase end
+        if state.crosshairAnimateGap then g = g + ((state.crosshairGapValue or 36) - g) * phase end
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
         state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
-        local sine, cosine = math.sin(state.visualTimers.crosshairAngle), math.cos(state.visualTimers.crosshairAngle)
+        local angle = state.visualTimers.crosshairAngle + math.rad(state.crosshairRotation or 0)
+        local sine, cosine = math.sin(angle), math.cos(angle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
         local inner, outer = g, g + r
         if state.crosshairGeometry == "Pin.Reta" then
