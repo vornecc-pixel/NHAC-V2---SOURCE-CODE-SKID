@@ -13082,11 +13082,45 @@ style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max =
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
+-- Source-inspired explicit server utilities: actions are button-driven only.
+;(function()
+    state.serverUtilities = {confirmUntil = 0}
+    function state.serverUtilities.notify(message, flashing)
+        pcall(function() Library:Notify({Message = message, Delay = 5, Flashing = flashing or false}) end)
+    end
+    function state.serverUtilities.copy(value, label)
+        if type(setclipboard) ~= "function" then state.serverUtilities.notify("Clipboard unavailable in this executor", true); return false end
+        local ok = pcall(setclipboard, value)
+        state.serverUtilities.notify(ok and (label .. " copied") or ("Could not copy " .. label), not ok)
+        return ok
+    end
+    function state.serverUtilities.joinScript()
+        return "game:GetService(\"TeleportService\"):TeleportToPlaceInstance(" .. tostring(game.PlaceId) .. ", " .. string.format("%q", game.JobId) .. ", game:GetService(\"Players\").LocalPlayer)"
+    end
+    function state.serverUtilities.rejoin()
+        if game.JobId == "" then state.serverUtilities.notify("This server has no joinable JobId", true); return end
+        local now = os.clock()
+        if now >= state.serverUtilities.confirmUntil then
+            state.serverUtilities.confirmUntil = now + 5
+            state.serverUtilities.notify("Press Rejoin again within 5 seconds to confirm")
+            return
+        end
+        state.serverUtilities.confirmUntil = 0
+        local ok, err = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Client) end)
+        if not ok then state.serverUtilities.notify("Rejoin request failed: " .. tostring(err), true) end
+    end
+    style:Button({Name = "Copy JobId", Callback = function() state.serverUtilities.copy(game.JobId, "JobId") end})
+    style:Button({Name = "Copy PlaceId", Callback = function() state.serverUtilities.copy(tostring(game.PlaceId), "PlaceId") end})
+    style:Button({Name = "Copy join script", Callback = function() state.serverUtilities.copy(state.serverUtilities.joinScript(), "Join script") end})
+    style:Button({Name = "Test notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog") end})
+    style:Button({Name = "Test flashing notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog", true) end})
+    style:Button({Name = "Rejoin server (confirm twice)", Callback = state.serverUtilities.rejoin})
+end)()
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 
 -- Backtrack provides configurable binds for individual features. Keep these
 -- opt-in and drive the existing toggle callbacks rather than bypassing them.
-do
+;(function()
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
     local binds = {entries = {}, held = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
@@ -13172,8 +13206,9 @@ do
         if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
         binds.updatePanel(os.clock())
     end, "feature hotkey menu release and HUD")
-end
+end)()
 
+;(function()
 local config = Configs:Section({Name = "Configurations", Fill = true})
 config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
 local selectedConfig
@@ -13223,6 +13258,8 @@ config:Button({Name = "Delete selected config", Callback = function() runConfig(
     refreshConfigs()
 end) end})
 runConfig(function() refreshConfigs() end)
+
+end)()
 
 -- Save and restore properties touched by Project Delta visual options.
 local viewmodelJoints = setmetatable({}, {__mode = "k"})

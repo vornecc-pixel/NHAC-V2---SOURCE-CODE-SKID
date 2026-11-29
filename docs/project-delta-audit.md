@@ -619,3 +619,15 @@ cover the NPC styles, head dimensions, intensity and camera-loss cleanup;
 Luau compilation and the regression suite pass. This is not 20 independent
 features or full source parity; live gameplay, damage and rendering remain
 untested.
+
+### Server utilities follow-up
+
+Integrated Backtrack-inspired buttons to copy the JobId, PlaceId or a safely
+quoted same-instance join script, test normal or flashing notifications, and
+rejoin the current instance. Rejoining requires two button presses within five
+seconds and rejects an empty JobId; executor clipboard and teleport failures
+are reported locally. The buttons do not automatically copy or teleport. The
+removed output/session windows remain absent. Focused mocks cover quoting,
+confirmation expiry and error paths; compilation and regression tests pass.
+Roblox teleport and executor clipboard compatibility are not verified. This
+batch is fewer than 20 independent features, and parity remains incomplete.

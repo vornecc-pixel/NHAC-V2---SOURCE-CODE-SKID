@@ -1573,7 +1573,7 @@ local function flag(initial)
  local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true)
-''', fragment('-- Backtrack provides configurable binds for individual features.', 'local config = Configs:Section({Name = "Configurations"'), '''
+''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
 local h=state.featureHotkeys; assert(#h.entries==20); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
@@ -1667,4 +1667,25 @@ controls.esp_body_chams_npc(true); controls.esp_body_chams_glowNpc(true); contro
 assert(#made==4 and made[3].Visible and made[3].Color3.R==0.1 and math.abs(made[3].Transparency-0.2)<0.001)
 assert(made[3].Size.X==1.252 and made[4].Size.Y==1.42 and made[4].ZIndex==-1 and made[4].Shading=='default' and made[4].Color3.R==1.6 and made[4].Transparency==0.75)
 c.update(shapes,character,false,true); assert(made[3].destroyed and made[4].destroyed)
+''')
+
+run('server utilities copy preview and confirmed rejoin', '''
+local state={}; local now=10; local os={clock=function() return now end}
+local game={PlaceId=123,JobId='abc"def'}; local Client={}; local copied, notices, buttons, calls = nil, {}, {}, 0
+local setclipboard=function(v) copied=v end
+local Library={Notify=function(_,o) table.insert(notices,o) end}; local style={Button=function(_,o) buttons[o.Name]=o.Callback end}
+local TeleportService={TeleportToPlaceInstance=function(_,place,job,player) assert(place==123 and job==game.JobId and player==Client); calls+=1 end}
+''', fragment('-- Source-inspired explicit server utilities', 'style:Button({Name = "Unload"'), '''
+buttons['Copy JobId'](); assert(copied==game.JobId)
+buttons['Copy PlaceId'](); assert(copied=='123')
+buttons['Copy join script'](); assert(copied==state.serverUtilities.joinScript() and copied:find('abc\\\\"def',1,true))
+buttons['Test notification'](); assert(not notices[#notices].Flashing)
+buttons['Test flashing notification'](); assert(notices[#notices].Flashing)
+buttons['Rejoin server (confirm twice)'](); assert(calls==0)
+now=16; buttons['Rejoin server (confirm twice)'](); assert(calls==0)
+now=17; buttons['Rejoin server (confirm twice)'](); assert(calls==1)
+game.JobId=''; buttons['Rejoin server (confirm twice)'](); assert(calls==1 and notices[#notices].Flashing)
+setclipboard=nil; buttons['Copy JobId'](); assert(notices[#notices].Flashing)
+setclipboard=function() error('clipboard failed') end; buttons['Copy PlaceId'](); assert(notices[#notices].Flashing)
+game.JobId='abc'; TeleportService.TeleportToPlaceInstance=function() error('teleport failed') end; now=20; buttons['Rejoin server (confirm twice)'](); now=21; buttons['Rejoin server (confirm twice)'](); assert(notices[#notices].Flashing)
 ''')
