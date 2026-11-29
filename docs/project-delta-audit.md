@@ -114,3 +114,15 @@ filters find no target (this fallback does not alter the combat target). A
 missing Drawing API is reported in the UI and console. Strict-instance, drawing
 opacity, line fallback, and renderer-isolation mocks pass; Real/Roblox rendering
 still needs live verification.
+
+## Third-person camera and pickup follow-up
+
+Pin.Reta uses Classic fixed zoom and aligns the local root with the horizontal
+camera direction while its menu is closed. Third person now adds those behaviors
+and uses the live local head as the camera subject (falling back to the
+humanoid), with mouse/camera/zoom restoration and freecam/spectate ownership
+handling. Head-follow is an adaptation, not a verbatim Pin.Reta camera feature.
+The opt-in pickup aura uses Backtrack's DroppedItems/Remotes.Take argument path,
+with corpse exclusion and rate limiting. These behaviors pass focused mocks;
+actual camera-script interactions, server acceptance and Real support still
+require live testing. The source integration remains incomplete.

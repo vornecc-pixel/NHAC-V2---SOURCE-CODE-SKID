@@ -573,7 +573,7 @@ local game={}; local state={}; local controls={}; local movement={Toggle=functio
 local callback; local Library={Flags={},Connection=function(_,_,f) callback=f end}; local RunService={Heartbeat={}}
 local remote={IsA=function(_,s) return s=='RemoteEvent' end}; local health={FindFirstChild=function(_,n) return n=='Drowning' and remote end}
 local Client={Character={FindFirstChild=function(_,n) return n=='Health' and health end}}
-''', fragment('-- Backtrack blocks the local Health/Drowning remote', '\n-- Pin.Reta UG resolver'), '''
+''', fragment('-- Backtrack blocks the local Health/Drowning remote', "\n-- Backtrack's DroppedItems/Remotes.Take pickup path"), '''
 controls.no_drown(true); callback(); assert(state.drownHook.remote==remote); assert(installed(remote,250)==nil and calls==0)
 assert(installed({},1)=='forwarded' and calls==1); caller=true; assert(installed(remote,1)=='forwarded' and calls==2)
 caller=false; controls.no_drown(false); assert(installed(remote,1)=='forwarded' and calls==3)
@@ -628,4 +628,56 @@ local Drawing={new=function() return {} end}
 ''', fragment('local function drawing(kind, properties)', '\n-- Pin.Reta'), '''
 local o=drawing('Line',{Visible=true}); assert(o.Transparency==1 and o.Visible)
 local p=drawing('Square',{Transparency=0.3}); assert(p.Transparency==0.3)
+''')
+
+run('Pin.Reta third person follows head and restores camera', '''
+local Enum={CameraMode={Classic='classic'},CameraType={Custom='custom',Scriptable='script'},MouseBehavior={LockCenter='locked',Default='default'}}
+local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.sqrt(t.X*t.X+t.Y*t.Y+t.Z*t.Z) end end
+vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y,Z=a.Z+b.Z},vec) end
+local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vec) end}; local CFrame={new=function(a,b) return {Position=a,lookAt=b} end}
+local root={Position=Vector3.new(1,2,3)}; local head={Parent=true,IsA=function(_,v) return v=='BasePart' end,IsDescendantOf=function() return true end}; local humanoid={Health=100,Parent=true,IsDescendantOf=function() return true end}
+local character={FindFirstChild=function(_,k) return k=='Head' and head or k=='HumanoidRootPart' and root end,FindFirstChildOfClass=function() return humanoid end}
+local Client={Character=character,CameraMode='first',CameraMinZoomDistance=0.5,CameraMaxZoomDistance=20}
+local camera={CameraType='script',CameraSubject=humanoid,CFrame={LookVector=Vector3.new(0,0.5,-1)}}; local Workspace={CurrentCamera=camera}
+local UserInputService={MouseBehavior='default',GetFocusedTextBox=function() return nil end}; local state={}; local manipulation={}; local tpKill={}; local underground={}
+local Library={UI={Faded=false,Viewing=false},Flags={},Connection=function() end}
+local movement={Toggle=function(_,o) Library.Flags[o.Flag]={Set=function(_,v) o.Callback(v) end} end,Slider=function(_,o) o.Callback(o.Default) end}
+local RunService={RenderStepped={}}
+''', fragment('-- Pin.Reta uses the normal Roblox zoom camera', '\n-- Local camera only;'), '''
+Library.Flags.third_person:Set(true); thirdPerson.update()
+assert(camera.CameraSubject==head and camera.CameraType=='custom' and Client.CameraMinZoomDistance==10 and UserInputService.MouseBehavior=='default')
+Library.UI.Faded=true; thirdPerson.update(); assert(UserInputService.MouseBehavior=='locked' and root.CFrame.lookAt.Z==2)
+Library.UI.Faded=false; thirdPerson.update(); assert(UserInputService.MouseBehavior=='default')
+local other={Parent=true}; state.spectating=true; camera.CameraSubject=other; thirdPerson.update(); assert(camera.CameraSubject==other and camera.CameraType=='custom')
+state.spectating=false; camera.CameraSubject=humanoid; thirdPerson.update(); assert(camera.CameraSubject==head)
+local otherCamera={CameraType='script',CameraSubject=humanoid,CFrame=camera.CFrame}; Workspace.CurrentCamera=otherCamera; thirdPerson.update(); assert(camera.CameraSubject==humanoid and otherCamera.CameraSubject==head)
+local newHum={Health=100,Parent=true,IsDescendantOf=function() return true end}; local newHead={Parent=true,IsA=head.IsA}; local newChar={FindFirstChild=function(_,k) return k=='Head' and newHead or k=='HumanoidRootPart' and root end,FindFirstChildOfClass=function() return newHum end}; Client.Character=newChar; thirdPerson.update(); assert(otherCamera.CameraSubject==newHead)
+Library.Flags.third_person:Set(false); assert(otherCamera.CameraSubject==newHum and otherCamera.CameraType=='script' and Client.CameraMode=='first' and Client.CameraMinZoomDistance==0.5 and Client.CameraMaxZoomDistance==20)
+''')
+
+run('third person defers restoration during freecam', '''
+local Enum={CameraMode={Classic='classic'},CameraType={Custom='custom',Scriptable='script'},MouseBehavior={LockCenter='locked'}}
+local head={Parent=true,IsA=function() return true end,IsDescendantOf=function() return true end}; local humanoid={Health=100,Parent=true}; local char={FindFirstChild=function(_,n) return n=='Head' and head or nil end,FindFirstChildOfClass=function() return humanoid end}
+local Client={Character=char,CameraMode='first',CameraMinZoomDistance=0.5,CameraMaxZoomDistance=20}
+local camera={CameraType='custom',CameraSubject=humanoid}; local Workspace={CurrentCamera=camera}; local state={}; local UserInputService={MouseBehavior='default',GetFocusedTextBox=function() end}
+local manipulation={}; local tpKill={}; local underground={}; local Vector3={new=function() return {} end}
+local Library={UI={Faded=false},Flags={},Connection=function() end}; local movement={Toggle=function(_,o) Library.Flags[o.Flag]={Set=function(_,v) o.Callback(v) end} end,Slider=function(_,o) o.Callback(o.Default) end}; local RunService={RenderStepped={}}
+''', fragment('-- Pin.Reta uses the normal Roblox zoom camera', '\n-- Local camera only;'), '''
+Library.Flags.third_person:Set(true); thirdPerson.update(); state.freecamOn=true; camera.CameraType='script'
+Library.Flags.third_person:Set(false); assert(camera.CameraSubject==head and camera.CameraType=='script' and thirdPerson.cameraSaved~=nil)
+state.freecamOn=false; camera.CameraType='custom'; thirdPerson.releaseCamera(); assert(camera.CameraSubject==humanoid and thirdPerson.cameraSaved==nil)
+''')
+
+run('Backtrack pickup aura range rate and corpse exclusions', '''
+local vec={}; vec.__sub=function(a,b) return {Magnitude=math.abs(a.x-b.x)} end
+local function point(x) return setmetatable({x=x},vec) end
+local root={Position=point(0)}; local hum={Health=100}; local Client={Character={FindFirstChild=function() return root end,FindFirstChildOfClass=function() return hum end}}
+local function item(pos,corpse) return {PrimaryPart={Position=point(pos)},IsA=function(_,k) return k=='Model' end,FindFirstChildOfClass=function() return corpse and {} or nil end} end
+local near,far,corpse=item(4),item(20),item(2,true); local items={GetChildren=function() return {near,far,corpse} end}; local calls={}
+local take={IsA=function(_,k) return k=='RemoteEvent' end,FireServer=function(_,a,b) table.insert(calls,{a,b}) end}
+local Workspace={FindFirstChild=function(_,k) return k=='DroppedItems' and items end}; local remotes={FindFirstChild=function() return take end}; local ReplicatedStorage={FindFirstChild=function() return remotes end}
+local state={}; local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack\'s DroppedItems/Remotes.Take pickup path', '\n-- Pin.Reta UG resolver'), '''
+local p=state.pickupAura; p.scan(1); assert(#calls==0); controls.pickup_aura(true); p.scan(1); assert(#calls==1 and calls[1][1]==near and calls[1][2]==near.PrimaryPart.Position)
+p.scan(1.5); assert(#calls==1); p.scan(2); assert(#calls==2); controls.pickup_aura(false); p.scan(4); assert(#calls==2)
 ''')

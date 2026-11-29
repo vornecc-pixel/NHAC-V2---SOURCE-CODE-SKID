@@ -8085,9 +8085,10 @@ for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then player
 playersSection:Button({Name = "Spectate selected player", Callback = function()
     local player = Players:FindFirstChild(playerList:Get() or "")
     local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-    if humanoid and Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = humanoid end
+    if humanoid and Workspace.CurrentCamera then state.spectating = true; Workspace.CurrentCamera.CameraSubject = humanoid end
 end})
 playersSection:Button({Name = "Stop spectating", Callback = function()
+    state.spectating = false
     local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
     if humanoid and Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = humanoid end
 end})
@@ -8942,6 +8943,42 @@ do
         manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
     end, "drowning remote tracking")
 end
+-- Backtrack's DroppedItems/Remotes.Take pickup path, opt-in and rate-limited.
+do
+    local pickup = {enabled = false, interval = 1, range = 8, lastScan = 0, attempted = setmetatable({}, {__mode = "k"})}
+    state.pickupAura = pickup
+    function pickup.scan(now)
+        if not pickup.enabled or now - pickup.lastScan < pickup.interval then return end
+        pickup.lastScan = now
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local items = Workspace:FindFirstChild("DroppedItems")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local take = remotes and remotes:FindFirstChild("Take")
+        if not root or not humanoid or humanoid.Health <= 0 or not items or not take or not take:IsA("RemoteEvent") then return end
+        local sent, children = 0, items:GetChildren()
+        local count = #children
+        for offset = 0, count - 1 do
+            local index = ((pickup.cursor or 1) + offset - 1) % count + 1
+            local item = children[index]
+            if item:IsA("Model") and not item:FindFirstChildOfClass("Humanoid") and now - (pickup.attempted[item] or -math.huge) >= 1 then
+                local handle = item.PrimaryPart
+                if not handle then for _, child in ipairs(item:GetChildren()) do if child:IsA("BasePart") then handle = child; break end end end
+                if handle and (handle.Position - root.Position).Magnitude <= pickup.range then
+                    pickup.attempted[item] = now
+                    pcall(function() take:FireServer(item, handle.Position) end)
+                    sent += 1
+                    if sent >= 10 then pickup.cursor = index % count + 1; break end
+                end
+            end
+        end
+    end
+    movement:Toggle({Name = "Pickup aura (experimental)", Flag = "pickup_aura", Callback = function(v) pickup.enabled = v end})
+    movement:Slider({Name = "Pickup scan interval", Flag = "pickup_interval", Min = 0.1, Max = 1, Decimal = 0.01, Default = 1, Callback = function(v) pickup.interval = v end})
+    movement:Slider({Name = "Pickup range", Flag = "pickup_range", Min = 0.1, Max = 20, Decimal = 0.1, Default = 8, Callback = function(v) pickup.range = v end})
+    Library:Connection(RunService.Heartbeat, function() pickup.scan(os.clock()) end, "pickup aura")
+end
 -- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
 -- Skip pulses while other options own the local character transform.
 local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
@@ -8970,8 +9007,36 @@ Library:Connection(RunService.Heartbeat, function()
     root.CFrame = root.CFrame * CFrame.new(0, -underground.depth, 0)
     root.AssemblyLinearVelocity = Vector3.zero
 end, "underground resolver")
-local thirdPerson = {enabled = false, distance = 10, original = nil}
+-- Pin.Reta uses the normal Roblox zoom camera and aligns the root to the
+-- camera's horizontal look direction. Subject the camera to the live head so
+-- animated head movement and respawns are followed as well.
+local thirdPerson = {enabled = false, distance = 10, original = nil, cameraSaved = nil, mouseSaved = nil}
+function thirdPerson.releaseMouse()
+    if thirdPerson.mouseSaved ~= nil then
+        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then UserInputService.MouseBehavior = thirdPerson.mouseSaved end
+        thirdPerson.mouseSaved = nil
+    end
+end
+function thirdPerson.releaseCamera()
+    local saved = thirdPerson.cameraSaved
+    if not saved then return end
+    pcall(function()
+        local camera = saved.camera
+        local ownsSubject = camera.CameraSubject == saved.appliedSubject
+        if ownsSubject then
+            local subject = saved.subject
+            if saved.character ~= Client.Character and subject and subject:IsDescendantOf(saved.character) then subject = nil end
+            if not subject or not subject.Parent then
+                subject = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid") or nil
+            end
+            if subject then camera.CameraSubject = subject end
+        end
+        if ownsSubject and camera.CameraType == Enum.CameraType.Custom and saved.appliedType then camera.CameraType = saved.type end
+    end)
+    thirdPerson.cameraSaved = nil
+end
 local function restoreThirdPerson()
+    if not state.freecamOn then thirdPerson.releaseMouse(); thirdPerson.releaseCamera() end
     local saved = thirdPerson.original
     if not saved then return end
     -- Set max before min to avoid invalid zoom ranges.
@@ -8982,20 +9047,51 @@ local function restoreThirdPerson()
     thirdPerson.original = nil
 end
 movement:Toggle({Name = "Third person", Flag = "third_person", Callback = function(v)
+    thirdPerson.enabled = v
     if v and not thirdPerson.original then
         thirdPerson.original = {min = Client.CameraMinZoomDistance, max = Client.CameraMaxZoomDistance, mode = Client.CameraMode}
     elseif not v then restoreThirdPerson() end
-    thirdPerson.enabled = v
 end})
-movement:Slider({Name = "Third person distance", Flag = "third_person_distance", Min = 1, Max = 50, Decimal = 0.1, Default = 10, Callback = function(v) thirdPerson.distance = v end})
-Library:Connection(RunService.Heartbeat, function()
-    if thirdPerson.enabled then
-        Client.CameraMode = Enum.CameraMode.Classic
-        Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, thirdPerson.distance)
-        Client.CameraMinZoomDistance = thirdPerson.distance
-        Client.CameraMaxZoomDistance = thirdPerson.distance
+movement:Slider({Name = "Third person distance", Flag = "third_person_distance", Min = 0, Max = 50, Decimal = 0.1, Default = 10, Callback = function(v) thirdPerson.distance = v end})
+function thirdPerson.update()
+    if not thirdPerson.enabled then return end
+    -- Freecam owns camera type, subject and mouse until it is turned off.
+    if state.freecamOn then return end
+    Client.CameraMode = Enum.CameraMode.Classic
+    Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, thirdPerson.distance)
+    Client.CameraMinZoomDistance = thirdPerson.distance
+    Client.CameraMaxZoomDistance = thirdPerson.distance
+    if state.spectating or Library.UI.Viewing then
+        thirdPerson.releaseMouse()
+        thirdPerson.releaseCamera()
+        return
     end
-end, "third person")
+    local camera, character = Workspace.CurrentCamera, Client.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local head = character and character:FindFirstChild("Head")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not camera or not humanoid or humanoid.Health <= 0 then thirdPerson.releaseMouse(); return end
+    local subject = head and head:IsA("BasePart") and head or humanoid
+    if thirdPerson.cameraSaved and thirdPerson.cameraSaved.camera ~= camera then thirdPerson.releaseCamera() end
+    if not thirdPerson.cameraSaved then
+        thirdPerson.cameraSaved = {camera = camera, type = camera.CameraType, subject = camera.CameraSubject, character = character}
+    end
+    local saved = thirdPerson.cameraSaved
+    camera.CameraSubject = subject
+    saved.appliedSubject = subject
+    if camera.CameraType ~= Enum.CameraType.Custom then camera.CameraType = Enum.CameraType.Custom; saved.appliedType = true end
+    -- As in Pin.Reta, let the menu or text inputs use the mouse normally.
+    if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then thirdPerson.releaseMouse(); return end
+    if thirdPerson.mouseSaved == nil then thirdPerson.mouseSaved = UserInputService.MouseBehavior end
+    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+    -- Avoid fighting transform-owning options and skip vertical look vectors.
+    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not manipulation.enabled and not tpKill.active and not underground.root then
+        local look = camera.CFrame.LookVector
+        local horizontal = Vector3.new(look.X, 0, look.Z)
+        if horizontal.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + horizontal) end
+    end
+end
+Library:Connection(RunService.RenderStepped, thirdPerson.update, "third person")
 
 -- Local camera only; disabling restores the captured camera and mouse state.
 local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil, showDistance = true}
@@ -9082,6 +9178,7 @@ local function stopFreecam()
         end)
     end
     freecam.saved, freecam.frame = nil, nil
+    if not thirdPerson.enabled then thirdPerson.releaseMouse(); thirdPerson.releaseCamera() end
 end
 movement:Toggle({Name = "Free camera", Flag = "freecam", Callback = function(v)
     if not v then stopFreecam(); return end
@@ -11029,12 +11126,12 @@ Library.Unload = function(self)
     restoreVmParts()
     restoreMuzzle()
     restoreMuzzleTint()
+    stopFreecam()
     restoreThirdPerson()
     restoreUnderground()
     if state.extraMovement then state.extraMovement.clear() end
     if state.waterPhysics then state.waterPhysics.restore() end
     if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
-    stopFreecam()
     if freecamDistance then pcall(function() freecamDistance:Remove() end) end
     if state.botEsp then state.botEsp.clear() end
     for player in pairs(overlay) do removePlayer(player) end
