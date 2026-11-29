@@ -137,6 +137,7 @@ run("potato restore and NPC exclusion", 'local flags={}; local world={}; functio
 
 run('startup screen lifecycle', '''
 local env, scheduled, objects={}, {}, {}
+local os={clock=function() return 0 end}
 local oldDestroyed=false
 env.__OvertonightIntro={destroy=function() oldDestroyed=true end}
 local function getgenv() return env end
@@ -153,7 +154,7 @@ local task={delay=function(t,fn) table.insert(scheduled,{t=t,fn=fn}) end,wait=fu
 ''', fragment('do\n    local env = getgenv()\n    local previous = env.__OvertonightIntro', '--\ndo -- Folders'), '''
 assert(oldDestroyed and env.__OvertonightIntro and env.__OvertonightIntro.alive)
 local intro=env.__OvertonightIntro; intro.stage('Building',0.5); intro.finish()
-for _,entry in ipairs(scheduled) do if entry.t==0.6 then entry.fn() end end
+for _,entry in ipairs(scheduled) do if entry.t==2 then entry.fn() end end
 for _,entry in ipairs(scheduled) do if entry.t==0.45 then entry.fn() end end
 assert(not intro.alive and env.__OvertonightIntro==nil and objects[1].destroyed)
 for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(object.destroyed) end end
@@ -218,4 +219,41 @@ freecam.ensureFocus(); assert(Client.ReplicationFocus==freecam.focus and Client.
 local focus=freecam.focus; freecam.clearFocus(); assert(Client.ReplicationFocus==originalFocus and focus.destroyed)
 freecam.ensureFocus(); local external={}; Client.ReplicationFocus=external; freecam.ensureFocus(); assert(Client.ReplicationFocus==external and not freecam.stream)
 freecam.clearGhost(); assert(ghost.destroyed and freecam.ghost==nil)
+''')
+
+for prefix in ('Dropdown', 'MultiBox'):
+    run(prefix + ' popup layout with deferred absolute size', '''
+local UDim2={new=function(a,b,c,d) return {X={Scale=a,Offset=b},Y={Scale=c,Offset=d}} end,fromOffset=function(x,y) return {X={Offset=x},Y={Offset=y}} end}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}
+local Workspace={CurrentCamera={ViewportSize={X=800,Y=600}}}
+local Options={Content={'a','b','c','d','e','f','g','h','i','j','k'},Parent={}}
+local CONTROL={Open=false}; local ANCHOR={AbsoluteSize={X=180,Y=20},AbsolutePosition={X=100,Y=580}}
+local POPUP={AbsoluteSize={X=0,Y=0},Visible=false}
+local Library={Objects={[POPUP]={POPUP,{},true}},Popups={CONTROL}}
+function Library:GetObjectsTable() return {} end
+function Library:Fade(_,_,popup) popup.Visible=true end
+function Library:ScrollingCheck(parent,anchor) assert(anchor==ANCHOR); return true end
+'''.replace('CONTROL', prefix).replace('ANCHOR',prefix+'Outline_5').replace('POPUP',prefix+'MainOutline'),
+    fragment('            function '+prefix+':Toggle(Fast)', '            Library:Connection('+prefix+'Outline_5:GetPropertyChangedSignal'), '''
+CONTROL:Toggle(); assert(CONTROL.Open and POPUP.Visible)
+assert(POPUP.Size.Y.Offset==202 and POPUP.Size.X.Offset==180)
+assert(POPUP.Position.Y.Offset==376 and POPUP.Position.X.Offset==100)
+CONTROL:Toggle(); assert(not CONTROL.Open and not POPUP.Visible)
+'''.replace('CONTROL',prefix).replace('POPUP',prefix+'MainOutline'))
+
+run('welcome normal and stalled initialization', '''
+local env, scheduled, notices = {}, {}, {}
+local intro={alive=true, finished=0}
+function intro.finish() intro.finished+=1 end
+env.__OvertonightIntro=intro
+local function getgenv() return env end
+local Library={UI={ScreenGUI={Parent=true}}}; env.Library=Library
+function Library:Notify(o) table.insert(notices,o.Message) end
+local function warn(msg) error(msg) end
+local task={spawn=function(f) f() end,delay=function(t,f) table.insert(scheduled,{t=t,fn=f}) end}
+''', fragment('task.spawn(function()\n    local intro, activeLibrary = getgenv().__OvertonightIntro, Library\n    local sent = false', '\n\nlocal '), '''
+assert(intro.ready and #scheduled==1 and scheduled[1].t==8)
+intro.ready(); assert(intro.finished==1 and #scheduled==2)
+scheduled[1].fn(); scheduled[2].fn()
+assert(intro.finished==1 and #notices==1 and notices[1]=='WELCOME TO OVERTONIGHT!!!!!')
 ''')

@@ -34,3 +34,14 @@ and source-version-dependent behavior should not be represented as complete.
 The focused mock tests run with `LUAU=/path/to/luau python3 tests/delta_regressions.py`.
 They do not establish executor compatibility, skin rendering, anti-cheat bypass,
 server-side hits, or full game feature parity.
+
+## Dropdown and startup reliability follow-up
+
+Dropdown and multiselect popup layout uses the requested height rather than a
+potentially stale Roblox `AbsoluteSize` immediately after resizing; controls
+also place their input button above overlapping labels. Startup yields once to
+render, tolerates unavailable blur, and schedules the welcome as soon as the
+window exists, with a fallback if later initialization stalls. These changes
+have mock coverage, but actual input, rendering, GUI parenting and message
+visibility still require an in-game Real 3.2.2 test. Full source parity remains
+unverified and the gaps above remain open.

@@ -55,9 +55,11 @@ do
         track.BackgroundColor3, track.Parent = Color3.fromRGB(40, 40, 40), card
         local fill = Instance.new("Frame")
         fill.Size, fill.BorderSizePixel, fill.BackgroundColor3, fill.Parent = UDim2.fromScale(0, 1), 0, Color3.fromRGB(153, 196, 39), track
-        blur = Instance.new("BlurEffect")
-        blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
-        local intro = {alive = true}
+        pcall(function()
+            blur = Instance.new("BlurEffect")
+            blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
+        end)
+        local intro = {alive = true, started = os.clock()}
         function intro.destroy()
             if not intro.alive then return end
             intro.alive = false
@@ -73,11 +75,11 @@ do
         function intro.finish()
             if not intro.alive then return end
             intro.stage("Ready", 1)
-            task.delay(0.6, function()
+            task.delay(math.max(0.6, 2 - (os.clock() - intro.started)), function()
                 if not intro.alive then return end
                 pcall(function()
                     TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-                    TweenService:Create(blur, TweenInfo.new(0.4), {Size = 0}):Play()
+                    if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 0}):Play() end) end
                     TweenService:Create(card, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
                     TweenService:Create(title, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
                     TweenService:Create(status, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
@@ -87,17 +89,17 @@ do
         end
         env.__OvertonightIntro = intro
         TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 0.4}):Play()
-        TweenService:Create(blur, TweenInfo.new(0.4), {Size = 18}):Play()
+        if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 18}):Play() end) end
         intro.stage("Preparing interface...", 0.1)
         -- A failed or interrupted initialization cannot leave a permanent blur.
-        task.delay(20, intro.destroy)
+        task.delay(60, intro.destroy)
     end)
     if not ok then
         if env.__OvertonightIntro and env.__OvertonightIntro.destroy then pcall(env.__OvertonightIntro.destroy) end
         if screen then pcall(function() screen:Destroy() end) end
         if blur then pcall(function() blur:Destroy() end) end
         warn("[Overtonight] Startup screen unavailable: " .. tostring(err))
-    else task.wait() end
+    else task.wait(0.15) end
 end
 --
 do -- Folders
@@ -2402,6 +2404,7 @@ do -- Library
             BorderSizePixel = 0,
             TextTransparency = 1,
             TextSize = 14,
+            ZIndex = 5,
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = MultiBoxOutline_5
         })
@@ -2476,6 +2479,7 @@ do -- Library
             end
             --
             function MultiBox:SetVisible(Bool)
+                if not Bool and MultiBox.Open then MultiBox:Toggle(true) end
                 local OldValues = Library.Objects[PreviewMultiBox_5]
                 --
                 MultiBox.Hiding = not Bool
@@ -2675,15 +2679,16 @@ do -- Library
             end
             --
             function MultiBox:Update()
-                MultiBoxMainOutline.Size = UDim2.new(0, MultiBoxOutline_5.AbsoluteSize.X, 0, MultiBoxMainOutline.AbsoluteSize.Y)
+                local height = math.max(22, math.min(#Options.Content * 20 + 2, 202))
+                local width = math.max(1, MultiBoxOutline_5.AbsoluteSize.X)
+                MultiBoxMainOutline.Size = UDim2.fromOffset(width, height)
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
-                local height = MultiBoxMainOutline.AbsoluteSize.Y
                 local y = MultiBoxOutline_5.AbsolutePosition.Y + MultiBoxOutline_5.AbsoluteSize.Y + 2
                 if y + height > viewport.Y then y = math.max(0, MultiBoxOutline_5.AbsolutePosition.Y - height - 2) end
-                MultiBoxMainOutline.Position = UDim2.fromOffset(math.clamp(MultiBoxOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - MultiBoxMainOutline.AbsoluteSize.X)), y)
+                MultiBoxMainOutline.Position = UDim2.fromOffset(math.clamp(MultiBoxOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
                 --
                 if MultiBox.Open then
-                    MultiBoxMainOutline.Visible = Library:ScrollingCheck(Options.Parent, MultiBoxChecker)
+                    MultiBoxMainOutline.Visible = Library:ScrollingCheck(Options.Parent, MultiBoxOutline_5)
                 end
             end
             --
@@ -2909,6 +2914,7 @@ do -- Library
             BorderSizePixel = 0,
             TextTransparency = 1,
             TextSize = 14,
+            ZIndex = 5,
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = DropdownOutline_5
         })
@@ -2986,6 +2992,7 @@ do -- Library
             end
             --
             function Dropdown:SetVisible(Bool)
+                if not Bool and Dropdown.Open then Dropdown:Toggle(true) end
                 local OldValues = Library.Objects[PreviewDropdown_5]
                 --
                 Dropdown.Hiding = not Bool
@@ -3153,15 +3160,16 @@ do -- Library
             end
             --
             function Dropdown:Update()
-                DropdownMainOutline.Size = UDim2.new(0, DropdownOutline_5.AbsoluteSize.X, 0, DropdownMainOutline.AbsoluteSize.Y)
+                local height = math.max(22, math.min(#Options.Content * 20 + 2, 202))
+                local width = math.max(1, DropdownOutline_5.AbsoluteSize.X)
+                DropdownMainOutline.Size = UDim2.fromOffset(width, height)
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
-                local height = DropdownMainOutline.AbsoluteSize.Y
                 local y = DropdownOutline_5.AbsolutePosition.Y + DropdownOutline_5.AbsoluteSize.Y + 2
                 if y + height > viewport.Y then y = math.max(0, DropdownOutline_5.AbsolutePosition.Y - height - 2) end
-                DropdownMainOutline.Position = UDim2.fromOffset(math.clamp(DropdownOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - DropdownMainOutline.AbsoluteSize.X)), y)
+                DropdownMainOutline.Position = UDim2.fromOffset(math.clamp(DropdownOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
                 --
                 if Dropdown.Open then
-                    DropdownMainOutline.Visible = Library:ScrollingCheck(Options.Parent, DropdownChecker)
+                    DropdownMainOutline.Visible = Library:ScrollingCheck(Options.Parent, DropdownOutline_5)
                 end
             end
             --
@@ -7291,6 +7299,23 @@ local Misc = Window:CreateTab({Icon = "rbxassetid://15453335745"})
 local Settings = Window:CreateTab({Icon = "rbxassetid://15453349637"})
 local Configs = Window:CreateTab({Icon = "rbxassetid://15453364412"})
 Window:SetTab(3)
+-- Schedule the welcome as soon as the window exists, not after every feature.
+-- If later setup stalls or fails, the intro still clears and the message appears.
+task.spawn(function()
+    local intro, activeLibrary = getgenv().__OvertonightIntro, Library
+    local sent = false
+    local function ready()
+        if sent then return end
+        sent = true
+        if intro and intro.alive then intro.finish() end
+        task.delay(intro and 2.5 or 0.1, function()
+            if getgenv().Library ~= activeLibrary or not activeLibrary.UI.ScreenGUI or not activeLibrary.UI.ScreenGUI.Parent then return end
+            local ok, err = pcall(function() activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT!!!!!", Delay = 8}) end)
+            if not ok then warn("[Overtonight] Welcome notification failed: " .. tostring(err)) end
+        end)
+    end
+    if intro then intro.ready = ready; task.delay(8, ready) else ready() end
+end)
 
 
 local state = {
@@ -10187,7 +10212,7 @@ local function restoreVisualProperties()
     end
 end
 Library:Init()
-do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Connecting features...", 0.75) end end
+do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
 local originalUnload = Library.Unload
 Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
@@ -10464,13 +10489,5 @@ Library:Connection(RunService.RenderStepped, function(dt)
 end, "visual updates")
 if not drawingSupported then warn("[gamesense] Drawing API is unavailable; ESP and crosshair are disabled") end
 
--- Show the welcome once, after the script has installed its feature loops.
-task.spawn(function()
-    local intro, activeLibrary = getgenv().__OvertonightIntro, Library
-    if intro then intro.finish() end
-    task.delay(intro and 1.1 or 0, function()
-        if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
-            activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT!!!!!", Delay = 5})
-        end
-    end)
-end)
+-- Feature loops installed. The welcome is scheduled when the interface is ready,
+-- so an unrelated later feature error cannot suppress it.
