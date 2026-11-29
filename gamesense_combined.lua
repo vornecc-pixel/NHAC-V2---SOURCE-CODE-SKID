@@ -8341,7 +8341,7 @@ end})
 
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
-    npcs = false, helicopters = false, targetPlayers = true, sorting = "Screen center", distanceCheck = true, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
+    npcs = false, helicopters = false, targetPlayers = true, sorting = "Screen center", distanceCheck = true, deadCheck = true, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
     silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false,
     status = false, statusWidth = 100, statusHeight = 6, statusOffset = 32, fovGlow = false, glowIntensity = 1, fovColor = Color3.new(1, 1, 1)}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255), ZIndex = 3}) or nil
@@ -8444,6 +8444,7 @@ targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true,
 targetingSection:Slider({Name = "FOV line thickness", Flag = "aim_fov_thickness", Min = 1, Max = 5, Default = 1, Callback = function(v) targeting.fovThickness = v end})
 targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
 targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
+targetingSection:Toggle({Name = "Dead check", Flag = "aim_dead_check", Default = true, Callback = function(v) targeting.deadCheck = v end})
 targetingSection:Toggle({Name = "Target friendlies", Flag = "aim_target_friendlies", Callback = function(v) state.targetPolicy.targetFriendlies = v end})
 targetingSection:Toggle({Name = "Prioritize marked enemies", Flag = "aim_prioritize_enemies", Default = true, Callback = function(v) state.targetPolicy.prioritizeEnemies = v end})
 targetingSection:Toggle({Name = "Target players", Flag = "aim_target_players", Default = true, Callback = function(v) targeting.targetPlayers = v end})
@@ -8609,7 +8610,7 @@ local function findAimTarget(camera, infoOnly)
         if not character then return end
         local rank = prioritized and 0 or (priority or 2)
         local humanoid = character:FindFirstChildOfClass("Humanoid")
-        if not vehicle and (not humanoid or humanoid.Health <= 0) then return end
+        if not vehicle and (not humanoid or (targeting.deadCheck ~= false and humanoid.Health <= 0)) then return end
         local candidates = {}
         if vehicle then
             local part = character:FindFirstChild("CollisionPilot", true) or character:FindFirstChild("Mi24_Prop_M", true)
@@ -13183,6 +13184,11 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         {"Fly", "fly"}, {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
         {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
         {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
+        {"Wallbang", "aim_wallbang"}, {"Target NPCs", "aim_npcs"}, {"Target vehicles", "aim_vehicles"}, {"Target friendlies", "aim_target_friendlies"},
+        {"Visibility check", "aim_visibility"}, {"Dead check", "aim_dead_check"}, {"FOV check", "aim_use_fov"}, {"Target line", "target_line"},
+        {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
+        {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
+        {"Bunnyhop", "bunnyhop"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
     }
     function binds.release(key)
         local held = binds.held[key]

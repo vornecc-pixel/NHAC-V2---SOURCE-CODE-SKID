@@ -658,3 +658,17 @@ independent of text opacity. Mocks cover every category's control, own-corpse
 styling and camera-loss hiding; compiler and full regression suite pass. These
 are style controls and a cleanup fix, not 20 new mechanics. Actual replication,
 asset availability and rendering remain unverified in Project Delta.
+
+### Target dead check and hotkey expansion
+
+Added Backtrack's optional dead check for player/NPC target selection. It is on
+by default to preserve prior behavior; turning it off permits targets with a
+Humanoid whose health is zero, but does not allow missing Humanoids. Existing
+vehicle selection remains unchanged. Added 20 more unbound-by-default
+feature-hotkey entries for existing targeting checks, resolvers, weapon mods
+and movement options, using the existing toggle/hold safety and HUD. These are
+bindings for existing features, not 20 new gameplay mechanics. Duplicate keys
+still use the first entry; hold bindings retain the documented ownership
+limitation. Focused mocks verify dead-check selection and the expanded hotkeys,
+including a static check that each target toggle exists. Compilation and the
+regression suite pass; actual game targeting and input remain unverified.

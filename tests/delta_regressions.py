@@ -1133,11 +1133,13 @@ local function character(x,screen)
  local char={FindFirstChildOfClass=function() return {Health=100} end,FindFirstChild=function(_,n) if n=='Head' then return part end end}; part.Parent=char; return char,part
 end
 local c1,p1=character(500,101); local c2,p2=character(50,150)
+local dead={Health=0}; local normalFind=c1.FindFirstChildOfClass; c1.FindFirstChildOfClass=function(_,n) return dead end
 local client={}; local pA={Name='A',Character=c1}; local pB={Name='B',Character=c2}; local Players={GetPlayers=function() return {client,pA,pB} end}; local Client=client
 local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(150,100) end}
 local targeting={part='Head',randomPart=false,maxDistance=1000,distanceCheck=true,useFov=true,fov=100,visibility=false,wallbang={},targetPlayers=true,sorting='Screen center'}
 local playerList={Get=function() return 'A' end}; local aimParts={}; local manipulation={enabled=false}; local state={}; local function visibleTarget() return true end
 ''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
+assert(findAimTarget(camera)==p2); targeting.deadCheck=false; assert(findAimTarget(camera)==p1); targeting.deadCheck=true; c1.FindFirstChildOfClass=normalFind
 assert(findAimTarget(camera)==p1); targeting.sorting='Mouse'; assert(findAimTarget(camera)==p2)
 targeting.sorting='Distance'; assert(findAimTarget(camera)==p2); targeting.prioritize=true; assert(findAimTarget(camera)==p1)
 targeting.prioritize=false; targeting.maxDistance=10; assert(findAimTarget(camera)==nil); targeting.distanceCheck=false; assert(findAimTarget(camera)==p2)
@@ -1565,7 +1567,7 @@ controls.esp_health_bar_outline(false); health.updateOutline(shapes,true); asser
 controls.esp_health_position('Center'); assert(health.position=='Center'); controls.esp_health_glow_custom(true); assert(health.glowColorEnabled)
 ''')
 
-run('twenty opt-in feature hotkeys toggle hold and safe release', '''
+run('forty opt-in feature hotkeys toggle hold and safe release', '''
 local state={}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end; local UDim2={fromOffset=function(x,y) return {x,y} end}
 local Settings={Section=function() return section end}; local Enum={UserInputType={Keyboard='keyboard'},KeyCode={A='A',B='B',C='C',Insert='insert'}}
@@ -1574,11 +1576,12 @@ local UserInputService={InputBegan='began',InputEnded='ended',WindowFocusRelease
 local function flag(initial)
  local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
 end
-Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true)
+Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
-local h=state.featureHotkeys; assert(#h.entries==20); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==40); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
+controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
 controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); Library.Flags.aim_enabled:Set(false)
 controls.feature_key_mode_aim_enabled('Hold'); h.begin({UserInputType='keyboard',KeyCode='A'},false); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
 controls.feature_key_esp('B'); controls.feature_key_mode_esp('Hold'); h.begin({UserInputType='keyboard',KeyCode='B'},false); callbacks.focus(); assert(Library.Flags.esp:Get())
@@ -1717,3 +1720,13 @@ local function update()
 end
 update(); assert(count==1 and not objects.a.Visible and not objects.b.Visible)
 ''')
+
+# Static check: every hotkey action targets a unique registered toggle.
+import re
+hotkey_block = fragment('local actions = {', '    function binds.release(key)')
+actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
+toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
+# Position and rotation flags are generated from the source axis options.
+assert len(actions) == 40 and len(set(actions)) == 40
+assert set(actions) - toggles == {'transform_position', 'transform_rotation'}
+print('PASS hotkey actions reference registered toggles')
