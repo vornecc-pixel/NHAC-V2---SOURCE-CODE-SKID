@@ -7213,7 +7213,6 @@ local Settings = Window:CreateTab({Icon = "rbxassetid://15453349637"})
 local Configs = Window:CreateTab({Icon = "rbxassetid://15453364412"})
 Window:SetTab(3)
 
-Combat:Section({Name = "Combat", Fill = true}):Label({Message = "No combat features enabled in this build"})
 
 local state = {
     esp = false, names = true, distance = true, health = true, weapon = true,
@@ -7228,7 +7227,128 @@ local state = {
     speedEnabled = false, walkSpeed = 18, bunnyhop = false, fovEnabled = false,
     inventoryFull = false, inventoryValue = false, screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
+    aaEnabled = false, aaMode = "Reverse", aaYaw = 0,
+    fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
 }
+-- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
+-- general anti-cheat bypass. The metamethod hook remains installed but inert
+-- after unload: removing a global hook can overwrite another script's hook.
+local hookKey = "__gamesense_delta_index_hook_v1"
+local function installPositionHook()
+    local env = getgenv()
+    local existing = env[hookKey]
+    if type(existing) == "table" and existing.installed then return existing end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" then
+        return nil, "Real must provide hookmetamethod, newcclosure and checkcaller"
+    end
+    local manager = {active = false, root = nil, real = nil, installed = false}
+    local oldIndex
+    local ok, result = pcall(function()
+        return hookmetamethod(game, "__index", newcclosure(function(instance, key)
+            if manager.active and manager.real and instance == manager.root and not checkcaller() then
+                if key == "CFrame" then return manager.real end
+                if key == "Position" then return manager.real.Position end
+            end
+            return oldIndex(instance, key)
+        end))
+    end)
+    if not ok or type(result) ~= "function" then return nil, "Failed to install position hook: " .. tostring(result) end
+    oldIndex = result
+    manager.installed = true
+    env[hookKey] = manager
+    return manager
+end
+local positionHook
+local desync = {root = nil, humanoid = nil, real = nil, spoofed = false, frozen = nil, lastFreeze = 0, autoRotate = nil}
+local function restoreRealPosition()
+    local root = desync.root
+    if root and root.Parent and desync.spoofed and desync.real then
+        local linear, angular = root.AssemblyLinearVelocity, root.AssemblyAngularVelocity
+        root.CFrame = desync.real
+        root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = linear, angular
+    end
+    desync.spoofed = false
+end
+local function stopDesync()
+    if positionHook then positionHook.active = false; positionHook.root = nil; positionHook.real = nil end
+    restoreRealPosition()
+    if desync.humanoid and desync.humanoid.Parent and desync.autoRotate ~= nil then
+        desync.humanoid.AutoRotate = desync.autoRotate
+    end
+    desync.root, desync.humanoid, desync.real, desync.frozen, desync.autoRotate = nil, nil, nil, nil, nil
+end
+local combat = Combat:Section({Name = "Anti-aim and desync", Fill = true})
+combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
+    if v then
+        local hook, err = installPositionHook()
+        if not hook then warn("[gamesense] " .. err); Library.Flags.aa_enabled:Set(false); return end
+        positionHook = hook
+    end
+    state.aaEnabled = v
+    if not state.aaEnabled and not state.fakeLag then stopDesync() end
+end})
+combat:Dropdown({Name = "Anti-aim mode", Flag = "aa_mode", Default = "Reverse", Content = {"Reverse", "Spin", "Random", "FlatRandom", "None"}, Callback = function(v) state.aaMode = v end})
+combat:Slider({Name = "Yaw offset", Flag = "aa_yaw", Min = -180, Max = 180, Default = 0, Callback = function(v) state.aaYaw = v end})
+combat:Toggle({Name = "Fake lag desync", Flag = "fake_lag", Callback = function(v)
+    if v then
+        local hook, err = installPositionHook()
+        if not hook then warn("[gamesense] " .. err); Library.Flags.fake_lag:Set(false); return end
+        positionHook = hook
+    end
+    state.fakeLag = v
+    if not state.aaEnabled and not state.fakeLag then stopDesync() end
+end})
+combat:Slider({Name = "Fake lag interval", Flag = "fake_lag_interval", Min = 0.1, Max = 0.7, Decimal = 0.1, Default = 0.4, Callback = function(v) state.fakeLagInterval = v end})
+combat:Toggle({Name = "Floor clip", Flag = "aa_floor_clip", Callback = function(v) state.floorClip = v end})
+combat:Slider({Name = "Floor depth", Flag = "aa_floor_depth", Min = 0, Max = 5, Decimal = 0.1, Default = 3, Callback = function(v) state.floorDepth = v end})
+combat:Label({Message = "Experimental; not a universal bypass"})
+
+-- Restore before physics and rendering, following the supplied Pin.Reta logic.
+Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics restore")
+Library:Connection(RunService.RenderStepped, restoreRealPosition, "desync visual restore")
+Library:Connection(RunService.Heartbeat, function()
+    if not state.aaEnabled and not state.fakeLag then return end
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local camera = Workspace.CurrentCamera
+    if not root or not humanoid or humanoid.Health <= 0 or not camera then stopDesync(); return end
+    if desync.root ~= root then stopDesync(); desync.root, desync.humanoid = root, humanoid end
+    if not positionHook then return end
+    desync.real = root.CFrame
+    positionHook.root, positionHook.real, positionHook.active = root, desync.real, true
+    if state.aaEnabled then
+        if desync.autoRotate == nil then desync.autoRotate = humanoid.AutoRotate end
+        humanoid.AutoRotate = false
+    elseif desync.autoRotate ~= nil then
+        humanoid.AutoRotate = desync.autoRotate
+        desync.autoRotate = nil
+    end
+    if state.fakeLag then
+        local now = os.clock()
+        if not desync.frozen or now - desync.lastFreeze >= state.fakeLagInterval then
+            desync.frozen, desync.lastFreeze = desync.real, now
+        end
+    else
+        desync.frozen = nil
+    end
+    local position = (desync.frozen or desync.real).Position
+    if state.aaEnabled then
+        position += Vector3.new(0, state.floorClip and -state.floorDepth or 0.2, 0)
+        local look = camera.CFrame.LookVector
+        local yaw = -math.atan2(look.Z, look.X) + math.rad(-90)
+        if state.aaMode == "Reverse" then yaw += math.pi
+        elseif state.aaMode == "Spin" then yaw += os.clock() * 10
+        elseif state.aaMode == "Random" then yaw += math.pi + math.rad(math.random(-120, 120))
+        elseif state.aaMode == "FlatRandom" then yaw = math.rad(math.random(0, 360)) end
+        local pitch = state.aaMode == "FlatRandom" and math.rad(90) or 0
+        root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw + math.rad(state.aaYaw), 0) * CFrame.Angles(pitch, 0, 0)
+    elseif desync.frozen then
+        root.CFrame = desync.frozen
+    end
+    desync.spoofed = true
+end, "experimental desync")
+
 local overlay = {}
 local worldOverlay = {}
 local playerList
@@ -7397,6 +7517,8 @@ end
 Library:Init()
 local originalUnload = Library.Unload
 Library.Unload = function(self)
+    state.aaEnabled, state.fakeLag = false, false
+    stopDesync()
     restoreWalkSpeed()
     restoreVisualProperties()
     for player in pairs(overlay) do removePlayer(player) end
