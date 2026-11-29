@@ -11459,7 +11459,7 @@ hitFeedback:Button({Name = "Test sound", Callback = function()
 end})
 -- Gun replacement and volume adjustments are local and reversible. Match only
 -- the sound names used by Project Delta rather than modifying unrelated audio.
-local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, gunVolume = 100, hitVolume = 100}
+local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, replacementPitch = 1, gunVolume = 100, hitVolume = 100}
 local gunAudioIds = { ["minecraft bow"] = "rbxassetid://3442683707", ["oof"] = "rbxassetid://3060494212", ["fart"] = "rbxassetid://3068648094", ["hee hee"] = "rbxassetid://3048623108", ["this is sparta"] = "rbxassetid://130781067", ["godzilla"] = "rbxassetid://130783046", ["roger that"] = "rbxassetid://135308704", ["fallen pkm"] = "rbxassetid://4803858563" }
 local gunAudioNames = {"minecraft bow", "oof", "fart", "hee hee", "this is sparta", "godzilla", "roger that", "fallen pkm"}
 local gunSoundNames = {FireSound=true, FireFarSound=true, FireSoundSupressed=true}
@@ -11467,7 +11467,11 @@ local markerAudioIds = { ["rbxassetid://4585382589"]=true, ["rbxassetid://458535
 local audioOriginal = setmetatable({}, {__mode = "k"})
 local function restoreAudio()
     for sound, original in pairs(audioOriginal) do
-        pcall(function() if sound.Parent then sound.SoundId, sound.Volume = original.id, original.volume end end)
+        pcall(function() if sound.Parent then
+            if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+            if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+            if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+        end end)
         audioOriginal[sound] = nil
     end
 end
@@ -11480,18 +11484,21 @@ local function applyAudio(sound)
     local shouldModify = (isGun and (gunAudio.enabled or gunAudio.gunVolume ~= 100)) or (isHit and gunAudio.hitVolume ~= 100 and not state.customHitsound)
     if not shouldModify then
         if original then
-            pcall(function() sound.SoundId, sound.Volume = original.id, original.volume end)
+            pcall(function()
+                if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+                if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+                if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+            end)
             audioOriginal[sound] = nil
         end
         return
     end
-    if not original then original = {id = sound.SoundId, volume = sound.Volume}; audioOriginal[sound] = original end
-    if isGun and gunAudio.enabled then
-        sound.SoundId, sound.Volume = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume
-    else
-        sound.SoundId = original.id
-        sound.Volume = original.volume * (isGun and gunAudio.gunVolume or gunAudio.hitVolume) / 100
-    end
+    if not original then original = {id = sound.SoundId, volume = sound.Volume, speed = sound.PlaybackSpeed}; audioOriginal[sound] = original end
+    local idOut = isGun and gunAudio.enabled and (gunAudioIds[gunAudio.name] or gunAudioIds.oof) or original.id
+    local volumeOut = isGun and gunAudio.enabled and gunAudio.replacementVolume or original.volume * (isGun and gunAudio.gunVolume or gunAudio.hitVolume) / 100
+    local speedOut = isGun and gunAudio.enabled and gunAudio.replacementPitch or original.speed
+    sound.SoundId, sound.Volume, sound.PlaybackSpeed = idOut, volumeOut, speedOut
+    original.appliedId, original.appliedVolume, original.appliedSpeed = idOut, volumeOut, speedOut
 end
 local function refreshAudio(scan)
     for sound in pairs(audioOriginal) do if sound.Parent then applyAudio(sound) else audioOriginal[sound] = nil end end
@@ -11500,11 +11507,12 @@ end
 hitFeedback:Toggle({Name = "Custom gun sound", Flag = "gunsound_enabled", Callback = function(v) gunAudio.enabled = v; refreshAudio(v) end})
 hitFeedback:Dropdown({Name = "Gun sound", Flag = "gunsound_name", Content = gunAudioNames, Default = "oof", Callback = function(v) gunAudio.name = v; refreshAudio(false) end})
 hitFeedback:Slider({Name = "Custom gun volume", Flag = "gunsound_custom_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) gunAudio.replacementVolume = v / 100; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Custom gun pitch", Flag = "gunsound_custom_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) gunAudio.replacementPitch = v; refreshAudio(false) end})
 hitFeedback:Slider({Name = "Gun volume", Flag = "gunsound_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.gunVolume = v; refreshAudio(v ~= 100) end})
 hitFeedback:Slider({Name = "Hitmarker volume", Flag = "hitmarker_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.hitVolume = v; refreshAudio(v ~= 100) end})
 hitFeedback:Button({Name = "Test gun sound", Callback = function()
     local sound = Instance.new("Sound")
-    sound.SoundId, sound.Volume, sound.Parent = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume, game:GetService("SoundService")
+    sound.SoundId, sound.Volume, sound.PlaybackSpeed, sound.Parent = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume, gunAudio.replacementPitch, game:GetService("SoundService")
     sound:Play(); Debris:AddItem(sound, 5)
 end})
 Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
@@ -11859,7 +11867,7 @@ do
         local useStyle = style.enabled
         if not useStyle and not (category ~= "kill" and state.customHitsound) then return end
         if priorAudio then
-            sound.SoundId, sound.Volume = priorAudio.id, priorAudio.volume
+            sound.SoundId, sound.Volume, sound.PlaybackSpeed = priorAudio.id, priorAudio.volume, priorAudio.speed
             audioOriginal[sound] = nil
         end
         local name = useStyle and style.name or state.hitsoundName
@@ -11886,13 +11894,14 @@ end
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
     pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100,
+    vfxTextures = {"Classic"}, vfxColor = Color3.fromRGB(150, 255, 150), vfxLifetime = 1, vfxActive = {},
     impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {},
     markerStyle = "Cross", markerPosition = "Screen center", markerSize = 1, markerDuration = 0.25, markerColor = Color3.new(1, 1, 1), markerOutline = true, markerOutlineColor = Color3.new(0, 0, 0), markerOutlineOpacity = 1}
 local hitLogHook
 local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
 local markerLines, markerOutline = {}, {}
-if drawingSupported then for i = 1, 4 do
+if drawingSupported then for i = 1, 8 do
     markerOutline[i] = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), Thickness = 4, ZIndex = 99})
     markerLines[i] = drawing("Line", {Visible = false, Color = Color3.new(1, 1, 1), Thickness = 2, ZIndex = 100})
 end end
@@ -11904,6 +11913,8 @@ local function clearFeedback()
     table.clear(feedback.active); table.clear(feedback.pending)
     for _, object in ipairs(feedback.impactActive) do pcall(function() object:Destroy() end) end
     table.clear(feedback.impactActive)
+    for _, object in ipairs(feedback.vfxActive) do pcall(function() object:Destroy() end) end
+    table.clear(feedback.vfxActive)
     for _, line in ipairs(markerLines) do line.Visible = false end
     for _, line in ipairs(markerOutline) do line.Visible = false end
     feedback.lastMarker, feedback.markerWorldPosition = 0, nil
@@ -11977,12 +11988,14 @@ hitFeedback:Dropdown({Name = "Hit impact material", Flag = "hit_impact_material"
 hitFeedback:Label({Message = "Hit impact color"}):ColorPicker({Flag = "hit_impact_color", Default = feedback.impactColor, Callback = function(v) feedback.impactColor = v end})
 hitFeedback:Slider({Name = "Hit impact lifetime", Flag = "hit_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) feedback.impactLifetime = v end})
 hitFeedback:Slider({Name = "Hit impact opacity", Flag = "hit_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.impactOpacity = v / 100 end})
-hitFeedback:Dropdown({Name = "Hitmarker shape", Flag = "hitmarker_shape", Content = {"Cross", "Plus", "Box", "Diamond"}, Default = "Cross", Callback = function(v) feedback.markerStyle = v end})
+hitFeedback:Dropdown({Name = "Hitmarker shape", Flag = "hitmarker_shape", Content = {"Cross", "Plus", "Box", "Diamond", "Arrow", "Heart"}, Default = "Cross", Callback = function(v) feedback.markerStyle = v end})
 hitFeedback:Dropdown({Name = "Hitmarker position", Flag = "hitmarker_position", Content = {"Screen center", "Hit location"}, Default = "Screen center", Callback = function(v) feedback.markerPosition = v end})
 hitFeedback:Slider({Name = "Hitmarker size", Flag = "hitmarker_size", Min = 0.5, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.markerSize = v end})
 hitFeedback:Slider({Name = "Hitmarker lifetime", Flag = "hitmarker_lifetime", Min = 0.1, Max = 2, Decimal = 0.1, Default = 0.25, Callback = function(v) feedback.markerDuration = v end})
 hitFeedback:Label({Message = "Hitmarker color"}):ColorPicker({Flag = "hitmarker_color", Default = feedback.markerColor, Callback = function(v) feedback.markerColor = v end})
 function feedback.markerSegments(style, scale)
+    if style == "Arrow" then return {{-1,-1,0,0}, {1,-1,0,0}, {-1,0,0,1}, {1,0,0,1}}, 11 * scale end
+    if style == "Heart" then return {{0,-0.5,-0.5,-1}, {-0.5,-1,-1,-0.5}, {-1,-0.5,-1,0}, {-1,0,0,1}, {0,1,1,0}, {1,0,1,-0.5}, {1,-0.5,0.5,-1}, {0.5,-1,0,-0.5}}, 11 * scale end
     if style == "Box" then return {{-1,-1,1,-1}, {1,-1,1,1}, {1,1,-1,1}, {-1,1,-1,-1}}, 9 * scale end
     if style == "Diamond" then return {{0,-1,1,0}, {1,0,0,1}, {0,1,-1,0}, {-1,0,0,-1}}, 11 * scale end
     if style == "Plus" then return {{-1,0,-0.45,0}, {1,0,0.45,0}, {0,-1,0,-0.45}, {0,1,0,0.45}}, 11 * scale end
@@ -11991,6 +12004,37 @@ end
 hitFeedback:Toggle({Name = "Hitmarker outline", Flag = "hitmarker_outline", Default = true, Callback = function(v) feedback.markerOutline = v end})
 hitFeedback:Label({Message = "Hitmarker outline color"}):ColorPicker({Flag = "hitmarker_outline_color", Default = feedback.markerOutlineColor, Callback = function(v) feedback.markerOutlineColor = v end})
 hitFeedback:Slider({Name = "Hitmarker outline opacity", Flag = "hitmarker_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.markerOutlineOpacity = v / 100 end})
+-- The original Backtrack particle textures are asset IDs, not downloaded code.
+feedback.vfxAssets = {Classic = "rbxassetid://12555502283", Glow = "rbxassetid://15153511168", Shards = "rbxassetid://12130244331", Shine = "rbxassetid://10399834408", Star = "rbxassetid://14960943986"}
+hitFeedback:MultiBox({Name = "Hit particle styles", Flag = "hit_vfx_styles", Content = {"Classic", "Glow", "Shards", "Shine", "Star"}, Default = {"Classic"}, Callback = function(v) feedback.vfxTextures = v end})
+hitFeedback:Label({Message = "Hit particle color"}):ColorPicker({Flag = "hit_vfx_color", Default = feedback.vfxColor, Callback = function(v) feedback.vfxColor = v end})
+hitFeedback:Slider({Name = "Hit particle lifetime", Flag = "hit_vfx_lifetime", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.vfxLifetime = v end})
+function feedback.emitVfx(position)
+    local textures = {}
+    for _, name in ipairs(feedback.vfxTextures) do if feedback.vfxAssets[name] then table.insert(textures, feedback.vfxAssets[name]) end end
+    if #textures == 0 then return end
+    local anchor = Instance.new("Part")
+    anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = "GamesenseHitEffect", true, false, false, false
+    anchor.Transparency, anchor.Size, anchor.CFrame = 1, Vector3.new(0.1, 0.1, 0.1), CFrame.new(position)
+    anchor.Parent = Workspace
+    table.insert(feedback.vfxActive, anchor)
+    if #feedback.vfxActive > 100 then local old = table.remove(feedback.vfxActive, 1); pcall(function() old:Destroy() end) end
+    local count = math.max(1, math.floor(feedback.starCount / #textures))
+    for _, texture in ipairs(textures) do
+        local emitter = Instance.new("ParticleEmitter")
+        emitter.Texture = texture
+        emitter.Lifetime, emitter.Speed = NumberRange.new(feedback.vfxLifetime * 0.4, feedback.vfxLifetime), NumberRange.new(5, 16)
+        emitter.SpreadAngle, emitter.Rate = Vector2.new(180, 180), 0
+        emitter.Color = ColorSequence.new(feedback.vfxColor)
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0)})
+        emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1)})
+        emitter.LightEmission, emitter.Parent = 1, anchor
+        emitter:Emit(count)
+    end
+    local delay = feedback.vfxLifetime + 0.25
+    Debris:AddItem(anchor, delay)
+    task.delay(delay, function() local index = table.find(feedback.vfxActive, anchor); if index then table.remove(feedback.vfxActive, index) end end)
+end
 hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
 hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
 hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
@@ -12016,23 +12060,7 @@ Library:Connection(game.DescendantAdded, function(object)
                 if index then table.remove(feedback.impactActive, index) end
             end)
         end
-        if feedback.stars and entry.position then
-            local anchor = Instance.new("Part")
-            anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = "GamesenseHitEffect", true, false, false, false
-            anchor.Transparency, anchor.Size, anchor.CFrame = 1, Vector3.new(0.1, 0.1, 0.1), CFrame.new(entry.position)
-            anchor.Parent = Workspace
-            local emitter = Instance.new("ParticleEmitter")
-            emitter.Texture = "rbxassetid://12555502283"
-            emitter.Lifetime, emitter.Speed = NumberRange.new(0.4, 1), NumberRange.new(5, 16)
-            emitter.SpreadAngle, emitter.Rate = Vector2.new(180, 180), 0
-            emitter.Color = ColorSequence.new(feedback.valid)
-            emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0)})
-            emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1)})
-            emitter.LightEmission = 1
-            emitter.Parent = anchor
-            emitter:Emit(feedback.starCount)
-            game:GetService("Debris"):AddItem(anchor, 2)
-        end
+        if feedback.stars and entry.position then feedback.emitVfx(entry.position) end
     end
 end, "Project Delta hit confirmation")
 Library:Connection(RunService.RenderStepped, function()
@@ -12067,10 +12095,10 @@ Library:Connection(RunService.RenderStepped, function()
     end
     local segments, scale = feedback.markerSegments(feedback.markerStyle, feedback.markerSize * (1 + age * 4))
     for i, line in ipairs(markerLines) do
-        line.Visible = not not showing
-        markerOutline[i].Visible = not not (showing and feedback.markerOutline ~= false)
-        if showing then
-            local segment = segments[i]
+        local segment = segments[i]
+        line.Visible = not not (showing and segment)
+        markerOutline[i].Visible = not not (showing and segment and feedback.markerOutline ~= false)
+        if showing and segment then
             line.From = center + Vector2.new(segment[1] * scale, segment[2] * scale)
             line.To = center + Vector2.new(segment[3] * scale, segment[4] * scale)
             line.Color = feedback.markerColor
@@ -12353,7 +12381,8 @@ inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_f
 inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
 -- Backtrack inventory sections classified by replicated Slot attributes.
 do
-    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false}
+    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false, grouped = false,
+        itemColor = Color3.fromRGB(220, 220, 220), attachmentColor = Color3.fromRGB(220, 220, 220), sectionColor = Color3.fromRGB(153, 196, 39)}
     state.inventoryFilters = filters
     local armor = {ClothingHeadware=true, ClothingChestRig=true, ClothingGloves=true, ClothingMask=true, ClothingBackpack=true, ClothingLegArmor=true, ClothingPants=true, ClothingShirt=true}
     local misc = {EquipmentGPS=true, EquipmentCompass=true, EquipmentLighter=true, EquipmentMap=true}
@@ -12372,9 +12401,28 @@ do
         if filters.sort then table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end) end
         return children
     end
+    function filters.groupRows(rows)
+        if not filters.grouped then return rows end
+        local grouped = {}
+        for _, category in ipairs({"Hotbar", "Armor", "Miscellaneous", "Containers"}) do
+            local started = false
+            for _, row in ipairs(rows) do
+                if row.category == category then
+                    if not started then table.insert(grouped, {text = category, role = "section"}); started = true end
+                    table.insert(grouped, row)
+                end
+            end
+        end
+        return grouped
+    end
     inventorySection:MultiBox({Name = "Inventory sections", Flag = "inventory_sections", Content = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Default = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Callback = function(v) filters.selected = v end})
     inventorySection:Toggle({Name = "Show item attachments", Flag = "inventory_attachments", Callback = function(v) filters.attachments = v end})
     inventorySection:Toggle({Name = "Sort inventory display", Flag = "inventory_sort_display", Callback = function(v) filters.sort = v end})
+    inventorySection:Toggle({Name = "Group inventory sections", Flag = "inventory_group_sections", Callback = function(v) filters.grouped = v end})
+    for _, spec in ipairs({{"Item name", "itemColor"}, {"Attachment", "attachmentColor"}, {"Section title", "sectionColor"}}) do
+        local key = spec[2]
+        inventorySection:Label({Message = spec[1] .. " color"}):ColorPicker({Flag = "inventory_text_" .. key, Default = filters[key], Callback = function(v) filters[key] = v end})
+    end
 end
 inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max = 2000, Default = 200, Callback = function(v) state.inventoryX = v end})
 inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
@@ -12535,6 +12583,8 @@ local function renderInventoryRows(items, message)
         end
         row.frame.LayoutOrder, row.frame.Visible = index, true
         row.label.Text, row.icon.Image = item.text, item.icon or ""
+        local colors = state.inventoryFilters
+        row.label.TextColor3 = item.role == "section" and colors.sectionColor or (item.role == "attachment" and colors.attachmentColor or colors.itemColor)
     end
     for index = #items + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
 end
@@ -12595,7 +12645,7 @@ Library:Connection(RunService.Heartbeat, function()
     local inventory = (live and #live:GetChildren() > 0 and live) or replicated or live
     local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
     local items, value = {}, 0
-    local function collect(item, depth, showItem)
+    local function collect(item, depth, showItem, category)
         local name = item.Name
         local ref = itemList and itemList:FindFirstChild(name)
         if not ref and item:IsA("ObjectValue") and item.Value then
@@ -12612,7 +12662,7 @@ Library:Connection(RunService.Heartbeat, function()
             elseif iconObject:IsA("StringValue") then icon = iconObject.Value end
         end) end
         if showItem and #items < 200 then
-            table.insert(items, {text = string.rep("  ", depth) .. name .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon})
+            table.insert(items, {text = string.rep("  ", depth) .. name .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon, category = category, role = "item"})
         end
         if showItem and state.inventoryFilters.attachments then
             local attachments = item:FindFirstChild("Attachments")
@@ -12620,7 +12670,7 @@ Library:Connection(RunService.Heartbeat, function()
                 if #items >= 200 then break end
                 local attachmentName = attachment.Name
                 if attachment:IsA("ObjectValue") and attachment.Value then attachmentName = attachment.Value.Name end
-                table.insert(items, {text = string.rep("  ", depth + 1) .. "↳ " .. attachmentName})
+                table.insert(items, {text = string.rep("  ", depth + 1) .. "↳ " .. attachmentName, category = category, role = "attachment"})
             end end
         end
         if state.inventoryValue then
@@ -12635,18 +12685,21 @@ Library:Connection(RunService.Heartbeat, function()
         end
         if state.inventoryFull and depth < 4 then
             local nested = item:FindFirstChild("Inventory")
-            if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers")) end end
+            if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers"), "Containers") end end
         end
     end
     if inventory then
-        for _, item in ipairs(state.inventoryFilters.children(inventory)) do collect(item, 0, state.inventoryFilters.includes(state.inventoryFilters.category(item))) end
+        for _, item in ipairs(state.inventoryFilters.children(inventory)) do
+            local category = state.inventoryFilters.category(item)
+            collect(item, 0, state.inventoryFilters.includes(category), category)
+        end
     elseif character then
-        for _, item in ipairs(state.inventoryFilters.children(character)) do if item:IsA("Tool") then collect(item, 0, state.inventoryFilters.includes("Hotbar")) end end
+        for _, item in ipairs(state.inventoryFilters.children(character)) do if item:IsA("Tool") then collect(item, 0, state.inventoryFilters.includes("Hotbar"), "Hotbar") end end
     end
     local title = player and player.Name or character.Name .. " corpse"
     if state.inventoryValue then title ..= " | est. " .. math.floor(value) end
     inventoryHeader.Text = "Inventory | " .. title
-    renderInventoryRows(items, inventory and "Inventory is empty" or "Inventory not replicated")
+    renderInventoryRows(state.inventoryFilters.groupRows(items), inventory and "Inventory empty or sections hidden" or "Inventory not replicated")
 end, "inventory viewer")
 
 -- Search only data the game already replicates. Multiple comma-separated item

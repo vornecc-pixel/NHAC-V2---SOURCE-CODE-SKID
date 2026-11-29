@@ -508,3 +508,24 @@ preserve existing behavior. New helpers, preference application, cleanup,
 section classification and spoof math have focused mocks and the script
 compiles. Real executor, rendering, transform timing and server behavior remain
 untested. Full three-source integration remains incomplete.
+
+## Backtrack hit effects, audio and inventory follow-up
+
+Added four selectable Backtrack particle textures (Glow, Shards, Shine, Star)
+plus the existing Classic option, multi-selection, independent color and
+lifetime. Particles share a bounded total emission count and their temporary
+anchors are cleaned on unload. These reuse source asset IDs but approximate
+rather than reproduce each source emitter's motion. Hit effects still depend
+on heuristic client confirmations and require the experimental feedback hook;
+they do not establish server damage registration.
+
+Added Arrow and Heart line-based hitmarker shapes (approximations of the
+source's externally hosted images), gun replacement pitch with a matching
+test button, and ownership-aware restoration of gun sound ID, volume and
+pitch. Added optional grouped inventory section headings and independent item,
+attachment and heading text colors; this uses the existing replicated inventory
+and is not Backtrack's full stacking layout. As before, the reported hit
+feedback/damage issue and appearance issues require live verification. Mocks
+cover texture selection, emission, cleanup scheduling, marker geometry, sound
+restoration, grouping and color callbacks; compiler and regression suite pass.
+Full three-source integration remains incomplete.
