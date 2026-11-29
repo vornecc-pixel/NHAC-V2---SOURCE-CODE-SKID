@@ -8522,10 +8522,11 @@ Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or 
 
 -- Pin.Reta client-only skin inventory. These local folders do not grant
 -- ownership on the server and are removed on disable if still empty.
-local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastScan = 0, lastPaint = 0}
+local skinState = {enabled = false, created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
 local skinHook
 local function cleanupSkins()
     skinState.enabled = false
+    skinState.generation += 1
     if skinHook then skinHook.enabled = false; skinHook.change = nil end
     for model, previous in pairs(skinState.painted) do
         pcall(function()
@@ -8546,27 +8547,38 @@ local function cleanupSkins()
         pcall(function() if object.Parent then object:SetAttribute("SpoofedSkin", previous.has and previous.value or nil) end end)
         skinState.modified[object] = nil
     end
-    for i = #skinState.created, 1, -1 do
-        local object = skinState.created[i]
-        pcall(function() if object.Parent and #object:GetChildren() == 0 then object:Destroy() end end)
+    local created = skinState.created
+    skinState.created = {}
+    if #created > 0 then
+        skinState.cleanupRunning = true
+        task.spawn(function()
+            for i = #created, 1, -1 do
+                local object = created[i]
+                pcall(function() if object.Parent and #object:GetChildren() == 0 then object:Destroy() end end)
+                if i % 8 == 0 then task.wait() end
+            end
+            skinState.cleanupRunning = false
+        end)
     end
-    table.clear(skinState.created)
 end
 local function installSkinHook()
-    local env, key = getgenv(), "__gamesense_delta_skin_hook_v1"
+    local env, key = getgenv(), "__gamesense_delta_skin_hook_v2"
     if type(env[key]) == "table" and env[key].installed then return env[key] end
-    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then
         return nil, "Client skin selection requires namecall hook APIs"
     end
-    local manager = {enabled = false, change = nil, installed = false}
+    local manager = {enabled = false, change = nil, installed = false, remotes = nil}
     local original
     local ok, old = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(remote, ...)
+            -- Never call a Roblox namecall here before the checkcaller guard:
+            -- FindFirstChild inside __namecall recursively re-enters this hook.
+            if not manager.enabled or not manager.change or checkcaller() then return original(remote, ...) end
             local method = getnamecallmethod()
-            local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-            if manager.enabled and manager.change and not checkcaller() and (method == "InvokeServer" or method == "FireServer") and typeof(remote) == "Instance" and remote.Name == "ChangeSkin" and remote.Parent == remotes then
+            if (method == "InvokeServer" or method == "FireServer") and typeof(remote) == "Instance" and remote.Name == "ChangeSkin" and remote.Parent == manager.remotes and manager.remotes ~= nil then
                 local handled, result = pcall(manager.change, ...)
                 if handled and result then return true end
+                setnamecallmethod(method)
             end
             return original(remote, ...)
         end))
@@ -8589,25 +8601,41 @@ local function getSkinInventory()
     local status = data and data:FindFirstChild("Status")
     return data and data:FindFirstChild("Inventory"), status and status:FindFirstChild("Purchases"), data
 end
-local function populateSkins()
+-- A scan is deliberately spread across frames. Creating every folder inside
+-- the toggle callback causes large UI rebuild spikes and can freeze the game.
+local function populateSkins(generation)
+    local function running() return skinState.enabled and skinState.generation == generation end
+    local budget = 0
+    local function yieldBudget()
+        budget += 1
+        if budget >= 4 then budget = 0; task.wait(0.03) end
+        return running()
+    end
     local _, purchases = getSkinInventory()
-    if not purchases then return end
+    if not purchases or not running() then return end
     local skins = skinFolder(purchases, "Skins")
     for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins"}) do
+        if not running() then return end
         local definitions = ReplicatedStorage:FindFirstChild(folderName)
         if definitions then for _, weapon in ipairs(definitions:GetChildren()) do
+            if not running() then return end
             local weaponFolder = skinFolder(skins, weapon.Name)
-            for _, skin in ipairs(weapon:GetChildren()) do skinFolder(weaponFolder, skin.Name) end
+            if not yieldBudget() then return end
+            for _, skin in ipairs(weapon:GetChildren()) do
+                if not running() then return end
+                skinFolder(weaponFolder, skin.Name)
+                if not yieldBudget() then return end
+            end
         end end
     end
 end
-local function wrapSkinLibrary()
-    if skinState.wrapper then return end
+local function wrapSkinLibrary(generation)
+    if skinState.wrapper or not skinState.enabled or skinState.generation ~= generation then return end
     local modules = ReplicatedStorage:FindFirstChild("Modules")
     local module = modules and modules:FindFirstChild("FunctionLibraryExtension")
     if not module then return end
     local ok, lib = pcall(require, module)
-    if not ok or type(lib) ~= "table" or type(lib.UpdateSkin) ~= "function" then return end
+    if not ok or not skinState.enabled or skinState.generation ~= generation or type(lib) ~= "table" or type(lib.UpdateSkin) ~= "function" then return end
     local original = lib.UpdateSkin
     local wrapper = function(self, reference, model, skin, ...)
         if skinState.enabled and typeof(reference) == "Instance" and reference:IsA("ObjectValue") then
@@ -8630,6 +8658,9 @@ hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", 
     local manager, err = installSkinHook()
     if not manager then warn("[gamesense] " .. err); Library.Flags.unlock_skins:Set(false); return end
     skinHook, skinState.enabled = manager, true
+    skinState.generation += 1
+    local generation = skinState.generation
+    manager.remotes = ReplicatedStorage:FindFirstChild("Remotes")
     manager.change = function(item, skin)
         if typeof(item) ~= "Instance" or not item:IsA("ObjectValue") then return false end
         if not skinState.modified[item] then
@@ -8640,12 +8671,22 @@ hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", 
         return true
     end
     manager.enabled = true
-    populateSkins(); wrapSkinLibrary()
+    task.spawn(function()
+        while skinState.cleanupRunning and skinState.enabled and skinState.generation == generation do task.wait(0.05) end
+        if not skinState.enabled or skinState.generation ~= generation then return end
+        local ok, err = pcall(wrapSkinLibrary, generation)
+        if not ok then warn("[gamesense] skin library: " .. tostring(err)) end
+        while skinState.enabled and skinState.generation == generation do
+            local scanOk, scanErr = pcall(populateSkins, generation)
+            if not scanOk then warn("[gamesense] skin scan: " .. tostring(scanErr)) end
+            task.wait(10)
+        end
+    end)
 end})
 Library:Connection(RunService.Heartbeat, function()
     if not skinState.enabled then return end
     local now = os.clock()
-    if now - skinState.lastScan >= 2 then skinState.lastScan = now; populateSkins(); wrapSkinLibrary() end
+    if skinHook and not skinHook.remotes then skinHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     if now - skinState.lastPaint < 0.25 then return end
     skinState.lastPaint = now
     local inventory, _, data = getSkinInventory()
