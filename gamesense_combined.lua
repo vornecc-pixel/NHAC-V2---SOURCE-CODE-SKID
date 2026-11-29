@@ -10559,7 +10559,7 @@ end
 
 -- Backtrack's separate box-adornment chams and glow, scoped to body parts.
 do
-    local config = {player = false, npc = false, glowPlayer = false, glowNpc = false, color = Color3.new(1, 1, 1), glowColor = Color3.new(1, 1, 1), transparency = 0.5, glowTransparency = 0.7, intensity = 1, shading = "Default"}
+    local config = {player = false, npc = false, glowPlayer = false, glowNpc = false, color = Color3.new(1, 1, 1), glowColor = Color3.new(1, 1, 1), transparency = 0.5, glowTransparency = 0.7, intensity = 1, shading = "Default", npcSeparate = false, npcColor = Color3.new(1, 1, 1), npcGlowColor = Color3.new(1, 1, 1), npcTransparency = 0.5, npcGlowTransparency = 0.7, npcIntensity = 1, npcShading = "Default"}
     state.boxChams = config
     local parts = {Head=true, Torso=true, UpperTorso=true, LowerTorso=true, LeftUpperArm=true, LeftLowerArm=true, LeftHand=true, RightUpperArm=true, RightLowerArm=true, RightHand=true, LeftUpperLeg=true, LeftLowerLeg=true, LeftFoot=true, RightUpperLeg=true, RightLowerLeg=true, RightFoot=true, ["Left Arm"]=true, ["Right Arm"]=true, ["Left Leg"]=true, ["Right Leg"]=true}
     function config.clear(shapes)
@@ -10571,6 +10571,13 @@ do
     function config.update(shapes, character, shown, isNpc)
         local main = isNpc and config.npc or not isNpc and config.player
         local glow = isNpc and config.glowNpc or not isNpc and config.glowPlayer
+        local separate = isNpc and config.npcSeparate
+        local mainColor = separate and config.npcColor or config.color
+        local glowColor = separate and config.npcGlowColor or config.glowColor
+        local mainTransparency = separate and config.npcTransparency or config.transparency
+        local glowTransparency = separate and config.npcGlowTransparency or config.glowTransparency
+        local intensity = separate and config.npcIntensity or config.intensity
+        local shading = separate and config.npcShading or config.shading
         if not shown or not character or not (main or glow) then config.clear(shapes); return end
         if shapes.boxChamCharacter ~= character then config.clear(shapes); shapes.boxChamCharacter = character end
         shapes.boxChamParts = shapes.boxChamParts or {}
@@ -10593,12 +10600,12 @@ do
                         adornment.Visible = not not enabled
                         if enabled then
                             local margin = kind == "glow" and 0.15 or 0.17
-                            adornment.Size = part.Size + Vector3.new(margin, margin, margin)
-                            local color = kind == "glow" and config.glowColor or config.color
-                            adornment.Color3 = kind == "glow" and Color3.new(math.clamp(color.R * config.intensity, 0, 1), math.clamp(color.G * config.intensity, 0, 1), math.clamp(color.B * config.intensity, 0, 1)) or color
-                            adornment.Transparency = kind == "glow" and config.glowTransparency or config.transparency
-                            adornment.ZIndex = kind == "glow" and 0 or 1
-                            adornment.Shading = kind == "glow" and ({Default = Enum.AdornShading.XRay, Occluded = Enum.AdornShading.Default, Shaded = Enum.AdornShading.XRayShaded})[config.shading] or Enum.AdornShading.XRay
+                            adornment.Size = part.Name == "Head" and (kind == "glow" and Vector3.new(1.251, 1.42, 1.251) or Vector3.new(1.252, 1.43, 1.252)) or part.Size + Vector3.new(margin, margin, margin)
+                            local color = kind == "glow" and glowColor or mainColor
+                            adornment.Color3 = kind == "glow" and Color3.new(color.R * intensity, color.G * intensity, color.B * intensity) or color
+                            adornment.Transparency = kind == "glow" and glowTransparency or mainTransparency
+                            adornment.ZIndex = kind == "glow" and -1 or 0
+                            adornment.Shading = kind == "glow" and ({Default = Enum.AdornShading.XRay, Occluded = Enum.AdornShading.Default, Shaded = Enum.AdornShading.XRayShaded})[shading] or Enum.AdornShading.XRay
                         end
                     end
                 end
@@ -10618,6 +10625,13 @@ do
     visual:Label({Message = "Body glow color"}):ColorPicker({Flag = "esp_body_glow_color", Default = config.glowColor, Callback = function(v) config.glowColor = v end})
     visual:Slider({Name = "Body cham opacity", Flag = "esp_body_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) config.transparency = 1 - v / 100 end})
     visual:Slider({Name = "Body glow opacity", Flag = "esp_body_glow_opacity", Min = 0, Max = 100, Default = 30, Ending = "%", Callback = function(v) config.glowTransparency = 1 - v / 100 end})
+    visual:Toggle({Name = "Separate NPC body chams style", Flag = "esp_body_npc_separate", Callback = function(v) config.npcSeparate = v end})
+    visual:Label({Message = "NPC body cham color"}):ColorPicker({Flag = "esp_body_npc_color", Default = config.npcColor, Callback = function(v) config.npcColor = v end})
+    visual:Label({Message = "NPC body glow color"}):ColorPicker({Flag = "esp_body_npc_glow_color", Default = config.npcGlowColor, Callback = function(v) config.npcGlowColor = v end})
+    visual:Slider({Name = "NPC body cham opacity", Flag = "esp_body_npc_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) config.npcTransparency = 1 - v / 100 end})
+    visual:Slider({Name = "NPC body glow opacity", Flag = "esp_body_npc_glow_opacity", Min = 0, Max = 100, Default = 30, Ending = "%", Callback = function(v) config.npcGlowTransparency = 1 - v / 100 end})
+    visual:Slider({Name = "NPC body glow intensity", Flag = "esp_body_npc_glow_intensity", Min = 1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) config.npcIntensity = v end})
+    visual:Dropdown({Name = "NPC body glow shading", Flag = "esp_body_npc_glow_shading", Content = {"Default", "Occluded", "Shaded"}, Default = "Default", Callback = function(v) config.npcShading = v end})
 end
 
 -- Player material chams, independent of the Highlight and local viewmodel.
@@ -13407,7 +13421,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
 end, "crosshair drawing")
 Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
-    if not camera or not drawingSupported then return end
+    if not camera or not drawingSupported then
+        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end
+        return
+    end
     local now = os.clock()
     if now - state.visualTimers.lastUpdate >= state.refresh then
         state.visualTimers.lastUpdate = now

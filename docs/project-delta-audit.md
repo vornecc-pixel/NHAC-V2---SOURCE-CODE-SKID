@@ -605,3 +605,17 @@ verification remain incomplete.
 - The skin updater now defaults to the nil-reference `UpdateSkin` convention found in the supplied Pin.Reta/Tomboy sources, with the previous reference convention selectable. It checks for an appearance change and rolls back an unchanged or failed application; a change is not proof that the requested skin rendered correctly. Switching contracts restores painted models. Requires live testing against the current game and executor.
 - Added Backtrack-inspired player and NPC body box adornments and separate glow toggles, colors, opacity, glow shading and intensity. These are distinct from the existing Highlight/material chams, operate on recognized direct body parts, follow ESP visibility and Drawing availability, and clean up when hidden or on errors. They are a scoped approximation, not full Backtrack glow parity, and require live rendering and performance testing.
 - This batch does not constitute 20 independent gameplay mechanics and does not close the remaining parity gaps in this audit. Skin rendering and damage registration remain unverified in Roblox.
+
+### Body chams source-parity follow-up
+
+Added independently configurable NPC body-adornment styling (main/glow color,
+opacity, glow shading and intensity), opt-in so saved player styles remain the
+default. Matching Backtrack more closely, head adornments use the source's
+fixed head dimensions, glow uses its original Z-index, and intensity scales
+color without clipping it to one. The actual Roblox rendering of HDR Color3
+values remains unverified. Body adornments are also destroyed when the camera
+or Drawing support is unavailable, avoiding stale adornments. Focused mocks
+cover the NPC styles, head dimensions, intensity and camera-loss cleanup;
+Luau compilation and the regression suite pass. This is not 20 independent
+features or full source parity; live gameplay, damage and rendering remain
+untested.

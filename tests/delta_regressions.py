@@ -607,12 +607,13 @@ local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={}
 local camera={CFrame={Position=v},WorldToViewportPoint=function(_,p) return {X=100,Y=(p==v and 100 or 110),Z=10},true end}; local Workspace={CurrentCamera=camera}
 -- Distinguish projected top and bottom to produce a valid box.
 local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2 and 80 or i%3==0 and 120 or 100),Z=10},true end
-local ReplicatedStorage={FindFirstChild=function() return nil end}; local Library={Errors={},Connection=function(_,_,f) f() end}; local RunService={RenderStepped={}}
+local ReplicatedStorage={FindFirstChild=function() return nil end}; local renderCallback; local Library={Errors={},Connection=function(_,_,f) renderCallback=f; f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then return end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then if state.worldEsp then state.worldEsp.hideIcons() end; return end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
+local cleaned=0; state.boxChams={clear=function() cleaned+=1 end}; Workspace.CurrentCamera=nil; renderCallback(); assert(cleaned==2)
 ''')
 
 run('target line fallback and visibility', '''
@@ -1662,5 +1663,8 @@ controls.esp_body_chams_player(true); controls.esp_body_chams_glowPlayer(true); 
 assert(#made==2 and made[1].Adornee==head and made[1].Visible and made[2].Shading=='shaded' and math.abs(made[2].Color3.R-0.4)<0.001)
 c.update(shapes,character,true,false); assert(#made==2); controls.esp_body_chams_player(false); c.update(shapes,character,true,false); assert(not made[1].Visible and made[2].Visible)
 c.update(shapes,character,true,true); assert(made[1].destroyed and made[2].destroyed and shapes.boxChamParts==nil)
-controls.esp_body_chams_npc(true); c.update(shapes,character,true,true); assert(#made==3 and made[3].Visible); c.update(shapes,character,false,true); assert(made[3].destroyed)
+controls.esp_body_chams_npc(true); controls.esp_body_chams_glowNpc(true); controls.esp_body_npc_separate(true); controls.esp_body_npc_color(Color3.new(0.1,0.2,0.3)); controls.esp_body_npc_glow_color(Color3.new(0.8,0.5,0.4)); controls.esp_body_npc_glow_intensity(2); controls.esp_body_npc_opacity(80); controls.esp_body_npc_glow_opacity(25); controls.esp_body_npc_glow_shading('Occluded'); c.update(shapes,character,true,true)
+assert(#made==4 and made[3].Visible and made[3].Color3.R==0.1 and math.abs(made[3].Transparency-0.2)<0.001)
+assert(made[3].Size.X==1.252 and made[4].Size.Y==1.42 and made[4].ZIndex==-1 and made[4].Shading=='default' and made[4].Color3.R==1.6 and made[4].Transparency==0.75)
+c.update(shapes,character,false,true); assert(made[3].destroyed and made[4].destroyed)
 ''')
