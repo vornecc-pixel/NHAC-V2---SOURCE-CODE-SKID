@@ -272,5 +272,41 @@ controls.esp_opacity_name(25); assert(state.espStyles.name.opacity==0.25 and sta
 local custom={r=0.2}; controls.esp_component_name(custom); controls.esp_separate_colors(true)
 assert(state.espColor('name')==custom and state.espColor('distance')~=custom)
 controls.esp_chams_outline_transparency(80); assert(state.espChamsOutlineAlpha==0.8)
+controls.esp_text_outline_name(false); assert(not state.espStyles.name.outline and state.espStyles.distance.outline)
+local accent={r=0.6}; controls.esp_outline_visible_color_name(accent); assert(state.espStyles.name.visibleOutlineColor==accent)
 controls.esp_separate_colors(false); assert(state.espColor('name')=='global')
+''')
+
+run('ESP health glow reuse and cleanup', '''
+local state={espGlowSize=12}; local created={}
+local function drawing(kind, properties)
+ properties.kind=kind; function properties:Remove() self.removed=true end
+ table.insert(created,properties); return properties
+end
+local shapes={healthBar={From='bottom',To='top',Color='health'}, lines={}}
+local player={}; local playerShapes={[player]=shapes}
+''', fragment('function state.updateHealthGlow(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
+state.updateHealthGlow(shapes,true,0.5)
+assert(#created==18 and #shapes.healthGlow==6)
+assert(created[1].Visible and created[1].From=='bottom' and created[1].To=='top' and created[1].Thickness==2)
+assert(created[2].Position=='top' and created[3].Position=='bottom')
+state.updateHealthGlow(shapes,true,0.2); assert(#created==18)
+state.updateHealthGlow(shapes,false,0); for _,o in ipairs(created) do assert(not o.Visible) end
+removeShapes(player); for _,o in ipairs(created) do assert(o.removed) end
+assert(playerShapes[player]==nil)
+''')
+
+run('ESP segmented health gradient', '''
+local function value(x) return {x=x,Lerp=function(self,other,t) return value(self.x+(other.x-self.x)*t) end} end
+local Color3={fromRGB=function(r,g,b) return value(g/255) end}
+local state={espHealthThickness=2,espSeparateColors=false}; local created={}
+local function drawing(kind,props) table.insert(created,props); return props end
+local shapes={healthBar={From=value(0),To=value(50)}}
+''', fragment('function state.updateHealthGradient(', '\nlocal function removePlayer(player)'), '''
+state.updateHealthGradient(shapes,true,0.5); assert(#created==10)
+for i=1,5 do assert(created[i].Visible and math.abs(created[i].To.x-i*10)<0.0001) end
+for i=6,10 do assert(not created[i].Visible) end
+assert(created[1].Color.x < created[5].Color.x)
+state.updateHealthGradient(shapes,true,0.5); assert(#created==10)
+state.updateHealthGradient(shapes,false,0); for _,line in ipairs(created) do assert(not line.Visible) end
 ''')

@@ -7760,6 +7760,10 @@ local function removeShapes(player)
         if shapes[name] then pcall(function() shapes[name]:Remove() end) end
     end
     for _, line in ipairs(shapes.lines) do pcall(function() line:Remove() end) end
+    for _, item in ipairs(shapes.healthGlow or {}) do
+        for _, object in ipairs(item) do pcall(function() object:Remove() end) end
+    end
+    for _, object in ipairs(shapes.healthSegments or {}) do pcall(function() object:Remove() end) end
     if shapes.chams then shapes.chams:Destroy() end
     playerShapes[player] = nil
 end
@@ -7774,6 +7778,58 @@ local function drawing(kind, properties)
     for key, value in pairs(properties) do object[key] = value end
     return object
 end
+-- Pin.Reta's health glow uses six translucent strokes and rounded caps.
+-- Allocate only when enabled, and reuse drawings across frames.
+function state.updateHealthGlow(shapes, enabled, ratio)
+    if enabled and not shapes.healthGlow then
+        shapes.healthGlow = {}
+        for i = 1, 6 do
+            shapes.healthGlow[i] = {
+                drawing("Line", {Visible = false, ZIndex = 1}),
+                drawing("Circle", {Visible = false, Filled = true, ZIndex = 1}),
+                drawing("Circle", {Visible = false, Filled = true, ZIndex = 1}),
+            }
+        end
+    end
+    if not shapes.healthGlow then return end
+    for i, item in ipairs(shapes.healthGlow) do
+        local line, top, bottom = item[1], item[2], item[3]
+        local show = not not (enabled and ratio > 0)
+        line.Visible, top.Visible, bottom.Visible = show, show, show
+        if show then
+            local thickness = math.max(1, (state.espGlowSize or 5) * i / 6)
+            local opacity = 0.3 - i * 0.04
+            line.From, line.To = shapes.healthBar.From, shapes.healthBar.To
+            line.Color, line.Thickness, line.Transparency = shapes.healthBar.Color, thickness, opacity
+            top.Position, bottom.Position = line.To, line.From
+            top.Radius, bottom.Radius = thickness / 2, thickness / 2
+            top.Color, bottom.Color = line.Color, line.Color
+            top.Transparency, bottom.Transparency = opacity, opacity
+        end
+    end
+end
+
+-- Ten small segments reproduce the source's vertical red-to-green gradient.
+function state.updateHealthGradient(shapes, enabled, ratio)
+    if enabled and not shapes.healthSegments then
+        shapes.healthSegments = {}
+        for i = 1, 10 do shapes.healthSegments[i] = drawing("Line", {Visible = false, ZIndex = 3}) end
+    end
+    if not shapes.healthSegments then return end
+    local bar = shapes.healthBar
+    local low = state.espSeparateColors and state.espStyles.healthBottom.color or Color3.fromRGB(255, 0, 0)
+    local high = state.espSeparateColors and state.espStyles.healthTop.color or Color3.fromRGB(0, 255, 0)
+    for i, segment in ipairs(shapes.healthSegments) do
+        local lower, upper = (i - 1) / 10, math.min(i / 10, ratio)
+        segment.Visible = not not (enabled and upper > lower and ratio > 0)
+        if segment.Visible then
+            -- healthBar.To is already clipped to the current health fraction.
+            segment.From, segment.To = bar.From:Lerp(bar.To, lower / ratio), bar.From:Lerp(bar.To, upper / ratio)
+            segment.Color, segment.Thickness = low:Lerp(high, (lower + upper) / 2), state.espHealthThickness
+        end
+    end
+end
+
 local function removePlayer(player)
     removeShapes(player)
     local entry = overlay[player]
@@ -7786,6 +7842,7 @@ local function addPlayer(player)
     if player == Client or overlay[player] or not drawingSupported then return end
     overlay[player] = {
         name = drawing("Text", {Center = true, Visible = false}),
+        secondaryName = drawing("Text", {Center = true, Visible = false}),
         distance = drawing("Text", {Center = true, Visible = false}),
         weapon = drawing("Text", {Center = true, Visible = false}),
         health = drawing("Text", {Center = false, Visible = false}),
@@ -8894,6 +8951,10 @@ visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.
 visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback = function(v) state.espChamsVisible = v end})
 visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
 visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
+visual:Toggle({Name = "Second name (account/display)", Flag = "esp_both_names", Callback = function(v) state.espBothNames = v end})
+visual:Toggle({Name = "Gradient health bar", Flag = "esp_health_gradient", Callback = function(v) state.espHealthGradient = v end})
+visual:Toggle({Name = "Health bar glow", Flag = "esp_health_glow", Callback = function(v) state.espHealthGlow = v end})
+visual:Slider({Name = "Health glow size", Flag = "esp_health_glow_size", Min = 1, Max = 20, Default = 5, Callback = function(v) state.espGlowSize = v end})
 local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
 visual:Toggle({Name = "Highlight high K/D (unverified)", Flag = "esp_high_kd", Callback = function(v) highKd.enabled = v end})
 visual:Label({Message = "High K/D outline"}):ColorPicker({Flag = "esp_high_kd_color", Default = highKd.color, Callback = function(v) highKd.color = v end})
@@ -8929,7 +8990,7 @@ visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 20, M
 -- the existing global color as the default; per-component colors are opt-in.
 do
     state.espStyles = {
-        name = {opacity = 1}, distance = {opacity = 1}, weapon = {opacity = 1}, health = {opacity = 1},
+        name = {opacity = 1}, secondaryName = {opacity = 1}, distance = {opacity = 1}, weapon = {opacity = 1}, health = {opacity = 1},
         skeleton = {opacity = 1}, boxOutline = {opacity = 1, color = Color3.new(0, 0, 0)},
         box = {}, boxFill = {}, chamsFill = {}, chamsOutline = {color = Color3.new(1, 1, 1)},
         healthTop = {color = Color3.fromRGB(0, 255, 0)}, healthBottom = {color = Color3.fromRGB(255, 0, 0)},
@@ -8937,15 +8998,15 @@ do
     state.espSeparateColors = false
     visual:Toggle({Name = "Separate ESP colors", Flag = "esp_separate_colors", Callback = function(v) state.espSeparateColors = v end})
     for _, spec in ipairs({
-        {"Name", "name"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
         {"Skeleton", "skeleton"}, {"Box outline", "boxOutline"},
     }) do
         local label, key = spec[1], spec[2]
         visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espStyles[key].opacity = v / 100 end})
     end
     for _, spec in ipairs({
-        {"Name", "name"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
-        {"Skeleton", "skeleton"}, {"Box", "box"}, {"Box fill", "boxFill"}, {"Box outline", "boxOutline"},
+        {"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Skeleton", "skeleton"}, {"Box", "box"}, {"Box fill", "boxFill"},
         {"Chams fill", "chamsFill"}, {"Chams outline", "chamsOutline"},
         {"Health high", "healthTop"}, {"Health low", "healthBottom"},
     }) do
@@ -8953,6 +9014,17 @@ do
         local default = state.espStyles[key].color or Color3.new(1, 1, 1)
         state.espStyles[key].color = default
         visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = default, Callback = function(v) state.espStyles[key].color = v end})
+    end
+    visual:Toggle({Name = "Visible-target outline colors", Flag = "esp_visible_outline", Callback = function(v) state.espVisibleOutline = v end})
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}, {"Box", "boxOutline"}}) do
+        local label, key = spec[1], spec[2]
+        local style = state.espStyles[key]
+        style.outline, style.outlineColor, style.visibleOutlineColor = true, Color3.new(0, 0, 0), Color3.fromRGB(153, 196, 39)
+        if key ~= "boxOutline" then
+            visual:Toggle({Name = label .. " text outline", Flag = "esp_text_outline_" .. key, Default = true, Callback = function(v) style.outline = v end})
+        end
+        visual:Label({Message = label .. " outline color"}):ColorPicker({Flag = "esp_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+        visual:Label({Message = label .. " visible outline color"}):ColorPicker({Flag = "esp_outline_visible_color_" .. key, Default = style.visibleOutlineColor, Callback = function(v) style.visibleOutlineColor = v end})
     end
     visual:Slider({Name = "Chams outline transparency", Flag = "esp_chams_outline_transparency", Min = 0, Max = 100, Default = 0, Ending = "%", Callback = function(v) state.espChamsOutlineAlpha = v / 100 end})
     state.espChamsOutlineAlpha = state.espChamsOutlineAlpha or 0
@@ -10418,6 +10490,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local highKdMarked = playerHighKd(player, now)
                     if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
                     objects.name.Visible = state.names
+                    objects.secondaryName.Text = state.espRealName and player.DisplayName or player.Name
+                    objects.secondaryName.Visible = state.espBothNames and (not state.names or player.Name ~= player.DisplayName)
                     local tool = character:FindFirstChildOfClass("Tool")
                     local weaponName = tool and tool.Name
                     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
@@ -10429,9 +10503,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", state.weapon and weaponName ~= nil
                     objects.distance.Text, objects.distance.Visible = math.floor(distance * 0.333) .. "m", state.distance
                     objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), state.health
+                    if state.espVisibleOutline and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
+                        local targetPart = character:FindFirstChild("Head") or root
+                        local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
+                        shapes.visibilityCharacter, shapes.visibilityTime = character, now
+                        shapes.isVisible = ok and visibleResult or false
+                    end
+                    local visibleOutline = state.espVisibleOutline and shapes.isVisible
                     for key, obj in pairs(objects) do
-                        obj.Color, obj.Transparency = state.espColor(key), state.espStyles[key].opacity
-                        obj.Size, obj.Outline, obj.Font = state.fontSize, state.outline, state.espFont
+                        local style = state.espStyles[key]
+                        obj.Color, obj.Transparency = state.espColor(key), style.opacity
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, state.outline and style.outline, state.espFont
+                        -- Some Drawing implementations do not expose OutlineColor.
+                        pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
                     end
                     shown = true
                     local head = character:FindFirstChild("Head")
@@ -10445,14 +10529,15 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     local boxPos = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
                     local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
                     objects.name.Position = Vector2.new(position.X, boxPos.Y - state.fontSize - 2)
+                    objects.secondaryName.Position = Vector2.new(position.X, boxPos.Y - state.fontSize - 2 - (state.names and state.fontSize + 1 or 0))
                     objects.distance.Position = Vector2.new(position.X, boxPos.Y + height + 2)
                     objects.weapon.Position = Vector2.new(position.X, boxPos.Y + height + 2 + (state.distance and (state.fontSize + 1) or 0))
                     objects.health.Position = Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
-                    if not boxValid then objects.name.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false end
+                    if not boxValid then objects.name.Visible, objects.secondaryName.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false, false end
                     shapes.box.Visible = state.espBox and boxValid
                     shapes.boxFill.Visible = state.espBoxFill and boxValid
                     shapes.boxOutline.Visible = state.espBox and (state.espBoxOutline or highKdMarked) and boxValid
-                    shapes.boxOutline.Color = highKdMarked and highKd.color or (state.espSeparateColors and state.espStyles.boxOutline.color or Color3.new(0, 0, 0))
+                    shapes.boxOutline.Color = highKdMarked and highKd.color or (visibleOutline and state.espStyles.boxOutline.visibleOutlineColor or state.espStyles.boxOutline.outlineColor)
                     shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
                     shapes.box.Color, shapes.box.Transparency = state.espColor("box"), state.espBoxAlpha
@@ -10466,6 +10551,9 @@ Library:Connection(RunService.RenderStepped, function(dt)
                         shapes.healthBar.Color = state.espSeparateColors and state.espStyles.healthBottom.color:Lerp(state.espStyles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
                         shapes.healthBar.Thickness = state.espHealthThickness
                     end
+                    state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
+                    state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
+                    if state.espHealthGradient then shapes.healthBar.Visible = false end
                     for index, link in ipairs(skeletonLinks) do
                         local line = shapes.lines[index]
                         local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
@@ -10501,6 +10589,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 for _, obj in pairs(objects) do obj.Visible = false end
                 shapes.box.Visible, shapes.boxFill.Visible, shapes.boxOutline.Visible = false, false, false
                 shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
+                state.updateHealthGlow(shapes, false, 0)
+                state.updateHealthGradient(shapes, false, 0)
                 for _, line in ipairs(shapes.lines) do line.Visible = false end
             end
         end

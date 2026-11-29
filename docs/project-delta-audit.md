@@ -26,9 +26,8 @@ require in-game testing after game updates.
 
 The source contains additional controls and implementation detail that are not
 fully integrated: Backtrack's complete ESP option matrix, Pin.Reta's exact
-crosshair geometry and animation, separate real/display-name ESP, per-element
-text outlines and visible-only outline colors, and the health glow/material
-chams options. The crosshair logo is branded Overtonight, not Pin.Reta. Some previously supplied requests explicitly removed
+crosshair geometry and animation, and player material chams. Visibility-colored outlines depend on Drawing API
+`OutlineColor` support; the health glow and gradient are approximations. The crosshair logo is branded Overtonight, not Pin.Reta. Some previously supplied requests explicitly removed
 session-data and output windows; those have not been restored. Unimplemented
 and source-version-dependent behavior should not be represented as complete.
 
@@ -55,3 +54,12 @@ outline transparency; per-event notification sound/flashing switches; and an
 Overtonight crosshair logo with separate logo/text colors. Color/opacity
 controls have focused mocks, but Drawing API rendering and actual event audio
 remain untested in-game. These additions do not complete source parity.
+
+## Additional ESP integration
+
+Added an optional second account/display name line, per-text outline switches
+and normal/visibility colors, cached visibility checks, and optional segmented
+health gradients with reusable glow drawings. The primary and second name lines can be enabled independently; the existing
+account-name switch chooses which appears on each line. Glow and
+gradient drawing lifecycle and control callbacks pass mock tests; Drawing API
+rendering and visibility checks still need verification in Project Delta.
