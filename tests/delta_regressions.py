@@ -812,3 +812,33 @@ targeting.currentTarget=part; p=state.crosshairCenter(camera); assert(calls==1 a
 visible=false; p=state.crosshairCenter(camera); assert(p.X==400 and p.Y==300)
 state.crosshairPosition='Mouse'; p=state.crosshairCenter(camera); assert(p.X==4)
 ''')
+
+run('viewmodel highlight lifecycle and replacement', '''
+local state={}; local Color3={fromRGB=function() return 'color' end}; local Enum={HighlightDepthMode={Occluded='occluded'}}
+local instances={}; local Instance={new=function() local o={Destroy=function(self) self.destroyed=true end}; table.insert(instances,o); return o end}
+local vm={}; local camera={FindFirstChild=function() return vm end}; local Workspace={CurrentCamera=camera}
+local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+local Library={UI={ScreenGUI={}},Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack viewmodel highlight, independent', '\ndeltaVisuals:Toggle({Name = "Arm chams"'), '''
+local g=state.viewmodelHighlight; callbacks.vm_highlight(true); assert(#instances==1 and g.object.Adornee==vm and g.object.FillTransparency==0.5)
+callbacks.vm_highlight_fill_alpha(25); g.update(); assert(g.object.FillTransparency==0.25)
+local old=g.object; vm={}; g.update(); assert(old.destroyed and g.object.Adornee==vm and #instances==2)
+callbacks.vm_highlight(false); assert(instances[2].destroyed and not g.object)
+''')
+
+run('selective UI removals and restoration', '''
+local function node(props,children) props=props or {}; children=children or {}; props.Parent=true; props.FindFirstChild=function(_,n) return children[n] end; props.GetChildren=function() local t={} for _,v in pairs(children) do table.insert(t,v) end return t end; props.IsA=function(self,n) return self.ClassName==n end; return props end
+local visor=node({Visible=true}); local helmet=node({Visible=false}); local gas=node({Volume=0.8}); local mask=node({Visible=true},{GP5=node({}, {GasMask=gas})})
+local flash=node({Visible=true}); local parallax=node({Visible=true}); local effects=node({}, {Visor=visor,HelmetMask=helmet,Mask=mask,Flashbang=node({}, {ImageLabel=flash}),Parallax=node({}, {Parallax=parallax})})
+local decor=node({Visible=true}); local frame=node({ClassName='Frame',BackgroundTransparency=0.15},{Decor=decor}); local backpack=node({}, {frame=frame})
+local main=node({Enabled=true},{MainFrame=node({}, {BackpackFrame=backpack})}); local server=node({Enabled=true}); local noInset=node({}, {MainFrame=node({}, {ScreenEffects=effects})})
+local gui=node({}, {MainGui=main,ServerInfo=server,NoInsetGui=noInset}); local Client={FindFirstChildOfClass=function() return gui end}; local blur=node({Enabled=true}); local Lighting=node({}, {InventoryBlur=blur}); local game={GetService=function() return Lighting end}
+local callbacks={}; local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,MultiBox=function(_,o) callbacks[o.Flag]=o.Callback end}; local state={}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack\'s local GUI removals, restricted', '\n-- Reversible world settings.'), '''
+local r=state.uiRemovals; callbacks.ui_removals({'Visor','Gas Mask','Flashbang','Inventory Blur','Inventory Background','Inventory Decoration'})
+callbacks.ui_removals_enabled(true); assert(not visor.Visible and not helmet.Visible and not flash.Visible and gas.Volume==0 and not blur.Enabled and frame.BackgroundTransparency==1 and not decor.Visible)
+callbacks.hide_game_elements({'MainGui','ServerInfo'}); callbacks.hide_game_ui(true); assert(not main.Enabled and not server.Enabled)
+callbacks.ui_removals({'Parallax'}); assert(visor.Visible and not helmet.Visible and flash.Visible and gas.Volume==0.8 and blur.Enabled and frame.BackgroundTransparency==0.15 and decor.Visible and not parallax.Visible)
+parallax.Visible=true; callbacks.ui_removals_enabled(false); assert(parallax.Visible)
+r.clear(); assert(main.Enabled and server.Enabled and next(r.saved)==nil)
+''')

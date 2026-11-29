@@ -164,3 +164,13 @@ rotation offset and independently adjustable length/gap animation for Gamesense
 geometry. Existing Pin.Reta geometry and pulse remain separate; target
 placement does not change combat targeting. Mock tests cover placement and
 fallback, while actual Drawing coordinates and animation remain unverified.
+
+## Viewmodel and selective interface controls
+
+Added a separately managed Backtrack-style viewmodel Highlight and selective
+local GUI removals for the original Flashbang, Parallax, Visor, Gas Mask,
+inventory and blur paths, plus optional MainGui/ServerInfo hiding. Gas-mask
+audio is muted and restored rather than forcibly stopping it; property
+restoration respects subsequent external changes. The highlight does not change
+weapon textures or projectile hooks. Focused mocks pass, but paths and actual
+visual effects require live verification. Full source parity is still incomplete.

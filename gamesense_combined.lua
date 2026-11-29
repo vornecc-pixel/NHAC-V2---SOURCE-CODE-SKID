@@ -9814,6 +9814,40 @@ local function restoreVmParts()
         vmSurfaces[surface] = nil
     end
 end
+-- Backtrack viewmodel highlight, independent of texture-altering chams.
+do
+    local glow = {enabled = false, fill = Color3.fromRGB(255, 98, 127), outline = Color3.fromRGB(255, 98, 127), fillAlpha = 0.5, outlineAlpha = 0.5}
+    state.viewmodelHighlight = glow
+    function glow.clear()
+        if glow.object then pcall(function() glow.object:Destroy() end) end
+        glow.object, glow.model = nil, nil
+    end
+    function glow.update()
+        local camera = Workspace.CurrentCamera
+        local model = camera and camera:FindFirstChild("ViewModel")
+        if not glow.enabled or not model then glow.clear(); return end
+        if glow.model ~= model or not glow.object then
+            glow.clear()
+            local object = Instance.new("Highlight")
+            object.Name, object.Parent = "OvertonightViewmodelHighlight", Library.UI.ScreenGUI
+            glow.object, glow.model = object, model
+        end
+        local object = glow.object
+        object.Adornee, object.Enabled = model, true
+        object.DepthMode = Enum.HighlightDepthMode.Occluded
+        object.FillColor, object.OutlineColor = glow.fill, glow.outline
+        object.FillTransparency, object.OutlineTransparency = glow.fillAlpha, glow.outlineAlpha
+    end
+    deltaVisuals:Toggle({Name = "Viewmodel highlight", Flag = "vm_highlight", Callback = function(v) glow.enabled = v; glow.update() end})
+    deltaVisuals:Label({Message = "Viewmodel highlight fill"}):ColorPicker({Flag = "vm_highlight_fill", Default = glow.fill, Callback = function(v) glow.fill = v end})
+    deltaVisuals:Label({Message = "Viewmodel highlight outline"}):ColorPicker({Flag = "vm_highlight_outline", Default = glow.outline, Callback = function(v) glow.outline = v end})
+    deltaVisuals:Slider({Name = "Highlight fill transparency", Flag = "vm_highlight_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.fillAlpha = v / 100 end})
+    deltaVisuals:Slider({Name = "Highlight outline transparency", Flag = "vm_highlight_outline_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.outlineAlpha = v / 100 end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not glow.enabled or os.clock() - (glow.last or 0) < 0.2 then return end
+        glow.last = os.clock(); glow.update()
+    end, "viewmodel highlight")
+end
 deltaVisuals:Toggle({Name = "Arm chams", Flag = "vm_arm_chams", Callback = function(v) vmStyle.arms = v end})
 deltaVisuals:Toggle({Name = "Gun chams", Flag = "vm_gun_chams", Callback = function(v) vmStyle.gun = v end})
 deltaVisuals:Toggle({Name = "Hide arms", Flag = "vm_hide_arms", Callback = function(v) vmStyle.hideArms = v end})
@@ -9939,6 +9973,70 @@ Library:Connection(RunService.Heartbeat, function()
         end
     end
 end, "custom muzzle tint")
+
+-- Backtrack's local GUI removals, restricted to the original named paths.
+-- Capture baselines and restore only properties still owned by this feature.
+do
+    local Lighting = game:GetService("Lighting")
+    local removals = {enabled = false, selected = {}, hideUi = false, hideElements = {}, saved = setmetatable({}, {__mode = "k"})}
+    state.uiRemovals = removals
+    function removals.update()
+        local wanted = {}
+        local function set(object, property, value)
+            if not object then return end
+            local bucket = removals.saved[object]
+            if not bucket then bucket = {}; removals.saved[object] = bucket end
+            local saved = bucket[property]
+            local ok, current = pcall(function() return object[property] end)
+            if not ok then return end
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            local applied = pcall(function() object[property] = value end)
+            if applied then saved.applied = value; wanted[object] = wanted[object] or {}; wanted[object][property] = true end
+        end
+        local function child(parent, name) return parent and parent:FindFirstChild(name) end
+        local function chosen(name) return removals.enabled and table.find(removals.selected, name) ~= nil end
+        local gui = Client:FindFirstChildOfClass("PlayerGui")
+        local main = child(gui, "MainGui")
+        local noInset = child(gui, "NoInsetGui")
+        local effects = child(child(noInset, "MainFrame"), "ScreenEffects")
+        local backpack = child(child(main, "MainFrame"), "BackpackFrame")
+        if chosen("Visor") then for _, name in ipairs({"HelmetMask", "Visor", "Mask"}) do set(child(effects, name), "Visible", false) end end
+        if chosen("Parallax") then set(child(child(effects, "Parallax"), "Parallax"), "Visible", false) end
+        if chosen("Flashbang") then set(child(child(effects, "Flashbang"), "ImageLabel"), "Visible", false) end
+        if chosen("Gas Mask") then set(child(child(child(effects, "Mask"), "GP5"), "GasMask"), "Volume", 0) end
+        if chosen("Inventory Blur") then set(child(Lighting, "InventoryBlur"), "Enabled", false) end
+        if backpack then for _, frame in ipairs(backpack:GetChildren()) do
+            if frame:IsA("Frame") then
+                if chosen("Inventory Background") then set(frame, "BackgroundTransparency", 1) end
+                if chosen("Inventory Decoration") then set(child(frame, "Decor"), "Visible", false) end
+            end
+        end end
+        if removals.hideUi then
+            if table.find(removals.hideElements, "MainGui") then set(main, "Enabled", false) end
+            if table.find(removals.hideElements, "ServerInfo") then set(child(gui, "ServerInfo"), "Enabled", false) end
+        end
+        for object, bucket in pairs(removals.saved) do
+            for property, saved in pairs(bucket) do
+                if not (wanted[object] and wanted[object][property]) then
+                    pcall(function() if object.Parent and object[property] == saved.applied then object[property] = saved.original end end)
+                    bucket[property] = nil
+                end
+            end
+            if not next(bucket) then removals.saved[object] = nil end
+        end
+    end
+    function removals.clear() removals.enabled, removals.hideUi = false, false; removals.update() end
+    deltaVisuals:Toggle({Name = "Enable interface removals", Flag = "ui_removals_enabled", Callback = function(v) removals.enabled = v; removals.update() end})
+    deltaVisuals:MultiBox({Name = "Remove UI effects", Flag = "ui_removals", Content = {"Flashbang", "Gas Mask", "Parallax", "Visor", "Inventory Background", "Inventory Blur", "Inventory Decoration"}, Default = {"Visor"}, Callback = function(v) removals.selected = v; removals.update() end})
+    deltaVisuals:Toggle({Name = "Hide game UI", Flag = "hide_game_ui", Callback = function(v) removals.hideUi = v; removals.update() end})
+    deltaVisuals:MultiBox({Name = "Game UI elements", Flag = "hide_game_elements", Content = {"MainGui", "ServerInfo"}, Default = {}, Callback = function(v) removals.hideElements = v; removals.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not removals.enabled and not removals.hideUi then return end
+        if os.clock() - (removals.last or 0) < 0.3 then return end
+        removals.last = os.clock(); removals.update()
+    end, "game UI removals")
+end
 
 -- Reversible world settings. Only capture values when an option first takes
 -- control, so changing a slider does not corrupt the original snapshot.
@@ -11352,8 +11450,10 @@ Library.Unload = function(self)
     if state.extraLighting then state.extraLighting.clear() end
     if state.terrainPalette then state.terrainPalette.clear() end
     restoreVmParts()
+    if state.viewmodelHighlight then state.viewmodelHighlight.clear() end
     restoreMuzzle()
     restoreMuzzleTint()
+    if state.uiRemovals then state.uiRemovals.clear() end
     stopFreecam()
     restoreThirdPerson()
     restoreUnderground()
