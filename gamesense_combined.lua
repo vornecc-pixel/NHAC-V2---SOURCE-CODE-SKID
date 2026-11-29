@@ -7427,8 +7427,111 @@ end
     local section = Settings:Section({Name = "Performance", Side = "Left", Fill = false})
     section:Toggle({Name = "Adaptive background refresh", Flag = "performance_adaptive", Callback = function(v) performance.enabled = v; if not v then performance.sample(0) end end})
     section:Label({Message = "Reduces ESP, world and inventory refresh at low FPS; combat and movement remain unchanged."})
+    -- A cap can reduce load, but never increases the actual frame rate.
+    performance.capValue = 60
+    function performance.report(message)
+        pcall(function() Library:Notify({Message = message, Delay = 5}) end)
+    end
+    function performance.readCap()
+        if type(getfpscap) ~= "function" then return nil end
+        local ok, value = pcall(getfpscap)
+        return ok and type(value) == "number" and value or nil
+    end
+    function performance.applyCap()
+        if type(setfpscap) ~= "function" then performance.report("FPS cap is not supported by this executor"); return end
+        local current = performance.readCap()
+        if not performance.capOwned then performance.originalCap = current end
+        local ok, err = pcall(setfpscap, performance.capValue)
+        if not ok then performance.report("FPS cap failed: " .. tostring(err)); return end
+        performance.capOwned, performance.appliedCap = true, performance.capValue
+        performance.report(current == nil and "FPS cap applied; original cap unavailable, restore it manually" or "FPS cap applied")
+    end
+    function performance.restoreCap(quiet)
+        if not performance.capOwned then if not quiet then performance.report("No FPS cap to restore") end; return end
+        local current = performance.readCap()
+        if performance.originalCap ~= nil and current == performance.appliedCap and type(setfpscap) == "function" then
+            local ok = pcall(setfpscap, performance.originalCap)
+            if not ok then if not quiet then performance.report("Failed to restore FPS cap") end; return end
+            if not quiet then performance.report("Original FPS cap restored") end
+        elseif not quiet then
+            performance.report(current == nil and "Cannot verify or restore original FPS cap" or "FPS cap changed externally; not restoring")
+        end
+        performance.capOwned, performance.originalCap, performance.appliedCap = false, nil, nil
+    end
+    section:Slider({Name = "FPS cap value", Flag = "performance_fps_cap_value", Min = 10, Max = 240, Default = 60, Ending = " FPS", Callback = function(v) performance.capValue = math.floor(v) end})
+    section:Button({Name = "Apply FPS cap", Callback = performance.applyCap})
+    section:Button({Name = "Restore previous FPS cap", Callback = function() performance.restoreCap(false) end})
+    section:Label({Message = "Cap limits maximum FPS; it cannot create extra frames."})
     Library:Connection(RunService.RenderStepped, performance.sample, "adaptive performance")
 end)()
+-- Backtrack's experimental camera aspect matrix, with ownership-aware restore.
+function state.createAspect(section)
+    local aspect = {enabled = false, horizontal = 100, vertical = 100}
+    state.aspectRatio = aspect
+    function aspect.restore()
+        local camera = aspect.camera
+        if camera and aspect.applied and camera.CFrame == aspect.applied then
+            pcall(function() camera.CFrame = aspect.original end)
+        end
+        aspect.camera, aspect.original, aspect.applied = nil, nil, nil
+    end
+    function aspect.update(camera)
+        if not aspect.enabled or not camera then aspect.restore(); return end
+        if aspect.camera and aspect.camera ~= camera then aspect.restore() end
+        if aspect.camera == camera and aspect.applied and camera.CFrame == aspect.applied then camera.CFrame = aspect.original end
+        local original = camera.CFrame
+        local x,y,z,r00,r01,r02,r10,r11,r12,r20,r21,r22 = original:GetComponents()
+        local h, v = aspect.horizontal / 100, aspect.vertical / 100
+        camera.CFrame = CFrame.new(x,y,z,r00*h,r01*v,r02,r10,r11*v,r12,r20*h,r21*v,r22)
+        aspect.camera, aspect.original, aspect.applied = camera, original, camera.CFrame
+    end
+    section:Toggle({Name = "Aspect ratio (experimental)", Flag = "camera_aspect", Callback = function(v) aspect.enabled = v; if not v then aspect.restore() end end})
+    section:Slider({Name = "Aspect horizontal", Flag = "camera_aspect_horizontal", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.horizontal = v end})
+    section:Slider({Name = "Aspect vertical", Flag = "camera_aspect_vertical", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.vertical = v end})
+    section:Label({Message = "Aspect scaling may conflict with camera aim or freecam."})
+    Library:Connection(RunService.RenderStepped, function() aspect.update(Workspace.CurrentCamera) end, "camera aspect scaling")
+end
+-- Tomboy's "Instant Mosin (R7)" actually writes RecoilStrength on every
+-- replicated AmmoTypes child. Keep the name descriptive and restore ownership.
+function state.createAmmoRecoil(weaponMods)
+    local ammo = {enabled = false, saved = setmetatable({}, {__mode = "k"}), lastScan = 0}
+    state.ammoRecoil = ammo
+    function ammo.restoreItem(item)
+        local saved = ammo.saved[item]
+        if not saved then return end
+        pcall(function()
+            if item.Parent and item:GetAttribute("RecoilStrength") == saved.applied then item:SetAttribute("RecoilStrength", saved.original) end
+        end)
+        ammo.saved[item] = nil
+    end
+    function ammo.clear()
+        for item in pairs(ammo.saved) do ammo.restoreItem(item) end
+    end
+    function ammo.update()
+        if not ammo.enabled then return end
+        local seen, folder = {}, ReplicatedStorage:FindFirstChild("AmmoTypes")
+        if folder then for _, item in ipairs(folder:GetChildren()) do
+            seen[item] = true
+            pcall(function()
+                local current = item:GetAttribute("RecoilStrength")
+                local saved = ammo.saved[item]
+                if not saved then saved = {original = current}; ammo.saved[item] = saved
+                elseif current ~= saved.applied then saved.original = current end
+                if current ~= 1 then item:SetAttribute("RecoilStrength", 1) end
+                saved.applied = 1
+            end)
+        end end
+        for item in pairs(ammo.saved) do if not seen[item] then ammo.restoreItem(item) end end
+    end
+    weaponMods:Toggle({Name = "Ammo recoil strength override (experimental)", Flag = "ammo_recoil_override", Callback = function(v)
+        ammo.enabled = v
+        if v then ammo.update() else ammo.clear() end
+    end})
+    weaponMods:Label({Message = "Tomboy R7 sets every AmmoTypes RecoilStrength to 1; server effect unknown."})
+    Library:Connection(RunService.Heartbeat, function()
+        if ammo.enabled and os.clock() - ammo.lastScan >= 1 then ammo.lastScan = os.clock(); ammo.update() end
+    end, "ammo recoil override")
+end
 -- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
 -- general anti-cheat bypass. The metamethod hook remains installed but inert
 -- after unload: removing a global hook can overwrite another script's hook.
@@ -7830,6 +7933,7 @@ local function setGunOption(flag, name, value)
     restoreGunFields()
     gunSettings[name] = value
 end
+state.createAmmoRecoil(weaponMods)
 weaponMods:Toggle({Name = "Rapid fire", Flag = "gun_rapid", Callback = function(v) setGunOption("gun_rapid", "rapid", v) end})
 weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 0.5, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
 weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
@@ -10666,14 +10770,27 @@ do
     state.healthOptions = health
     function health.ratio(shapes, character, target, now)
         local cache = shapes.healthAnimation
-        if not cache or cache.character ~= character or not health.animate then
+        if not cache or cache.character ~= character or (not health.animate and not cache.preview) then
             shapes.healthAnimation = {character = character, from = target, target = target, start = now}
             return target
         end
         local progress = math.clamp((now - cache.start) / math.max(health.duration, 0.01), 0, 1)
         local current = cache.from + (cache.target - cache.from) * progress
-        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now
+        elseif progress >= 1 then cache.preview = false end
         return current
+    end
+    function health.testAnimation(now)
+        for player, shapes in pairs(playerShapes) do
+            pcall(function()
+                local character = player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 then
+                    local target = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                    shapes.healthAnimation = {character = character, from = 0, target = target, start = now, preview = true}
+                end
+            end)
+        end
     end
     function health.color(low, high, fraction)
         if not health.middleEnabled then return low:Lerp(high, fraction) end
@@ -10691,6 +10808,7 @@ do
         end
     end
     visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
+    visual:Button({Name = "Test health bar animation", Callback = function() health.testAnimation(os.clock()) end})
     visual:Slider({Name = "Health animation duration", Flag = "esp_health_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) health.duration = v end})
     visual:Toggle({Name = "Health bar background", Flag = "esp_health_background", Default = true, Callback = function(v) health.background = v end})
     visual:Label({Message = "Health background color"}):ColorPicker({Flag = "esp_health_background_color", Default = health.backgroundColor, Callback = function(v) health.backgroundColor = v end})
@@ -10974,8 +11092,9 @@ end
 
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
 display = state.organizeSection(Visuals, display, {
-    {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov"}},
+    {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov", "camera_aspect", "aspect"}},
 })
+state.createAspect(display)
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
 display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
 display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse", "Target"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
@@ -11805,7 +11924,10 @@ local gunAudioNames = {"minecraft bow", "oof", "fart", "hee hee", "this is spart
 local gunSoundNames = {FireSound=true, FireFarSound=true, FireSoundSupressed=true}
 local markerAudioIds = { ["rbxassetid://4585382589"]=true, ["rbxassetid://4585351098"]=true, ["rbxassetid://4585382046"]=true, ["rbxassetid://4585364605"]=true, ["rbxassetid://9120454415"]=true, ["rbxassetid://4504226333"]=true, ["rbxassetid://6668102812"]=true, ["rbxassetid://9119166195"]=true, ["rbxassetid://4581728529"]=true }
 local audioOriginal = setmetatable({}, {__mode = "k"})
+state.audioScan = {generation = 0, running = false, pending = false}
 local function restoreAudio()
+    state.audioScan.generation += 1
+    state.audioScan.running, state.audioScan.pending = false, false
     for sound, original in pairs(audioOriginal) do
         pcall(function() if sound.Parent then
             if sound.SoundId == original.appliedId then sound.SoundId = original.id end
@@ -11842,7 +11964,27 @@ local function applyAudio(sound)
 end
 local function refreshAudio(scan)
     for sound in pairs(audioOriginal) do if sound.Parent then applyAudio(sound) else audioOriginal[sound] = nil end end
-    if scan then for _, sound in ipairs(game:GetDescendants()) do if sound:IsA("Sound") then applyAudio(sound) end end end
+    local active = gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100
+    local manager = state.audioScan
+    if not active then manager.generation += 1; manager.running, manager.pending = false, false; return end
+    if not scan then return end
+    if manager.running then manager.pending = true; return end
+    manager.running = true
+    local generation = manager.generation
+    task.spawn(function()
+        repeat
+            manager.pending = false
+            local ok, objects = pcall(function() return game:GetDescendants() end)
+            if ok then
+                for index, sound in ipairs(objects) do
+                    if generation ~= manager.generation then return end
+                    pcall(function() if sound.Parent and sound:IsA("Sound") then applyAudio(sound) end end)
+                    if index % 100 == 0 then task.wait() end
+                end
+            else warn("[Overtonight] Audio scan unavailable: " .. tostring(objects)); break end
+        until generation ~= manager.generation or not manager.pending
+        if generation == manager.generation then manager.running = false end
+    end)
 end
 hitFeedback:Toggle({Name = "Custom gun sound", Flag = "gunsound_enabled", Callback = function(v) gunAudio.enabled = v; refreshAudio(v) end})
 hitFeedback:Dropdown({Name = "Gun sound", Flag = "gunsound_name", Content = gunAudioNames, Default = "oof", Callback = function(v) gunAudio.name = v; refreshAudio(false) end})
@@ -13493,6 +13635,8 @@ Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false
     if state.menuAppearance then state.menuAppearance.clear() end
+    if state.performance then state.performance.enabled = false; state.performance.restoreCap(true) end
+    if state.aspectRatio then state.aspectRatio.enabled = false; state.aspectRatio.restore() end
     stopDesync()
     restoreResolvedRoots()
     clearFakeLagGhosts()
@@ -13507,6 +13651,7 @@ Library.Unload = function(self)
     tracer.enabled = false; clearTracers()
     if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
     cleanupGunFrameworks()
+    if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end
     if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end

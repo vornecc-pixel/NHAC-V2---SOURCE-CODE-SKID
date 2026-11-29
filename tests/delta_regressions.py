@@ -267,6 +267,7 @@ run('independent ESP style controls', '''
 local Color3={new=function(r,g,b) return {r=r,g=g,b=b} end,fromRGB=function(r,g,b) return {r=r/255,g=g/255,b=b/255} end}
 local state={color='global'}; local controls={}; local visual={}
 function visual:Toggle(o) controls[o.Flag]=o.Callback end
+function visual:Button(o) controls[o.Name]=o.Callback end
 function visual:Slider(o) controls[o.Flag]=o.Callback end
 function visual:Dropdown(o) controls[o.Flag]=o.Callback end
 function visual:Label(o) return {ColorPicker=function(_,p) controls[p.Flag]=p.Callback end} end
@@ -1565,7 +1566,7 @@ gunAudio.enabled=false; gunAudio.gunVolume=50; applyAudio(sound); assert(sound.V
 run('health presentation animation colors and outline lifecycle', '''
 local function color(value) return {value=value,Lerp=function(self,other,t) return color(self.value+(other.value-self.value)*t) end} end
 local Color3={new=function() return color(0) end,fromRGB=function(r,g,b) return color((r+g+b)/255) end}; local controls={}; local state={espHealthThickness=2}
-local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local playerShapes={}; local visual={Button=function(_,o) controls[o.Name]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 local created={}; local function drawing(kind,props) table.insert(created,props); return props end
 ''', fragment('-- Backtrack-inspired health-bar presentation', '-- Player material chams'), '''
 local health=state.healthOptions; local shapes={healthBack={From='top',To='bottom'}}; local char={}; assert(health.ratio(shapes,char,1,0)==1)
@@ -1575,6 +1576,9 @@ local low,mid,high=color(0),color(0.8),color(1); controls.esp_health_middle_colo
 controls.esp_health_bar_outline(true); health.updateOutline(shapes,true); assert(#created==1 and created[1].Visible and created[1].From=='top' and created[1].Thickness==6)
 controls.esp_health_bar_outline(false); health.updateOutline(shapes,true); assert(not created[1].Visible); controls.esp_health_background(false); assert(not health.background)
 controls.esp_health_position('Center'); assert(health.position=='Center'); controls.esp_health_glow_custom(true); assert(health.glowColorEnabled)
+local hum={Health=50,MaxHealth=100}; local character={FindFirstChildOfClass=function() return hum end}; local other={}; playerShapes[{Character=character}]=other
+health.testAnimation(10); assert(health.ratio(other,character,0.5,10)==0); assert(math.abs(health.ratio(other,character,0.5,10.1)-0.25)<0.001); assert(health.ratio(other,character,0.5,10.3)==0.5); assert(health.ratio(other,character,0.2,10.4)==0.2)
+
 ''')
 
 run('forty opt-in feature hotkeys toggle hold and safe release', '''
@@ -1753,7 +1757,7 @@ local label={Message='Cham color'}; local result=route:Label(label):ColorPicker(
 ''')
 
 run('adaptive background refresh respects user rates and recovery', '''
-local state={}; local controls={}; local Settings={Section=function() return {Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end} end}
+local state={}; local controls={}; local Settings={Section=function() return {Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end} end}
 local render; local Library={Connection=function(_,_,f) render=f end}; local RunService={RenderStepped={}}
 ''', fragment('-- Adaptive background refresh only', '-- Pin.Reta-inspired position spoofing.'), '''
 local p=state.performance; assert(not p.enabled and p.interval('esp',0.05)==0.05)
@@ -1794,4 +1798,60 @@ local function frame()
 assert(frameVisible()==visible and frameVisible()==visible); return calls
 end
 assert(frame()==1); visible=true; assert(frame()==2)
+''')
+
+run('aspect ratio scales source matrix without compounding and restores', '''
+local state={}; local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local frame={}; frame.__index={GetComponents=function(self) return table.unpack(self.values) end}; local CFrame={new=function(...) return setmetatable({values={...}},frame) end}
+local original=CFrame.new(1,2,3,1,2,3,4,5,6,7,8,9); local camera={CFrame=original}; local Workspace={CurrentCamera=camera}; local render; local Library={Connection=function(_,_,f) render=f end}; local RunService={RenderStepped={}}
+''', fragment("-- Backtrack's experimental camera aspect matrix", '-- Pin.Reta-inspired position spoofing.'), '''
+state.createAspect(section); controls.camera_aspect_horizontal(50); controls.camera_aspect_vertical(25); controls.camera_aspect(true); render()
+assert(camera.CFrame.values[4]==0.5 and camera.CFrame.values[5]==0.5 and camera.CFrame.values[8]==1.25 and camera.CFrame.values[10]==3.5 and camera.CFrame.values[11]==2)
+render(); assert(camera.CFrame.values[4]==0.5 and camera.CFrame.values[8]==1.25)
+local replacement=CFrame.new(3,2,1,2,0,0,0,2,0,0,0,2); camera.CFrame=replacement; render(); controls.camera_aspect(false); assert(camera.CFrame==replacement)
+controls.camera_aspect(true); render(); local another={CFrame=original}; Workspace.CurrentCamera=another; render(); assert(camera.CFrame==replacement and another.CFrame~=original); controls.camera_aspect(false); assert(another.CFrame==original)
+controls.camera_aspect(true); render(); camera.CFrame=replacement; Workspace.CurrentCamera=nil; render(); assert(camera.CFrame==replacement and another.CFrame==original)
+''')
+
+run('audio scans yield coalesce and cancel on restore', '''
+local state={customHitsound=false}; local modifiedSounds={}; local controls={}; local descendants={}; local task={}
+local workers={}; task.spawn=function(f) local co=coroutine.create(f); table.insert(workers,co); assert(coroutine.resume(co)) end; task.wait=function() coroutine.yield() end
+local game={GetDescendants=function() return descendants end}; local Library={Connection=function() end}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function() end}; local function warn() end
+for i=1,250 do descendants[i]={Name='FireSound',SoundId='original',Volume=1,PlaybackSpeed=1,Parent=true,IsA=function(_,c) return c=='Sound' end} end
+''', fragment('local gunAudio = {enabled', '\n-- Pin.Reta client-only skin inventory'), '''
+controls.gunsound_enabled(true); assert(#workers==1 and state.audioScan.running and descendants[100].SoundId==gunAudioIds.oof and descendants[101].SoundId=='original')
+controls.gunsound_volume(50); assert(#workers==1); controls.gunsound_custom_pitch(0.5); assert(descendants[1].PlaybackSpeed==0.5)
+assert(coroutine.resume(workers[1])); assert(descendants[200].PlaybackSpeed==0.5 and descendants[201].SoundId=='original')
+controls.gunsound_enabled(false); controls.gunsound_volume(100); assert(not state.audioScan.running and descendants[1].SoundId=='original')
+assert(coroutine.resume(workers[1])); assert(descendants[201].SoundId=='original')
+controls.gunsound_enabled(true); assert(#workers==2); restoreAudio(); assert(not state.audioScan.running and descendants[1].SoundId=='original'); assert(coroutine.resume(workers[2])); assert(descendants[201].SoundId=='original')
+gunAudio.enabled=false; descendants[1].Name='Hit'; descendants[1].SoundId='rbxassetid://4585351098'; controls.gunsound_volume(50); assert(#workers==3 and descendants[1].Volume==1)
+controls.hitmarker_volume(40); assert(state.audioScan.pending); assert(coroutine.resume(workers[3])); assert(coroutine.resume(workers[3])); assert(descendants[1].Volume==0.4)
+restoreAudio(); assert(coroutine.resume(workers[3])); assert(descendants[1].Volume==1)
+''')
+
+run('explicit fps cap apply and ownership-aware restore', '''
+local state={}; local controls={}; local cap=120; local calls=0; local notices={}
+local getfpscap=function() return cap end; local setfpscap=function(v) calls+=1; cap=v end
+local Settings={Section=function() return {Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end} end}
+local Library={Connection=function() end,Notify=function(_,o) table.insert(notices,o.Message) end}; local RunService={RenderStepped={}}
+''', fragment('-- Adaptive background refresh only', "-- Backtrack's experimental camera aspect matrix"), '''
+assert(calls==0); controls.performance_fps_cap_value(30); assert(calls==0); controls['Apply FPS cap'](); assert(cap==30 and state.performance.originalCap==120)
+controls['Restore previous FPS cap'](); assert(cap==120 and calls==2)
+controls['Apply FPS cap'](); cap=144; controls['Restore previous FPS cap'](); assert(cap==144 and not state.performance.capOwned)
+getfpscap=nil; controls['Apply FPS cap'](); assert(cap==30 and notices[#notices]:find('manually')); controls['Restore previous FPS cap'](); assert(cap==30 and notices[#notices]:find('Cannot verify'))
+setfpscap=nil; controls['Apply FPS cap'](); assert(notices[#notices]:find('not supported'))
+''')
+
+run('Tomboy ammo recoil override preserves external changes and nil values', '''
+local state={}; local controls={}; local weaponMods={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local function item(value) local x={value=value,Parent=true}; function x:GetAttribute() return self.value end; function x:SetAttribute(_,v) self.value=v end; return x end
+local a,b=item(5),item(nil); local children={a,b}; local folder={GetChildren=function() return children end}; local ReplicatedStorage={FindFirstChild=function() return folder end}
+local clock=0; local os={clock=function() return clock end}; local heartbeat; local Library={Connection=function(_,_,f) heartbeat=f end}; local RunService={Heartbeat={}}
+''', fragment('-- Tomboy\'s "Instant Mosin (R7)"', '-- Pin.Reta-inspired position spoofing.'), '''
+state.createAmmoRecoil(weaponMods); assert(a.value==5 and b.value==nil)
+controls.ammo_recoil_override(true); assert(a.value==1 and b.value==1)
+a.value=9; clock=2; heartbeat(); assert(a.value==1)
+local c=item(8); children={b,c}; clock=4; heartbeat(); assert(a.value==9 and c.value==1)
+c.value=4; controls.ammo_recoil_override(false); assert(b.value==nil and c.value==4 and next(state.ammoRecoil.saved)==nil)
 ''')

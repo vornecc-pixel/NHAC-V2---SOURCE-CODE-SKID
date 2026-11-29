@@ -723,3 +723,38 @@ the frame. Mock tests cover disable/re-enable, lazy skeleton creation, crosshair
 cleanup and status visibility caching. Luau compilation and the full regression
 suite pass. FPS, memory impact, executor Drawing behavior and in-game visuals
 have not been measured or verified; no FPS target is guaranteed.
+
+### Source integration and performance continuation
+
+- Added Backtrack's opt-in aspect-ratio camera matrix scaling with horizontal
+  and vertical controls and ownership-aware restore on camera replacement,
+  disable and unload. The transform is experimental and can conflict with
+  camera aim, freecam or other camera scripts; Roblox CFrame/render behavior is
+  not verified. This supersedes the earlier note that it was not included.
+- Added an explicit FPS-cap value/apply/restore control for executors exposing
+  `setfpscap`. It does not run automatically and cannot increase FPS. Original
+  cap restoration requires a working `getfpscap`; if unavailable the UI warns
+  that the user must restore manually. External cap changes are not overwritten
+  when detected.
+- Added Tomboy's feature labelled "Instant Mosin (R7)" under its actual
+  operation: an opt-in local RecoilStrength override for all replicated
+  `AmmoTypes` children. It uses the source value 1, picks up new ammo entries,
+  and restores original or subsequently observed external values when still
+  owned. It is not proven to make a Mosin instant or affect server behavior;
+  changes can interact with other local scripts and game updates.
+- Added Backtrack's health-bar animation test, previewing existing tracked
+  health bars without permanently enabling health animations.
+- Sound replacement scans now process in batches, coalesce requests, rescan if
+  settings changed mid-scan, and cancel before restoration/unload. The initial
+  `game:GetDescendants()` still constructs a full list, so this does not remove
+  all possible hitches.
+
+Compiler and focused/full regression tests pass, including camera restore,
+cap ownership, audio scan cancellation and ammo attribute restoration. Live
+performance, executor API support, rendering and combat/damage remain untested.
+This is not 20 independent new mechanics and does not complete three-source
+parity. In particular Tomboy's packet shooting is not ported: its source calls
+FireProjectile/ProjectileInflict directly, while the apparent prediction and
+hitscan parameters are not actually used in that function. Importing those
+requests without a live contract would risk altering combat behavior. Existing
+known gaps, including exact ESP/crosshair/chams and particle parity, remain.
