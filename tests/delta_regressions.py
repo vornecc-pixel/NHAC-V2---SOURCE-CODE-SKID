@@ -162,10 +162,12 @@ for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(obje
 
 run('source event notifications', '''
 local clock=5; local os={clock=function() return clock end}
-local notifications, controls={},{}
+local notifications, controls, notices, sounds={},{},{},{}
 local env={}; local function getgenv() return env end
 local Library={UI={ScreenGUI={Parent=true}}}; env.Library=Library
-function Library:Notify(o) table.insert(notifications,o.Message) end
+function Library:Notify(o) table.insert(notifications,o.Message); table.insert(notices,o) end
+local Instance={new=function() local s={}; function s:Play() table.insert(sounds,self) end; return s end}
+local game={GetService=function() return {} end}; local Debris={AddItem=function() end}; local hitSounds={gamesense='test-sound'}
 function Library:Connection(signal,fn) signal.fn=fn end
 local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function() end,Button=function(_,o) controls[o.Name]=o.Callback end}
 local Misc={Section=function() return section end}
@@ -186,8 +188,8 @@ local RunService={Heartbeat={}}; local task={delay=function(_,fn) fn() end}
 local player={Name='Alice',Parent=true}
 Players.PlayerAdded.fn(player); assert(#notifications==0)
 controls.notify_join(true); controls.notify_join_kd(true); controls.notify_join_hours(true)
-Players.PlayerAdded.fn(player); assert(notifications[1]=='Alice joined (K/D 5.00 / 2.00h)')
-controls.notify_leave(true); Players.PlayerRemoving.fn(player); assert(notifications[2]=='Alice left')
+Players.PlayerAdded.fn(player); assert(notifications[1]=='Alice joined (K/D 5.00 / 2.00h)' and not notices[1].Flashing and #sounds==0)
+controls.notify_leave(true); controls.notify_leave_flash(true); controls.notify_leave_sound(true); Players.PlayerRemoving.fn(player); assert(notifications[2]=='Alice left' and notices[2].Flashing and #sounds==1 and sounds[1].SoundId=='test-sound')
 controls.notify_reports(true); RunService.Heartbeat.fn(); reports.attrs['1']=3; clock+=2; RunService.Heartbeat.fn(); assert(notifications[3]=='Replicated report count increased: 3')
 controls.notify_flare(true); Workspace.DescendantAdded.fn({Parent=effects,Name='FlareGun'}); assert(notifications[4]=='An EDF flare was fired')
 controls.notify_drops(true); Workspace.DescendantAdded.fn({Parent=containers,Name='SupplyDropMilitary'}); assert(notifications[5]=='Military supply drop detected')
@@ -256,4 +258,19 @@ assert(intro.ready and #scheduled==1 and scheduled[1].t==8)
 intro.ready(); assert(intro.finished==1 and #scheduled==2)
 scheduled[1].fn(); scheduled[2].fn()
 assert(intro.finished==1 and #notices==1 and notices[1]=='WELCOME TO OVERTONIGHT!!!!!')
+''')
+
+run('independent ESP style controls', '''
+local Color3={new=function(r,g,b) return {r=r,g=g,b=b} end,fromRGB=function(r,g,b) return {r=r/255,g=g/255,b=b/255} end}
+local state={color='global'}; local controls={}; local visual={}
+function visual:Toggle(o) controls[o.Flag]=o.Callback end
+function visual:Slider(o) controls[o.Flag]=o.Callback end
+function visual:Label(o) return {ColorPicker=function(_,p) controls[p.Flag]=p.Callback end} end
+''', fragment('-- Pin.Reta exposes independent opacity', '\nlocal display = Visuals:Section'), '''
+assert(state.espColor('name')=='global' and state.espStyles.distance.opacity==1)
+controls.esp_opacity_name(25); assert(state.espStyles.name.opacity==0.25 and state.espStyles.distance.opacity==1)
+local custom={r=0.2}; controls.esp_component_name(custom); controls.esp_separate_colors(true)
+assert(state.espColor('name')==custom and state.espColor('distance')~=custom)
+controls.esp_chams_outline_transparency(80); assert(state.espChamsOutlineAlpha==0.8)
+controls.esp_separate_colors(false); assert(state.espColor('name')=='global')
 ''')

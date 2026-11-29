@@ -7799,6 +7799,7 @@ if drawingSupported then
     end
     crosshair.dot = drawing("Circle", {Visible = false, Filled = true, Radius = 2})
     crosshair.label = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 14, Font = 2})
+    crosshair.logo = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 13, Font = 2, Text = "Overtonight"})
 end
 Library:Connection(Players.PlayerAdded, function(player)
     addPlayer(player)
@@ -8924,6 +8925,42 @@ visual:Slider({Name = "Font size", Flag = "esp_size", Min = 10, Max = 30, Defaul
 visual:Slider({Name = "Render distance", Flag = "esp_range", Min = 50, Max = 3000, Default = 1000, Callback = function(v) state.maxDistance = v end})
 visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 20, Max = 500, Default = 50, Callback = function(v) state.refresh = v / 1000 end})
 
+-- Pin.Reta exposes independent opacity and colors for ESP components. Keep
+-- the existing global color as the default; per-component colors are opt-in.
+do
+    state.espStyles = {
+        name = {opacity = 1}, distance = {opacity = 1}, weapon = {opacity = 1}, health = {opacity = 1},
+        skeleton = {opacity = 1}, boxOutline = {opacity = 1, color = Color3.new(0, 0, 0)},
+        box = {}, boxFill = {}, chamsFill = {}, chamsOutline = {color = Color3.new(1, 1, 1)},
+        healthTop = {color = Color3.fromRGB(0, 255, 0)}, healthBottom = {color = Color3.fromRGB(255, 0, 0)},
+    }
+    state.espSeparateColors = false
+    visual:Toggle({Name = "Separate ESP colors", Flag = "esp_separate_colors", Callback = function(v) state.espSeparateColors = v end})
+    for _, spec in ipairs({
+        {"Name", "name"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Skeleton", "skeleton"}, {"Box outline", "boxOutline"},
+    }) do
+        local label, key = spec[1], spec[2]
+        visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espStyles[key].opacity = v / 100 end})
+    end
+    for _, spec in ipairs({
+        {"Name", "name"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Skeleton", "skeleton"}, {"Box", "box"}, {"Box fill", "boxFill"}, {"Box outline", "boxOutline"},
+        {"Chams fill", "chamsFill"}, {"Chams outline", "chamsOutline"},
+        {"Health high", "healthTop"}, {"Health low", "healthBottom"},
+    }) do
+        local label, key = spec[1], spec[2]
+        local default = state.espStyles[key].color or Color3.new(1, 1, 1)
+        state.espStyles[key].color = default
+        visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = default, Callback = function(v) state.espStyles[key].color = v end})
+    end
+    visual:Slider({Name = "Chams outline transparency", Flag = "esp_chams_outline_transparency", Min = 0, Max = 100, Default = 0, Ending = "%", Callback = function(v) state.espChamsOutlineAlpha = v / 100 end})
+    state.espChamsOutlineAlpha = state.espChamsOutlineAlpha or 0
+    function state.espColor(key)
+        return state.espSeparateColors and state.espStyles[key].color or state.color
+    end
+end
+
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
@@ -8934,6 +8971,12 @@ display:Dropdown({Name = "Crosshair text font", Flag = "crosshair_font", Content
 display:Toggle({Name = "Rainbow", Flag = "crosshair_rainbow", Callback = function(v) state.crosshairRainbow = v end})
 display:Toggle({Name = "Pulse radius", Flag = "crosshair_pulse", Callback = function(v) state.crosshairPulse = v end})
 display:Toggle({Name = "Crosshair text", Flag = "crosshair_text", Callback = function(v) state.crosshairText = v end})
+state.crosshairLogoColor, state.crosshairLabelColor = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+display:Toggle({Name = "Crosshair logo", Flag = "crosshair_logo", Callback = function(v) state.crosshairLogo = v end})
+display:Label({Message = "Crosshair logo color"}):ColorPicker({Flag = "crosshair_logo_color", Default = state.crosshairLogoColor, Callback = function(v) state.crosshairLogoColor = v end})
+display:Slider({Name = "Logo fade offset", Flag = "crosshair_logo_fade", Min = 0, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.crosshairLogoFade = v end})
+display:Toggle({Name = "Separate crosshair text color", Flag = "crosshair_text_separate_color", Callback = function(v) state.crosshairTextSeparate = v end})
+display:Label({Message = "Crosshair text color"}):ColorPicker({Flag = "crosshair_text_color", Default = state.crosshairLabelColor, Callback = function(v) state.crosshairLabelColor = v end})
 display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Callback = function(v) state.crosshairTextValue = v end})
 display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
 display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 30, Default = 5, Callback = function(v) state.gap = v end})
@@ -9830,10 +9873,19 @@ do
     notifications:Toggle({Name = "Notification sound", Flag = "notify_sound", Callback = function(v) options.sound = v end})
     notifications:Slider({Name = "Notification volume", Flag = "notify_volume", Min = 0, Max = 200, Default = 100, Ending = "%", Callback = function(v) options.volume = v / 100 end})
     notifications:Toggle({Name = "Flash notifications", Flag = "notify_flashing", Callback = function(v) options.flashing = v end})
-    local function send(message)
+    options.categories = {}
+    for _, spec in ipairs({{"Join", "join"}, {"Leave", "leave"}, {"Reports", "reports"}, {"Flare", "flare"}, {"Drops", "drops"}}) do
+        local label, key = spec[1], spec[2]
+        local category = {sound = false, flashing = false}
+        options.categories[key] = category
+        notifications:Toggle({Name = label .. " sound", Flag = "notify_" .. key .. "_sound", Callback = function(v) category.sound = v end})
+        notifications:Toggle({Name = label .. " flash", Flag = "notify_" .. key .. "_flash", Callback = function(v) category.flashing = v end})
+    end
+    local function send(message, categoryName)
+        local category = options.categories[categoryName] or {}
         if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
-            activeLibrary:Notify({Message = message, Delay = options.duration, Flashing = options.flashing})
-            if options.sound then
+            activeLibrary:Notify({Message = message, Delay = options.duration, Flashing = options.flashing or category.flashing})
+            if options.sound or category.sound then
                 pcall(function()
                     local sound = Instance.new("Sound")
                     sound.Name, sound.SoundId, sound.Volume = "OvertonightNotification", hitSounds["gamesense"], options.volume
@@ -9856,7 +9908,7 @@ do
     notifications:Button({Name = "Show current reports", Callback = function()
         local reports = reportData()
         local count = reports and tonumber(reports:GetAttribute("1"))
-        send(count and ("Replicated report count: " .. tostring(count)) or "Report count not replicated")
+        send(count and ("Replicated report count: " .. tostring(count)) or "Report count not replicated", "reports")
     end})
     Library:Connection(Players.PlayerAdded, function(player)
         if player == Client or not options.join then return end
@@ -9872,11 +9924,11 @@ do
                 if options.joinKd and kills and deaths then table.insert(extra, string.format("K/D %.2f", kills / math.max(1, deaths))) end
                 if options.joinHours and seconds then table.insert(extra, string.format("%.2fh", seconds / 3600)) end
             end
-            send(player.Name .. " joined" .. (#extra > 0 and (" (" .. table.concat(extra, " / ") .. ")") or ""))
+            send(player.Name .. " joined" .. (#extra > 0 and (" (" .. table.concat(extra, " / ") .. ")") or ""), "join")
         end)
     end, "join notifications")
     Library:Connection(Players.PlayerRemoving, function(player)
-        if player ~= Client and options.leave then send(player.Name .. " left") end
+        if player ~= Client and options.leave then send(player.Name .. " left", "leave") end
     end, "leave notifications")
     local lastReportsObject, lastReportCount, lastReportCheck = nil, nil, 0
     Library:Connection(RunService.Heartbeat, function()
@@ -9886,7 +9938,7 @@ do
         local count = reports and tonumber(reports:GetAttribute("1")) or nil
         if reports ~= lastReportsObject then lastReportsObject, lastReportCount = reports, count; return end
         if options.reports and count and lastReportCount and count > lastReportCount then
-            send("Replicated report count increased: " .. tostring(count))
+            send("Replicated report count increased: " .. tostring(count), "reports")
         end
         lastReportCount = count
     end, "report notifications")
@@ -9896,13 +9948,13 @@ do
             local noCollision = Workspace:FindFirstChild("NoCollision")
             local effects = noCollision and noCollision:FindFirstChild("Effects")
             if parent == effects and effects then
-                if object.Name == "FlareGun" then send("An EDF flare was fired")
-                elseif object.Name == "SPSh44" then send("An SPSh44 flare was fired") end
+                if object.Name == "FlareGun" then send("An EDF flare was fired", "flare")
+                elseif object.Name == "SPSh44" then send("An SPSh44 flare was fired", "flare") end
             end
         end
         if options.drops and parent == Workspace:FindFirstChild("Containers") then
-            if object.Name == "SupplyDropMilitary" then send("Military supply drop detected")
-            elseif object.Name == "SupplyDropEDF" then send("EDF supply drop detected") end
+            if object.Name == "SupplyDropMilitary" then send("Military supply drop detected", "drops")
+            elseif object.Name == "SupplyDropEDF" then send("EDF supply drop detected", "drops") end
         end
     end, "world event notifications")
 end
@@ -10334,7 +10386,11 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.dot.Position, crosshair.dot.Color = center, crosshairColor
         crosshair.label.Visible = state.crosshair and state.crosshairText
         crosshair.label.Position = center + Vector2.new(0, state.crosshairTextOffset + g + r)
-        crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, crosshairColor, state.crosshairFont or 2
+        crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, state.crosshairTextSeparate and state.crosshairLabelColor or crosshairColor, state.crosshairFont or 2
+        crosshair.logo.Visible = state.crosshair and state.crosshairLogo
+        crosshair.logo.Position = center + Vector2.new(0, g + r + 5)
+        crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
+        crosshair.logo.Transparency = math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
     end
     local now = os.clock()
     if now - state.visualTimers.lastUpdate >= state.refresh then
@@ -10373,7 +10429,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", state.weapon and weaponName ~= nil
                     objects.distance.Text, objects.distance.Visible = math.floor(distance * 0.333) .. "m", state.distance
                     objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), state.health
-                    for _, obj in pairs(objects) do obj.Color = state.color; obj.Size = state.fontSize; obj.Outline = state.outline; obj.Font = state.espFont end
+                    for key, obj in pairs(objects) do
+                        obj.Color, obj.Transparency = state.espColor(key), state.espStyles[key].opacity
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, state.outline, state.espFont
+                    end
                     shown = true
                     local head = character:FindFirstChild("Head")
                     local footPosition = root.Position - Vector3.new(0, 3, 0)
@@ -10393,17 +10452,19 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     shapes.box.Visible = state.espBox and boxValid
                     shapes.boxFill.Visible = state.espBoxFill and boxValid
                     shapes.boxOutline.Visible = state.espBox and (state.espBoxOutline or highKdMarked) and boxValid
-                    shapes.boxOutline.Color = highKdMarked and highKd.color or Color3.new(0, 0, 0)
+                    shapes.boxOutline.Color = highKdMarked and highKd.color or (state.espSeparateColors and state.espStyles.boxOutline.color or Color3.new(0, 0, 0))
+                    shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
-                    shapes.box.Color, shapes.box.Transparency = state.color, state.espBoxAlpha
-                    shapes.boxFill.Color, shapes.boxFill.Transparency = state.color, state.espFillAlpha
+                    shapes.box.Color, shapes.box.Transparency = state.espColor("box"), state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = state.espColor("boxFill"), state.espFillAlpha
                     shapes.healthBar.Visible, shapes.healthBack.Visible = state.espHealthBar and boxValid, state.espHealthBar and boxValid
                     if shapes.healthBar.Visible then
                         local x = boxPos.X - 5
                         shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
                         shapes.healthBack.Thickness = state.espHealthThickness + 2
                         shapes.healthBar.From, shapes.healthBar.To = Vector2.new(x, boxPos.Y + height), Vector2.new(x, boxPos.Y + height * (1 - ratio))
-                        shapes.healthBar.Color, shapes.healthBar.Thickness = Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0), state.espHealthThickness
+                        shapes.healthBar.Color = state.espSeparateColors and state.espStyles.healthBottom.color:Lerp(state.espStyles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
+                        shapes.healthBar.Thickness = state.espHealthThickness
                     end
                     for index, link in ipairs(skeletonLinks) do
                         local line = shapes.lines[index]
@@ -10414,7 +10475,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                             local pb, vb = camera:WorldToViewportPoint(b.Position)
                             if va and vb and pa.Z > 0 and pb.Z > 0 then
                                 line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
-                                line.Color, line.Visible = state.color, true
+                                line.Color, line.Transparency, line.Visible = state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
                             end
                         end
                     end
@@ -10428,7 +10489,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                     shapes.chams.FillTransparency = 0.6
                     shapes.chams.Parent = Library.UI.ScreenGUI
                 end
-                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, state.color, state.color
+                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, state.espColor("chamsFill"), state.espColor("chamsOutline")
+                shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
                 shapes.chams.DepthMode = state.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
                 shapes.chams.FillTransparency = state.espChamsAlpha
                 shapes.chams.Enabled = shown
