@@ -686,3 +686,25 @@ preview replacement and cleanup; compiler and regression tests pass. Sound
 assets and event timing require live testing. This is fewer than 20 independent
 mechanics, and full source parity remains incomplete. The original Backtrack
 aspect-ratio camera transform was reviewed but not included in this batch.
+
+### Menu organization and adaptive performance
+
+Added visible names to the existing six tabs and split the larger targeting,
+ESP/chams, world ESP, movement, viewmodel, inventory, audio and hotkey groups
+into separately scrollable named sections. Control flags and callbacks remain
+unchanged; existing configurations should continue to load. Section routing is
+based on control flags and label names, so some miscellaneous controls remain in
+their original sections and this is not a complete manual review of every
+control's placement. A static comparison found no existing literal flags removed.
+
+Added an opt-in **Settings → Performance → Adaptive background refresh** mode.
+It uses smoothed frame time and hysteresis to lower player/world ESP, inventory
+and finder update rates at low FPS while respecting slower user-selected rates.
+Camera, aiming, movement, input and hooks are not throttled. Disabling the mode
+restores the configured update intervals. The FOV glow also skips redundant
+per-frame drawing property writes while disabled. The mode is not an FPS cap or
+a guarantee of 60 FPS, and no live 10–60 FPS performance measurements were
+possible here. Compilation and focused/full mock regressions pass, including
+section routing, saved flag checks, adaptive transitions and glow cleanup. The
+reorganized GUI, layout, executor support and performance still require
+in-game testing.

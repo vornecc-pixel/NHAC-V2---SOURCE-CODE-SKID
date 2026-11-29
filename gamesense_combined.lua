@@ -5207,6 +5207,7 @@ do -- Library
         function Window:CreateTab(Options)
             Options = Library:Validate({
                 Icon = "rbxassetid://8547236654",
+                Name = "",
             }, Options or {})
             --
             local Tab = {
@@ -5315,6 +5316,16 @@ do -- Library
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 Parent = TabActive
             })
+            --
+            if Options.Name ~= "" then
+                Icon.Size, Icon.Position = UDim2.new(1, 0, 1, -15), UDim2.new(0, 0, 0, 0)
+                Library:CreateObject("TextLabel", {
+                    Name = "TabName", Text = Options.Name, BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 1, -16), Size = UDim2.new(1, 0, 0, 14),
+                    TextColor3 = Color3.fromRGB(180, 180, 180), TextSize = 10,
+                    Font = Enum.Font.Code, ZIndex = 4, Parent = TabActive,
+                })
+            end
             --
             local SectionsHolder = Library:CreateObject("Frame", {
                 Name = "SectionsHolder",
@@ -7311,12 +7322,12 @@ end
 -- Standalone integration: this file does not load either supplied script remotely.
 do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building Gamesense interface...", 0.35) end end
 local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})
-local Combat = Window:CreateTab({Icon = "rbxassetid://18248771514"})
-local PlayerTab = Window:CreateTab({Icon = "rbxassetid://15453359751"})
-local Visuals = Window:CreateTab({Icon = "rbxassetid://15453344494"})
-local Misc = Window:CreateTab({Icon = "rbxassetid://15453335745"})
-local Settings = Window:CreateTab({Icon = "rbxassetid://15453349637"})
-local Configs = Window:CreateTab({Icon = "rbxassetid://15453364412"})
+local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://18248771514"})
+local PlayerTab = Window:CreateTab({Name = "Players", Icon = "rbxassetid://15453359751"})
+local Visuals = Window:CreateTab({Name = "Visuals", Icon = "rbxassetid://15453344494"})
+local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://15453335745"})
+local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://15453349637"})
+local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://15453364412"})
 Window:SetTab(3)
 -- Schedule the welcome as soon as the window exists, not after every feature.
 -- If later setup stalls or fails, the intro still clears and the message appears.
@@ -7361,6 +7372,63 @@ local state = {
     ghostEnabled = false, ghostColor = Color3.fromRGB(153, 196, 39), ghostTransparency = 0.4,
     bunnyPower = 22, fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
 }
+-- Organize controls without changing their flags, callbacks or saved configs.
+-- Label controls are routed by their visible name; other controls use flags.
+function state.organizeSection(tab, defaultSection, routes)
+    local sections = {}
+    local proxy = {}
+    function proxy.resolve(options)
+        local key = tostring(options.Flag or options.Message or options.Name or ""):lower()
+        for _, route in ipairs(routes) do
+            for _, pattern in ipairs(route.patterns) do
+                if key:find(pattern, 1, true) then
+                    if not sections[route.name] then sections[route.name] = tab:Section({Name = route.name, Side = route.side or "Right", Fill = true}) end
+                    return sections[route.name]
+                end
+            end
+        end
+        return defaultSection
+    end
+    for _, method in ipairs({"Toggle", "Slider", "Dropdown", "MultiBox", "TextBox", "Label", "Button", "List"}) do
+        local methodName = method
+        proxy[methodName] = function(_, options)
+            local section = proxy.resolve(options or {})
+            return section[methodName](section, options)
+        end
+    end
+    return proxy
+end
+-- Adaptive background refresh only: never throttle camera, input, hooks or movement.
+;(function()
+    local performance = {enabled = false, frameTime = nil, elapsed = 0, level = 0}
+    state.performance = performance
+    function performance.sample(dt)
+        if not performance.enabled then performance.frameTime, performance.elapsed, performance.level = nil, 0, 0; return end
+        if type(dt) ~= "number" or dt <= 0 then return end
+        dt = math.min(dt, 0.5)
+        local alpha = 1 - math.exp(-dt / 2)
+        performance.frameTime = performance.frameTime and (performance.frameTime + (dt - performance.frameTime) * alpha) or dt
+        performance.elapsed += dt
+        if performance.elapsed < 2 then return end
+        performance.elapsed = 0
+        local fps = 1 / math.max(performance.frameTime, 0.001)
+        -- Different entry/exit thresholds avoid oscillating around a boundary.
+        if performance.level == 0 then
+            if fps < 45 then performance.level = 1 end
+        elseif performance.level == 1 then
+            if fps < 25 then performance.level = 2 elseif fps > 55 then performance.level = 0 end
+        elseif fps > 32 then performance.level = 1 end
+    end
+    function performance.interval(kind, configured)
+        if not performance.enabled or performance.level == 0 then return configured end
+        local minimums = kind == "esp" and {0.10, 0.20} or kind == "world" and {0.30, 0.50} or kind == "inventory" and {0.75, 1.25} or kind == "finder" and {1.5, 3} or {0, 0}
+        return math.max(configured, minimums[performance.level])
+    end
+    local section = Settings:Section({Name = "Performance", Side = "Left", Fill = false})
+    section:Toggle({Name = "Adaptive background refresh", Flag = "performance_adaptive", Callback = function(v) performance.enabled = v; if not v then performance.sample(0) end end})
+    section:Label({Message = "Reduces ESP, world and inventory refresh at low FPS; combat and movement remain unchanged."})
+    Library:Connection(RunService.RenderStepped, performance.sample, "adaptive performance")
+end)()
 -- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
 -- general anti-cheat bypass. The metamethod hook remains installed but inert
 -- after unload: removing a global hook can overwrite another script's hook.
@@ -8399,6 +8467,12 @@ Library:Connection(UserInputService.InputEnded, function(input)
 end, "target panel drag end")
 local targetAvatarId = 0
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
+targetingSection = state.organizeSection(Combat, targetingSection, {
+    {name = "Target HUD and status", side = "Left", patterns = {"target_info", "target_health", "target_status", "target panel", "target health", "status text"}},
+    {name = "Target line", side = "Left", patterns = {"target_line", "target line"}},
+    {name = "Manipulation and resolver", side = "Left", patterns = {"aim_manipulation", "manipulation", "resolve_desync", "lift_hitboxes", "lift_height", "aim_wallbang", "instant_hit"}},
+    {name = "Shot visuals", side = "Left", patterns = {"bullet_tracer", "tracer_", "tracer ", "shot_impact", "shot impact", "predicted shot"}},
+})
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
 targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
 targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_color", Default = targeting.fovColor, Callback = function(v) targeting.fovColor = v end})
@@ -9171,12 +9245,16 @@ Library:Connection(RunService.RenderStepped, function(dt)
         targetCircle.Thickness = targeting.fovThickness or 1
         targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
         targeting.fovStyle.update(targetCircle.Position, targetCircle.Radius, targeting.showFov)
-        for i, circle in ipairs(fovGlow) do
-            local layer = ((i - 1) % 10) + 1
-            local radiusOffset = layer * targeting.glowIntensity * 0.5
-            circle.Position, circle.Radius = camera.ViewportSize / 2, math.max(0, targeting.fov + (i <= 10 and radiusOffset or -radiusOffset))
-            circle.Color, circle.Transparency, circle.Thickness = targeting.fovColor, math.max(0, 0.2 - layer * 0.02), 1 + targeting.glowIntensity * 0.5
-            circle.Visible = targeting.showFov and targeting.useFov and targeting.fovGlow
+        if targeting.showFov and targeting.useFov and targeting.fovGlow then
+            for i, circle in ipairs(fovGlow) do
+                local layer = ((i - 1) % 10) + 1
+                local radiusOffset = layer * targeting.glowIntensity * 0.5
+                circle.Position, circle.Radius = camera.ViewportSize / 2, math.max(0, targeting.fov + (i <= 10 and radiusOffset or -radiusOffset))
+                circle.Color, circle.Transparency, circle.Thickness = targeting.fovColor, math.max(0, 0.2 - layer * 0.02), 1 + targeting.glowIntensity * 0.5
+                circle.Visible = true
+            end
+        else
+            for _, circle in ipairs(fovGlow) do if circle.Visible then circle.Visible = false end end
         end
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
@@ -9397,6 +9475,12 @@ Library:Connection(RunService.RenderStepped, function()
 end, "timed teleport aiming")
 
 local movement = Misc:Section({Name = "Movement", Fill = true})
+movement = state.organizeSection(Misc, movement, {
+    {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
+    {name = "Movement: resolver and peeks", side = "Left", patterns = {"ug_", "peek", "underground"}},
+    {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
+    {name = "Item actions", side = "Left", patterns = {"multi_use", "multi use", "pickup"}},
+})
 local originalWalkSpeeds = setmetatable({}, {__mode = "k"})
 local function restoreWalkSpeed()
     for humanoid, speed in pairs(originalWalkSpeeds) do
@@ -10308,6 +10392,13 @@ end, "Project Delta streaming and detectors")
 Library:Connection(Players.PlayerRemoving, function(player) streamRequests[player] = nil end, "stream request cleanup")
 
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
+visual = state.organizeSection(Visuals, visual, {
+    {name = "NPC ESP", side = "Left", patterns = {"npc_", "npc "}},
+    {name = "ESP chams", side = "Left", patterns = {"chams", "cham", "esp_body_", "body glow", "body box"}},
+    {name = "ESP health", side = "Left", patterns = {"esp_health_", "health bar", "health gradient", "health glow"}},
+    {name = "ESP box and gradients", side = "Left", patterns = {"esp_box_", "esp_boxes", "esp_fill_", "esp_gradient_", "box ", "fill top", "fill bottom"}},
+    {name = "ESP flags", side = "Left", patterns = {"esp_flag_", "flag "}},
+})
 visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
 visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v) state.npcs = v end})
 do
@@ -10757,6 +10848,13 @@ end
 -- Backtrack world categories and Pin.Reta corpse-specific settings.
 do
     local section = Visuals:Section({Name = "World ESP", Side = "Right", Fill = true})
+    section = state.organizeSection(Visuals, section, {
+        {name = "Corpse ESP", side = "Right", patterns = {"corpse"}},
+        {name = "Dropped item ESP", side = "Right", patterns = {"world_esp_item", "_item", "dropped item"}},
+        {name = "Vehicle ESP", side = "Right", patterns = {"vehicle"}},
+        {name = "Exit ESP", side = "Right", patterns = {"exit"}},
+        {name = "Helicopter ESP", side = "Right", patterns = {"heli"}},
+    })
     local styles = {
         corpse = {enabled = false, name = true, distance = false, outline = false, color = Color3.fromRGB(0, 255, 0), opacity = 1},
         item = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
@@ -10868,6 +10966,9 @@ do
 end
 
 local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
+display = state.organizeSection(Visuals, display, {
+    {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov"}},
+})
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
 display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
 display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse", "Target"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
@@ -10976,6 +11077,11 @@ display:Label({Message = "Zoom hotkey (toggle)"}):Keybind({Default = Enum.KeyCod
 display:Slider({Name = "Zoom FOV", Flag = "zoom_fov", Min = 10, Max = 70, Default = 30, Callback = function(v) state.zoomSize = v end})
 
 local deltaVisuals = Misc:Section({Name = "Project Delta visuals", Side = "Right", Fill = true})
+deltaVisuals = state.organizeSection(Misc, deltaVisuals, {
+    {name = "Viewmodel appearance", side = "Right", patterns = {"vm_", "viewmodel", "arm chams", "gun chams", "muzzle"}},
+    {name = "Self chams and pitch", side = "Right", patterns = {"self_", "self cham", "visual_pitch", "visualize_pitch", "pitch"}},
+    {name = "Interface removals", side = "Right", patterns = {"ui_removals", "hide_game_ui", "interface removal", "hide game ui", "whiz"}},
+})
 deltaVisuals:Toggle({Name = "Remove screen effects", Flag = "remove_screen_fx", Callback = function(v) state.screenEffects = v end})
 deltaVisuals:Toggle({Name = "Viewmodel offset", Flag = "vm_enabled", Callback = function(v) state.viewmodelEnabled = v end})
 deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelX = v end})
@@ -11406,6 +11512,10 @@ local function applyWorldSettings()
     setLightingOverride("GlobalShadows", worldState.shadows or worldState.potato, false)
 end
 local world = Visuals:Section({Name = "World", Side = "Right", Fill = true})
+world = state.organizeSection(Visuals, world, {
+    {name = "Terrain and foliage", side = "Right", patterns = {"terrain_", "terrain ", "foliage", "world_trees", "trees", "world_grass"}},
+    {name = "Atmosphere and bloom", side = "Right", patterns = {"lighting_extra_", "atmosphere", "bloom", "glare", "haze", "fog density", "fog offset"}},
+})
 world:Toggle({Name = "Override time", Flag = "world_time", Callback = function(v) worldState.time = v; applyWorldSettings() end})
 world:Slider({Name = "Time of day", Flag = "world_hour", Min = 0, Max = 24, Decimal = 0.1, Default = Lighting.ClockTime, Callback = function(v) worldState.hour = v end})
 world:Toggle({Name = "Override ambient", Flag = "world_ambient", Callback = function(v) worldState.ambient = v; applyWorldSettings() end})
@@ -11666,6 +11776,10 @@ local function restoreHitSounds(category)
     end
 end
 local hitFeedback = Combat:Section({Name = "Hit sounds", Side = "Right", Fill = true})
+hitFeedback = state.organizeSection(Combat, hitFeedback, {
+    {name = "Hit feedback", side = "Right", patterns = {"hitlogs", "hitmarker", "hit_marker", "hit_stars", "hit_vfx", "hit_impact", "hit particle", "hit impact", "hit stars"}},
+    {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume"}},
+})
 hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
 hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
@@ -12654,6 +12768,10 @@ do
 end
 
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
+inventorySection = state.organizeSection(PlayerTab, inventorySection, {
+    {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
+    {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color"}},
+})
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
 inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
@@ -12939,7 +13057,7 @@ end
 local lastInventoryUpdate = 0
 Library:Connection(RunService.Heartbeat, function()
     inventoryPanel.Visible = state.inventory
-    if not state.inventory or os.clock() - lastInventoryUpdate < state.inventoryDelay then return end
+    if not state.inventory or os.clock() - lastInventoryUpdate < (state.performance and state.performance.interval("inventory", state.inventoryDelay) or state.inventoryDelay) then return end
     lastInventoryUpdate = os.clock()
     inventoryPanel.Position = UDim2.fromOffset(state.inventoryX, state.inventoryY)
     state.inventoryScaleObject.Scale = state.inventoryScale
@@ -13096,7 +13214,7 @@ end
 inventorySection:Slider({Name = "Finder X", Flag = "finder_x", Min = 0, Max = 3000, Default = 20, Callback = function(v) finder.x = v end})
 inventorySection:Slider({Name = "Finder Y", Flag = "finder_y", Min = 0, Max = 2000, Default = 60, Callback = function(v) finder.y = v end})
 Library:Connection(RunService.Heartbeat, function()
-    if not finder.enabled or not finderText or os.clock() - finder.last < finder.delay then return end
+    if not finder.enabled or not finderText or os.clock() - finder.last < (state.performance and state.performance.interval("finder", finder.delay) or finder.delay) then return end
     finder.last = os.clock()
     local queries = {}
     for term in finder.query:lower():gmatch("[^,]+") do
@@ -13197,6 +13315,10 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 -- opt-in and drive the existing toggle callbacks rather than bypassing them.
 ;(function()
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
+    section = state.organizeSection(Settings, section, {
+        {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
+        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_fly", "feature_key_mode_fly", "feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
+    })
     local binds = {entries = {}, held = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
     local choices = {"None", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
@@ -13545,7 +13667,7 @@ Library:Connection(RunService.RenderStepped, function()
         return
     end
     local now = os.clock()
-    if now - state.visualTimers.lastUpdate >= state.refresh then
+    if now - state.visualTimers.lastUpdate >= (state.performance and state.performance.interval("esp", state.refresh) or state.refresh) then
         state.visualTimers.lastUpdate = now
         for player, objects in pairs(overlay) do
             local ok, err = pcall(function()
@@ -13762,7 +13884,7 @@ Library:Connection(RunService.RenderStepped, function()
         return
     end
     local now = os.clock()
-    if drawingSupported and now - state.visualTimers.lastWorld >= math.max(state.refresh, 0.2) then
+    if drawingSupported and now - state.visualTimers.lastWorld >= (state.performance and state.performance.interval("world", math.max(state.refresh, 0.2)) or math.max(state.refresh, 0.2)) then
         state.visualTimers.lastWorld = now
         local seen = {}
         local zones = Workspace:FindFirstChild("AiZones")

@@ -398,7 +398,7 @@ assert(state.formatEspDistance(300)=='99m'); state.espDistanceUnit='Studs'; stat
 run('world ESP categories and corpse formatting', '''
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}
 local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
-local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function(d) return tostring(d)..'st' end}
+local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function(d) return tostring(d)..'st' end}; state.organizeSection=function(_,s) return s end
 local worldOverlay={}; local Client={Name='Me'}
 local function drawing(_,props) return props end
 local vec={}; vec.__index=vec; function vec.__sub(a,b) return {Magnitude=math.abs(a.x-b.x)} end
@@ -1292,7 +1292,7 @@ camera.WorldToViewportPoint=function() return {X=140,Y=160,Z=-1},false end; fail
 run('world ESP icons replicated and custom asset lifecycle', '''
 local Color3={new=function() return 'white' end,fromRGB=function() return 'colored' end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
 local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,TextBox=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
-local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function() return 'dist' end}; local worldOverlay={}; local Client={Name='Me'}
+local Visuals={Section=function() return section end}; local state={fontSize=14,espFont=0,formatEspDistance=function() return 'dist' end}; state.organizeSection=function(_,s) return s end; local worldOverlay={}; local Client={Name='Me'}
 local function drawing(_,o) return o end; local images={}; local Instance={new=function() local x={Destroy=function(self) self.destroyed=true end}; table.insert(images,x); return x end}; local Library={UI={ScreenGUI={}}}
 local itemIcon={Image='rbxassetid://123',IsA=function(_,c) return c=='ImageLabel' end}; local props={FindFirstChild=function(_,n) if n=='ItemIcon' then return itemIcon end end}; local item={FindFirstChild=function(_,n) if n=='ItemProperties' then return props end end}; local items={FindFirstChild=function(_,n) if n=='Rifle' then return item end end}; local ReplicatedStorage={FindFirstChild=function(_,n) if n=='ItemsList' then return items end end}
 local vec={}; vec.__sub=function() return {Magnitude=10} end; local pos=setmetatable({},vec); local obj={Name='Rifle',Parent=true,Position=pos,IsA=function(_,c) return c=='BasePart' end}; local camera={CFrame={Position=pos},WorldToViewportPoint=function() return {X=100,Y=200,Z=1},true end}
@@ -1574,7 +1574,7 @@ controls.esp_health_position('Center'); assert(health.position=='Center'); contr
 ''')
 
 run('forty opt-in feature hotkeys toggle hold and safe release', '''
-local state={}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local state={organizeSection=function(_,section) return section end}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end; local UDim2={fromOffset=function(x,y) return {x,y} end}
 local Settings={Section=function() return section end}; local Enum={UserInputType={Keyboard='keyboard'},KeyCode={A='A',B='B',C='C',Insert='insert'}}
 local callbacks={}; local Library={UI={Faded=true,CloseBind='insert'},Flags={},Connection=function(_,signal,cb) callbacks[signal]=cb end}
@@ -1736,3 +1736,36 @@ toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', S
 assert len(actions) == 40 and len(set(actions)) == 40
 assert set(actions) - toggles == {'transform_position', 'transform_rotation'}
 print('PASS hotkey actions reference registered toggles')
+
+run('section routing preserves options callbacks and config flags', '''
+local state={}; local created={}; local tab={Section=function(_,opts) local section={name=opts.Name}; function section:Toggle(o) self.last=o; return o end; function section:Label(o) self.last=o; return {ColorPicker=function(_,p) return p end} end; created[opts.Name]=section; return section end}
+local base={Toggle=function(self,o) self.last=o; return o end,Label=function(self,o) self.last=o; return {} end}
+''', fragment('-- Organize controls without changing', '-- Adaptive background refresh only'), '''
+local route=state.organizeSection(tab,base,{{name='Chams',patterns={'chams','cham color'}},{name='Health',side='Left',patterns={'health'}}})
+local called=false; local options={Flag='esp_chams',Callback=function() called=true end}; assert(route:Toggle(options)==options and created.Chams.last==options); options.Callback(); assert(called)
+local x={Flag='esp_health_bar'}; route:Toggle(x); assert(created.Health.last==x)
+local other={Flag='esp_names'}; route:Toggle(other); assert(base.last==other)
+local label={Message='Cham color'}; local result=route:Label(label):ColorPicker({Flag='chams_color'}); assert(created.Chams.last==label and result.Flag=='chams_color')
+''')
+
+run('adaptive background refresh respects user rates and recovery', '''
+local state={}; local controls={}; local Settings={Section=function() return {Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end} end}
+local render; local Library={Connection=function(_,_,f) render=f end}; local RunService={RenderStepped={}}
+''', fragment('-- Adaptive background refresh only', '-- Pin.Reta-inspired position spoofing.'), '''
+local p=state.performance; assert(not p.enabled and p.interval('esp',0.05)==0.05)
+controls.performance_adaptive(true); for i=1,100 do render(1/40) end; assert(p.level==1 and p.interval('esp',0.05)==0.1 and p.interval('world',0.2)==0.3 and p.interval('inventory',0.5)==0.75 and p.interval('finder',2)==2)
+for i=1,150 do render(0.1) end; assert(p.level==2 and p.interval('esp',0.05)==0.2 and p.interval('finder',1)==3 and p.interval('esp',0.5)==0.5)
+for i=1,1800 do render(1/60) end; assert(p.level==0 and p.interval('esp',0.05)==0.05)
+controls.performance_adaptive(false); assert(not p.enabled and p.frameTime==nil and p.level==0 and p.interval('inventory',0.1)==0.1)
+''')
+
+run('disabled FOV glow skips redundant drawing updates', '''
+local writes=0; local values={Visible=false}; local c=setmetatable({}, {__index=values,__newindex=function(_,k,v) writes+=1; values[k]=v end})
+local fovGlow={c}; local targeting={showFov=false,useFov=true,fovGlow=true,glowIntensity=1,fov=50,fovColor='white'}
+local vec={}; vec.__div=function() return 'center' end; local camera={ViewportSize=setmetatable({},vec)}
+local function update()
+''', fragment('        if targeting.showFov and targeting.useFov and targeting.fovGlow then', '\n    end\n    local focused = UserInputService:GetFocusedTextBox()'), '''
+end
+update(); assert(writes==0); targeting.showFov=true; update(); assert(values.Visible and values.Radius==50.5 and writes==6)
+targeting.fovGlow=false; update(); assert(not values.Visible and writes==7); update(); assert(writes==7)
+''')
