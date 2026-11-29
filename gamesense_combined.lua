@@ -6937,7 +6937,7 @@ do -- Library
                 TextXAlignment = Enum.TextXAlignment.Left,
                 BorderSizePixel = 0,
                 ZIndex = 10000,
-                RichText = true,
+                RichText = false,
                 TextSize = 14,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 Parent = MainWatermark
@@ -6970,32 +6970,8 @@ do -- Library
                 end
             end
             --
-            local R, G, B = Library.Theme.Default.Accent.R * 255, Library.Theme.Default.Accent.G * 255, Library.Theme.Default.Accent.B * 255
-            --
-            Library:UpdateWatermark(("game<font color='rgb(%d, %d, %d)'>sense</font>  <font color='rgb(%d, %d, %d)'>%s</font> <font size='10'>FPS</font>  %s"):format(R, G, B, R, G, B, "60", os.date("%X")))
-            --
-            Library:Notify({
-                Message = ("You are using <font color='rgb(%d, %d, %d)'>gamesense</font>. Join <font color='rgb(%d, %d, %d)'>@</font> discord.gg/3E82u6ecyW"):format(R, G, B, R, G, B),
-                Position = "Top Left",
-                Delay = 15
-            })
-            --
-            do -- Connections
-                Library:Connection(RunService.PostSimulation, function()
-                    if Library.UI.Initialized and MainWatermark.Visible then
-                        local R, G, B = Library.Theme.Default.Accent.R * 255, Library.Theme.Default.Accent.G * 255, Library.Theme.Default.Accent.B * 255
-                        local FPS = math.floor(1 / math.abs(Watermark.Tick - tick()))
-                        --
-                        Watermark.Tick = tick()
-                        --
-                        if (tick() - Watermark.RefreshTick) > Library.UI.WatermarkRefreshRate then
-                            Library:UpdateWatermark(("game<font color='rgb(%d, %d, %d)'>sense</font>  <font color='rgb(%d, %d, %d)'>%s</font> <font size='10'>FPS</font>  %s"):format(R, G, B, R, G, B, FPS, os.date("%X")))
-                            --
-                            Watermark.RefreshTick = tick()
-                        end
-                    end
-                end)
-            end
+            -- The application updates the watermark; do not overwrite it with
+            -- the library's sample text or promotional notification.
         end
         --
         function Library:Notify(Options)
@@ -7221,13 +7197,14 @@ local state = {
     crosshair = false, crosshairColor = Color3.fromRGB(255,255,255), gap = 5,
     radius = 10, thickness = 1, crosshairOutline = true, dot = false,
     watermark = true, watermarkText = "gamesense", refresh = 0.05,
+    watermarkFields = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"},
     crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
     npcs = false, corpses = false, infiniteRange = false, inventory = false,
     espBox = false, espSkeleton = false, espChams = false,
     inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5,
     speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
     fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
-    inventoryFull = false, inventoryValue = false, screenEffects = false,
+    inventoryFull = false, inventoryValue = false, inventoryTarget = "Selected player", screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
     customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
     aaEnabled = false, aaMode = "Reverse", aaYaw = 0,
@@ -7423,6 +7400,37 @@ weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01
 weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
 weaponMods:Toggle({Name = "Unlock fire modes", Flag = "gun_fire_modes", Callback = function(v) setGunOption("gun_fire_modes", "fireModes", v) end})
 
+-- Pin.Reta's AccuracyDeviation override; inactive after unload.
+local noSpreadHook
+local function installNoSpreadHook()
+    local key = "__gamesense_delta_spread_hook_v1"
+    local env = getgenv()
+    if type(env[key]) == "table" and env[key].installed then return env[key] end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" then
+        return nil, "No-spread requires namecall hook APIs"
+    end
+    local manager = {enabled = false, installed = false}
+    local original
+    local ok, result = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if manager.enabled and not checkcaller() and getnamecallmethod() == "GetAttribute" and select(1, ...) == "AccuracyDeviation" then return 0 end
+            return original(object, ...)
+        end))
+    end)
+    if not ok or type(result) ~= "function" then return nil, "Could not install no-spread hook: " .. tostring(result) end
+    original, manager.installed = result, true
+    env[key] = manager
+    return manager
+end
+weaponMods:Toggle({Name = "No spread (experimental)", Flag = "gun_no_spread", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_spread:Set(false); return end
+        noSpreadHook = manager
+    end
+    if noSpreadHook then noSpreadHook.enabled = v end
+end})
+
 -- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.
 -- Wrap table members only while enabled; cached function references may not be affected.
 local springState = {recoil = false, bob = false}
@@ -7545,7 +7553,8 @@ end})
 
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
-    npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500}
+    npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
+    silent = false, trigger = false, hitChance = 100}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
@@ -7595,17 +7604,103 @@ local function findAimTarget(camera)
     if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do consider(npc, false) end end end
     return best
 end
+-- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
+-- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
+local bulletHookKey = "__gamesense_delta_bullet_hook_v1"
+local bulletHook
+local function installBulletHook()
+    local env = getgenv()
+    if type(env[bulletHookKey]) == "table" and env[bulletHookKey].installed then return env[bulletHookKey] end
+    if type(hookfunction) ~= "function" or type(newcclosure) ~= "function" then return nil, "hookfunction/newcclosure unavailable" end
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local fps = modules and modules:FindFirstChild("FPS")
+    local module = fps and fps:FindFirstChild("Bullet")
+    if not module then return nil, "Project Delta bullet module not found" end
+    local ok, framework = pcall(require, module)
+    if not ok or type(framework) ~= "table" or type(framework.CreateBullet) ~= "function" then return nil, "Project Delta CreateBullet unavailable" end
+    local manager = {enabled = false, target = nil, hitChance = 100, installed = false}
+    local original
+    local success, old = pcall(function()
+        return hookfunction(framework.CreateBullet, newcclosure(function(self, ...)
+            local args = table.pack(...)
+            local target = manager.enabled and manager.target
+            if target and target.Parent and math.random(1, 100) <= manager.hitChance then
+                local aimPart, loadedAmmo
+                local ammoTypes = ReplicatedStorage:FindFirstChild("AmmoTypes")
+                for i = 1, args.n do
+                    local value = args[i]
+                    if typeof(value) == "Instance" and value.Name == "AimPart" and value:IsA("BasePart") then aimPart = value end
+                    if type(value) == "string" and ammoTypes and ammoTypes:FindFirstChild(value) then loadedAmmo = true end
+                end
+                if aimPart and loadedAmmo then
+                    local oldCFrame = aimPart.CFrame
+                    local redirected = pcall(function() aimPart.CFrame = CFrame.new(aimPart.Position, target.Position) end)
+                    if redirected then
+                        local result = table.pack(pcall(original, self, table.unpack(args, 1, args.n)))
+                        pcall(function() aimPart.CFrame = oldCFrame end)
+                        if not result[1] then error(result[2], 0) end
+                        return table.unpack(result, 2, result.n)
+                    end
+                end
+            end
+            return original(self, table.unpack(args, 1, args.n))
+        end))
+    end)
+    if not success or type(old) ~= "function" then return nil, "Failed to hook CreateBullet: " .. tostring(old) end
+    original = old
+    manager.installed = true
+    env[bulletHookKey] = manager
+    return manager
+end
+local triggerHeld = false
+local function releaseTrigger()
+    if triggerHeld then
+        triggerHeld = false
+        if type(mouse1release) == "function" then pcall(mouse1release) end
+    end
+end
+targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.silent_aim:Set(false); return end
+        bulletHook = manager
+    end
+    targeting.silent = v
+    if bulletHook then bulletHook.enabled = v; if not v then bulletHook.target = nil end end
+end})
+targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
+targetingSection:Toggle({Name = "Triggerbot (visible targets)", Flag = "triggerbot", Callback = function(v)
+    if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+        warn("[gamesense] Triggerbot requires mouse1press and mouse1release")
+        Library.Flags.triggerbot:Set(false); return
+    end
+    targeting.trigger = v
+    if not v then releaseTrigger() end
+end})
 Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
-    if not camera then if targetCircle then targetCircle.Visible = false end; return end
+    if not camera then
+        if targetCircle then targetCircle.Visible = false end
+        if bulletHook then bulletHook.target = nil end
+        releaseTrigger(); return
+    end
     if targetCircle then
         targetCircle.Visible = targeting.showFov
         targetCircle.Position, targetCircle.Radius = camera.ViewportSize / 2, targeting.fov
     end
-    if targeting.enabled and not UserInputService:GetFocusedTextBox() and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-        local part = findAimTarget(camera)
-        if part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
-    end
+    local focused = UserInputService:GetFocusedTextBox() ~= nil
+    local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    local part = (cameraAim or targeting.silent or targeting.trigger) and findAimTarget(camera) or nil
+    if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
+    if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
+    local canShoot = targeting.trigger and not focused and part and part.Parent and visibleTarget(camera, part.Parent, part)
+    if canShoot and not triggerHeld then
+        local ok, err = pcall(mouse1press)
+        if ok then triggerHeld = true else
+            warn("[gamesense] triggerbot: " .. tostring(err))
+            Library.Flags.triggerbot:Set(false)
+        end
+    elseif not canShoot then releaseTrigger() end
 end, "Project Delta target selection")
 
 local movement = Misc:Section({Name = "Movement", Fill = true})
@@ -7756,6 +7851,106 @@ hitFeedback:Button({Name = "Test sound", Callback = function()
     sound:Play()
     Debris:AddItem(sound, 5)
 end})
+-- ProjectileInflict observations and recognized confirmation sounds, following
+-- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
+local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
+    valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
+    pending = {}, active = {}, lastMarker = 0}
+local hitLogHook
+local hitLogHookKey = "__gamesense_delta_hitlog_hook_v1"
+local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
+local markerLines = {}
+if drawingSupported then for i = 1, 4 do markerLines[i] = drawing("Line", {Visible = false, Color = Color3.new(1,1,1), Thickness = 2}) end end
+local function clearFeedback()
+    for _, log in ipairs(feedback.active) do pcall(function() log.object:Remove() end) end
+    table.clear(feedback.active); table.clear(feedback.pending)
+    for _, line in ipairs(markerLines) do line.Visible = false end
+    feedback.lastMarker = 0
+end
+local function addFeedback(entry, confirmed)
+    if not drawingSupported or not feedback.logs then return end
+    local object = drawing("Text", {Visible = true, Outline = true, Center = false})
+    local label = confirmed and "confirmed sound" or "unconfirmed"
+    object.Text = string.format("%s | %s: %s | %dm", label, entry.name, entry.part, entry.distance)
+    table.insert(feedback.active, 1, {object = object, time = os.clock(), confirmed = confirmed})
+    if #feedback.active > 8 then local old = table.remove(feedback.active); old.object:Remove() end
+end
+local function installHitLogHook()
+    local env = getgenv()
+    local existing = env[hitLogHookKey]
+    if type(existing) == "table" and existing.installed then return existing end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then return nil, "Hit logs require namecall hook APIs" end
+    local manager = {enabled = false, onProjectile = nil, installed = false}
+    local original
+    local ok, old = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if manager.enabled and manager.onProjectile and not checkcaller() and getnamecallmethod() == "FireServer" and typeof(object) == "Instance" and object.Name == "ProjectileInflict" then
+                pcall(manager.onProjectile, select(1, ...))
+            end
+            return original(object, ...)
+        end))
+    end)
+    if not ok or type(old) ~= "function" then return nil, "Could not install hit-log hook: " .. tostring(old) end
+    original, manager.installed = old, true
+    env[hitLogHookKey] = manager
+    return manager
+end
+local function updateHitHook(flag, field, value)
+    if value then
+        local manager, err = installHitLogHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+        hitLogHook = manager
+        manager.onProjectile = function(part)
+            local camera = Workspace.CurrentCamera
+            if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent or not camera then return end
+            table.insert(feedback.pending, {name = part.Parent.Name, part = part.Name, distance = math.floor((part.Position - camera.CFrame.Position).Magnitude / 2.8), time = os.clock()})
+            if #feedback.pending > 30 then table.remove(feedback.pending, 1) end
+        end
+    end
+    feedback[field] = value
+    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker end
+    if not feedback.logs and not feedback.marker then clearFeedback() end
+end
+hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
+hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
+hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
+hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
+hitFeedback:Dropdown({Name = "Hit log font", Flag = "hit_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "Plex", Callback = function(v) feedback.font = ({UI=0, System=1, Plex=2, Monospace=3})[v] or 2 end})
+hitFeedback:Slider({Name = "Hit log text size", Flag = "hit_size", Min = 10, Max = 30, Default = 14, Callback = function(v) feedback.size = v end})
+hitFeedback:Slider({Name = "Hit log Y", Flag = "hit_y", Min = 0, Max = 1500, Default = 500, Callback = function(v) feedback.y = v end})
+Library:Connection(game.DescendantAdded, function(object)
+    if not (feedback.logs or feedback.marker) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
+    local entry = table.remove(feedback.pending, 1)
+    if entry then addFeedback(entry, true); feedback.lastMarker = os.clock() end
+end, "Project Delta hit confirmation")
+Library:Connection(RunService.RenderStepped, function()
+    local now = os.clock()
+    for i = #feedback.pending, 1, -1 do
+        local entry = feedback.pending[i]
+        if now - entry.time > 0.4 then table.remove(feedback.pending, i); addFeedback(entry, false) end
+    end
+    for i = #feedback.active, 1, -1 do
+        local log = feedback.active[i]
+        if now - log.time > 5 or not feedback.logs then log.object:Remove(); table.remove(feedback.active, i)
+        else
+            log.object.Position = Vector2.new(20, feedback.y + (i - 1) * (feedback.size + 6))
+            log.object.Size, log.object.Font = feedback.size, feedback.font
+            log.object.Color = log.confirmed and feedback.valid or feedback.invalid
+        end
+    end
+    local camera = Workspace.CurrentCamera
+    local showing = feedback.marker and camera and now - feedback.lastMarker < 0.25
+    local directions = {Vector2.new(-1,-1), Vector2.new(1,-1), Vector2.new(-1,1), Vector2.new(1,1)}
+    for i, line in ipairs(markerLines) do
+        line.Visible = not not showing
+        if showing then
+            local center = camera.ViewportSize / 2
+            local scale = 1 + (now - feedback.lastMarker) * 4
+            line.From, line.To = center + directions[i] * (5 * scale), center + directions[i] * (11 * scale)
+        end
+    end
+end, "hit feedback rendering")
+
 local watchedGuis = setmetatable({}, {__mode = "k"})
 local function watchMainGui(gui)
     if gui.Name ~= "MainGui" or watchedGuis[gui] then return end
@@ -7777,6 +7972,7 @@ end
 
 local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection:Toggle({Name = "Show selected player inventory", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
+inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Selected player", "Nearest corpse"}, Default = "Selected player", Callback = function(v) state.inventoryTarget = v end})
 inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
 inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
 inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max = 2000, Default = 200, Callback = function(v) state.inventoryX = v end})
@@ -7791,7 +7987,68 @@ style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = 
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "gamesense", Callback = function(v) state.watermarkText = v end})
+style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
+
+-- Standalone draggable/resizable panels. They only display local data.
+local function createInfoPanel(title, position, size)
+    local frame = Instance.new("Frame")
+    frame.Name = "Gamesense" .. title:gsub("%s", "")
+    frame.Size, frame.Position = size, position
+    frame.BackgroundColor3, frame.BorderColor3 = Color3.fromRGB(20, 20, 20), Color3.fromRGB(75, 75, 75)
+    frame.Visible, frame.ZIndex, frame.Parent = false, 100, Library.UI.ScreenGUI
+    local header = Instance.new("TextButton")
+    header.Name, header.Size = "Header", UDim2.new(1, 0, 0, 24)
+    header.Text, header.TextSize, header.Font = title, 14, Enum.Font.Code
+    header.TextColor3, header.BackgroundColor3 = Color3.new(1, 1, 1), Color3.fromRGB(35, 35, 35)
+    header.BorderSizePixel, header.ZIndex, header.Parent = 0, 101, frame
+    local text = Instance.new("TextLabel")
+    text.Name, text.Position, text.Size = "Content", UDim2.new(0, 6, 0, 28), UDim2.new(1, -12, 1, -40)
+    text.Text, text.Font, text.TextSize = "", Enum.Font.Code, 13
+    text.TextColor3, text.BackgroundTransparency = Color3.fromRGB(220, 220, 220), 1
+    text.TextXAlignment, text.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+    text.TextWrapped, text.RichText, text.ClipsDescendants = true, false, true
+    text.ZIndex, text.Parent = 101, frame
+    local grip = Instance.new("TextButton")
+    grip.Name, grip.Size, grip.Position = "Resize", UDim2.fromOffset(18, 18), UDim2.new(1, -18, 1, -18)
+    grip.Text, grip.Font, grip.TextSize = "/", Enum.Font.Code, 14
+    grip.BackgroundTransparency, grip.TextColor3, grip.ZIndex, grip.Parent = 1, Color3.new(1, 1, 1), 102, frame
+    local dragging, resizing, start, initial
+    Library:Connection(header.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, initial = true, input.Position, frame.Position end
+    end, title .. " drag start")
+    Library:Connection(grip.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then resizing, start, initial = true, input.Position, frame.Size end
+    end, title .. " resize start")
+    Library:Connection(UserInputService.InputChanged, function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement or not start then return end
+        local delta = input.Position - start
+        if dragging then frame.Position = UDim2.new(initial.X.Scale, initial.X.Offset + delta.X, initial.Y.Scale, initial.Y.Offset + delta.Y)
+        elseif resizing then frame.Size = UDim2.new(0, math.clamp(initial.X.Offset + delta.X, 180, 1000), 0, math.clamp(initial.Y.Offset + delta.Y, 80, 800)) end
+    end, title .. " drag or resize")
+    Library:Connection(UserInputService.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, resizing, start = false, false, nil end
+    end, title .. " drag end")
+    return frame, text
+end
+local sessionPanel, sessionText = createInfoPanel("Session data", UDim2.fromOffset(20, 120), UDim2.fromOffset(250, 125))
+local outputPanel, outputText = createInfoPanel("Output", UDim2.fromOffset(20, 270), UDim2.fromOffset(360, 220))
+local sessionStart, outputLines, lastSessionUpdate = os.clock(), {}, 0
+style:Toggle({Name = "Session data window", Flag = "session_panel", Callback = function(v) sessionPanel.Visible = v end})
+style:Toggle({Name = "Output window", Flag = "output_panel", Callback = function(v) outputPanel.Visible = v end})
+Library:Connection(game:GetService("LogService").MessageOut, function(message, kind)
+    if not outputPanel.Visible then return end
+    local line = tostring(message):gsub("[\r\n]+", " "):sub(1, 180)
+    table.insert(outputLines, (kind and kind.Name or "Log") .. ": " .. line)
+    if #outputLines > 30 then table.remove(outputLines, 1) end
+    outputText.Text = table.concat(outputLines, "\n")
+end, "local output panel")
+Library:Connection(RunService.RenderStepped, function(dt)
+    if not sessionPanel.Visible or os.clock() - lastSessionUpdate < 1 then return end
+    lastSessionUpdate = os.clock()
+    local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+    sessionText.Text = string.format("Game: Project Delta\nElapsed: %ds\nFPS: %d\nPing: %s\nPlayers: %d\nUID: %d", math.floor(lastSessionUpdate - sessionStart), math.floor(1 / math.max(dt, 0.001)), ok and (math.floor(ping + 0.5) .. " ms") or "unavailable", #Players:GetPlayers(), Client.UserId)
+end, "session panel")
 
 local config = Configs:Section({Name = "Configurations", Fill = true})
 config:TextBox({Name = "Config name", Flag = "config_name", Default = "default"})
@@ -7828,11 +8085,17 @@ local originalUnload = Library.Unload
 Library.Unload = function(self)
     state.aaEnabled, state.fakeLag = false, false
     stopDesync()
+    releaseTrigger()
+    if bulletHook then bulletHook.enabled = false; bulletHook.target = nil end
     cleanupGunFrameworks()
+    if noSpreadHook then noSpreadHook.enabled = false end
     springState.recoil, springState.bob = false, false
     cleanupSprings()
     clearWaterPlatform()
     restoreHitSounds()
+    if hitLogHook then hitLogHook.enabled = false; hitLogHook.onProjectile = nil end
+    clearFeedback()
+    for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
     restoreWalkSpeed()
     restoreVisualProperties()
     for player in pairs(overlay) do removePlayer(player) end
@@ -8033,11 +8296,26 @@ Library:Connection(RunService.RenderStepped, function(dt)
         lastInventory = now
         inventoryText.Visible = state.inventory
         if state.inventory then
-            local player = Players:FindFirstChild(playerList:Get() or "")
+            local player = state.inventoryTarget == "Selected player" and Players:FindFirstChild(playerList:Get() or "") or nil
+            local corpse
+            if state.inventoryTarget == "Nearest corpse" then
+                local dropped = Workspace:FindFirstChild("DroppedItems")
+                local nearest = math.huge
+                if dropped then
+                    for _, candidate in ipairs(dropped:GetChildren()) do
+                        local head = candidate:FindFirstChild("Head")
+                        if head and head:IsA("BasePart") and candidate:FindFirstChildOfClass("Humanoid") then
+                            local screen, onScreen = camera:WorldToViewportPoint(head.Position)
+                            local distance = (Vector2.new(screen.X, screen.Y) - camera.ViewportSize / 2).Magnitude
+                            if onScreen and screen.Z > 0 and distance < nearest then nearest, corpse = distance, candidate end
+                        end
+                    end
+                end
+            end
             local items, value = {}, 0
             local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
             local dataPlayer = player and dataPlayers and dataPlayers:FindFirstChild(player.Name)
-            local inventory = player and player.Character and player.Character:FindFirstChild("Inventory")
+            local inventory = corpse and corpse:FindFirstChild("Inventory") or (player and player.Character and player.Character:FindFirstChild("Inventory"))
             inventory = inventory or (dataPlayer and dataPlayer:FindFirstChild("Inventory"))
             local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
             local function collect(item)
@@ -8066,7 +8344,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 for _, item in ipairs(player.Character:GetChildren()) do if item:IsA("Tool") then collect(item) end end
             end
             table.sort(items)
-            local title = player and player.Name or "Select a player"
+            local title = corpse and (corpse.Name .. " corpse") or player and player.Name or (state.inventoryTarget == "Nearest corpse" and "No visible corpse" or "Select a player")
             if state.inventoryValue then title = title .. " | est. " .. math.floor(value) end
             inventoryText.Text = title .. " - replicated inventory\n" .. (#items > 0 and table.concat(items, "\n") or "No replicated items")
             inventoryText.Position = Vector2.new(state.inventoryX, state.inventoryY)
@@ -8074,7 +8352,15 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     if state.watermark and now - lastWatermark >= 1 then
         lastWatermark = now
-        Library:UpdateWatermark(string.format("%s | %d fps | UID %d | %s", state.watermarkText, math.floor(1 / math.max(dt, 0.001)), Client.UserId, os.date("%H:%M:%S")))
+        local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
+            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "test build"}
+        if table.find(state.watermarkFields, "Ping") then
+            local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+            values.Ping = ok and string.format("%d ms", math.floor(ping + 0.5)) or "ping unavailable"
+        end
+        local fields = {state.watermarkText}
+        for _, name in ipairs(state.watermarkFields) do if values[name] then table.insert(fields, values[name]) end end
+        Library:UpdateWatermark(table.concat(fields, " | "))
     end
 end, "visual updates")
 if not drawingSupported then warn("[gamesense] Drawing API is unavailable; ESP and crosshair are disabled") end
