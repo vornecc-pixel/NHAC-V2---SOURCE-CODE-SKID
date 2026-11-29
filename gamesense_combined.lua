@@ -7554,8 +7554,10 @@ end})
 -- Visible camera aim and target selection. This is not silent aim.
 local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
     npcs = false, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
-    silent = false, trigger = false, hitChance = 100}
+    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350}
 local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255)}) or nil
+local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1)}) or nil
+local targetInfo = drawingSupported and drawing("Text", {Visible = false, Outline = true, Size = 14, Color = Color3.new(1, 1, 1)}) or nil
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
 targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
@@ -7567,6 +7569,10 @@ targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priori
 targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = {"Head", "HumanoidRootPart"}, Default = "Head", Callback = function(v) targeting.part = v end})
 targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
 targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
+targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
+targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
+targetingSection:Slider({Name = "Target info X", Flag = "target_info_x", Min = 0, Max = 2000, Default = 20, Callback = function(v) targeting.infoX = v end})
+targetingSection:Slider({Name = "Target info Y", Flag = "target_info_y", Min = 0, Max = 1200, Default = 350, Callback = function(v) targeting.infoY = v end})
 local function visibleTarget(camera, character, part)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
@@ -7681,6 +7687,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
     local camera = Workspace.CurrentCamera
     if not camera then
         if targetCircle then targetCircle.Visible = false end
+        if targetLine then targetLine.Visible = false end
+        if targetInfo then targetInfo.Visible = false end
         if bulletHook then bulletHook.target = nil end
         releaseTrigger(); return
     end
@@ -7690,7 +7698,23 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line) and findAimTarget(camera) or nil
+    if targetLine then
+        targetLine.Visible = targeting.line and part ~= nil
+        if targetLine.Visible then
+            local point = camera:WorldToViewportPoint(part.Position)
+            targetLine.From, targetLine.To = camera.ViewportSize / 2, Vector2.new(point.X, point.Y)
+        end
+    end
+    if targetInfo then
+        targetInfo.Visible = targeting.indicator and part ~= nil
+        if targetInfo.Visible then
+            local humanoid = part.Parent:FindFirstChildOfClass("Humanoid")
+            local distance = math.floor((part.Position - camera.CFrame.Position).Magnitude)
+            targetInfo.Text = string.format("Target: %s\nPart: %s | %d studs\nHealth: %s", part.Parent.Name, part.Name, distance, humanoid and math.floor(humanoid.Health) or "?")
+            targetInfo.Position = Vector2.new(targeting.infoX, targeting.infoY)
+        end
+    end
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if cameraAim and part then camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), math.clamp(dt * targeting.smoothing, 0, 1)) end
     local canShoot = targeting.trigger and not focused and part and part.Parent and visibleTarget(camera, part.Parent, part)
@@ -7722,6 +7746,84 @@ movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Defa
 movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
 movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
+local thirdPerson = {enabled = false, distance = 10, original = nil}
+local function restoreThirdPerson()
+    local saved = thirdPerson.original
+    if not saved then return end
+    -- Set max before min to avoid invalid zoom ranges.
+    Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, saved.min, saved.max)
+    Client.CameraMinZoomDistance = saved.min
+    Client.CameraMaxZoomDistance = saved.max
+    Client.CameraMode = saved.mode
+    thirdPerson.original = nil
+end
+movement:Toggle({Name = "Third person", Flag = "third_person", Callback = function(v)
+    if v and not thirdPerson.original then
+        thirdPerson.original = {min = Client.CameraMinZoomDistance, max = Client.CameraMaxZoomDistance, mode = Client.CameraMode}
+    elseif not v then restoreThirdPerson() end
+    thirdPerson.enabled = v
+end})
+movement:Slider({Name = "Third person distance", Flag = "third_person_distance", Min = 1, Max = 50, Decimal = 0.1, Default = 10, Callback = function(v) thirdPerson.distance = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if thirdPerson.enabled then
+        Client.CameraMode = Enum.CameraMode.Classic
+        Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, thirdPerson.distance)
+        Client.CameraMinZoomDistance = thirdPerson.distance
+        Client.CameraMaxZoomDistance = thirdPerson.distance
+    end
+end, "third person")
+
+-- Local camera only; disabling restores the captured camera and mouse state.
+local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil}
+local function stopFreecam()
+    local saved = freecam.saved
+    freecam.enabled = false
+    if saved then
+        pcall(function()
+            if saved.camera.Parent then
+                saved.camera.CameraType, saved.camera.CameraSubject, saved.camera.CFrame = saved.type, saved.subject, saved.frame
+            end
+            UserInputService.MouseBehavior = saved.mouse
+        end)
+    end
+    freecam.saved, freecam.frame = nil, nil
+end
+movement:Toggle({Name = "Free camera", Flag = "freecam", Callback = function(v)
+    if not v then stopFreecam(); return end
+    local camera = Workspace.CurrentCamera
+    if not camera then warn("[gamesense] No camera available for freecam"); Library.Flags.freecam:Set(false); return end
+    freecam.saved = {camera = camera, type = camera.CameraType, subject = camera.CameraSubject, frame = camera.CFrame, mouse = UserInputService.MouseBehavior}
+    local pitch, yaw = camera.CFrame:ToOrientation()
+    freecam.pitch, freecam.yaw, freecam.frame, freecam.enabled = pitch, yaw, camera.CFrame, true
+    camera.CameraType = Enum.CameraType.Scriptable
+end})
+movement:Slider({Name = "Free camera speed", Flag = "freecam_speed", Min = 10, Max = 575, Default = 50, Callback = function(v) freecam.speed = v end})
+Library:Connection(RunService.RenderStepped, function(dt)
+    if not freecam.enabled then return end
+    local camera = Workspace.CurrentCamera
+    if not camera or camera ~= freecam.saved.camera then Library.Flags.freecam:Set(false); return end
+    local focused = UserInputService:GetFocusedTextBox() ~= nil
+    local rotating = not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    UserInputService.MouseBehavior = rotating and Enum.MouseBehavior.LockCurrentPosition or freecam.saved.mouse
+    if rotating then
+        local delta = UserInputService:GetMouseDelta()
+        freecam.yaw -= delta.X * 0.005
+        freecam.pitch = math.clamp(freecam.pitch - delta.Y * 0.005, -math.pi / 2 + 0.01, math.pi / 2 - 0.01)
+    end
+    local orientation = CFrame.fromOrientation(freecam.pitch, freecam.yaw, 0)
+    local move = Vector3.zero
+    if not focused then
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += orientation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= orientation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += orientation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= orientation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
+    end
+    if move.Magnitude > 0 then move = move.Unit end
+    freecam.frame = CFrame.new(freecam.frame.Position + move * freecam.speed * math.min(dt, 0.1)) * orientation
+    camera.CameraType, camera.CFrame = Enum.CameraType.Scriptable, freecam.frame
+end, "free camera")
 local waterPlatform
 local waterRayParams = RaycastParams.new()
 waterRayParams.FilterType = Enum.RaycastFilterType.Include
@@ -7821,6 +7923,129 @@ deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Dec
 deltaVisuals:Slider({Name = "Viewmodel Y", Flag = "vm_y", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelY = v end})
 deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelZ = v end})
 
+-- Non-destructive viewmodel appearance overrides. SurfaceAppearance instances
+-- are left intact; their textures can obscure the selected tint.
+local vmStyle = {arms = false, gun = false, hideArms = false, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
+local vmParts = setmetatable({}, {__mode = "k"})
+local function restoreVmParts()
+    for part, saved in pairs(vmParts) do
+        pcall(function()
+            if part.Parent then part.Color, part.Material, part.LocalTransparencyModifier = saved.color, saved.material, saved.transparency end
+        end)
+        vmParts[part] = nil
+    end
+end
+deltaVisuals:Toggle({Name = "Arm chams", Flag = "vm_arm_chams", Callback = function(v) vmStyle.arms = v end})
+deltaVisuals:Toggle({Name = "Gun chams", Flag = "vm_gun_chams", Callback = function(v) vmStyle.gun = v end})
+deltaVisuals:Toggle({Name = "Hide arms", Flag = "vm_hide_arms", Callback = function(v) vmStyle.hideArms = v end})
+deltaVisuals:Label({Message = "Arm color"}):ColorPicker({Flag = "vm_arm_color", Default = vmStyle.armColor, Callback = function(v) vmStyle.armColor = v end})
+deltaVisuals:Label({Message = "Gun color"}):ColorPicker({Flag = "vm_gun_color", Default = vmStyle.gunColor, Callback = function(v) vmStyle.gunColor = v end})
+local vmMaterials = {"SmoothPlastic", "ForceField", "Neon", "Plastic", "Glass"}
+deltaVisuals:Dropdown({Name = "Arm material", Flag = "vm_arm_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.armMaterial = v end})
+deltaVisuals:Dropdown({Name = "Gun material", Flag = "vm_gun_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.gunMaterial = v end})
+local lastVmStyle = 0
+Library:Connection(RunService.Heartbeat, function()
+    if os.clock() - lastVmStyle < 0.2 then return end
+    lastVmStyle = os.clock()
+    restoreVmParts()
+    if not (vmStyle.arms or vmStyle.gun or vmStyle.hideArms) then return end
+    local camera = Workspace.CurrentCamera
+    local vm = camera and (camera:FindFirstChild("ViewModel") or camera:FindFirstChildOfClass("Model"))
+    if not vm then return end
+    local item = vm:FindFirstChild("Item")
+    local excluded = {Muzzle=true, SightMark=true, AimPart=true, SmokePart=true, FirePoint=true, Flash=true, Flame=true}
+    for _, part in ipairs(vm:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local gun = item and part:IsDescendantOf(item) and not excluded[part.Name]
+            local name = part.Name:lower()
+            local arm = not gun and (name:find("arm", 1, true) or name:find("hand", 1, true))
+            if (gun and vmStyle.gun) or (arm and (vmStyle.arms or vmStyle.hideArms)) then
+                vmParts[part] = {color = part.Color, material = part.Material, transparency = part.LocalTransparencyModifier}
+                if gun then part.Color, part.Material = vmStyle.gunColor, Enum.Material[vmStyle.gunMaterial]
+                elseif vmStyle.arms then part.Color, part.Material = vmStyle.armColor, Enum.Material[vmStyle.armMaterial] end
+                if arm and vmStyle.hideArms then part.LocalTransparencyModifier = 1 end
+            end
+        end
+    end
+end, "viewmodel appearance")
+
+-- Reversible world settings. Only capture values when an option first takes
+-- control, so changing a slider does not corrupt the original snapshot.
+local Lighting = game:GetService("Lighting")
+local worldState = {time = false, hour = Lighting.ClockTime, ambient = false,
+    indoor = Color3.fromRGB(90, 90, 90), outdoor = Color3.fromRGB(150, 150, 150),
+    fog = false, shadows = false, foliage = false, grass = false}
+local worldOriginal = {}
+local foliageOriginal = setmetatable({}, {__mode = "k"})
+local grassOriginal
+local function setLightingOverride(property, enabled, value)
+    if enabled then
+        if worldOriginal[property] == nil then worldOriginal[property] = Lighting[property] end
+        Lighting[property] = value
+    elseif worldOriginal[property] ~= nil then
+        Lighting[property] = worldOriginal[property]
+        worldOriginal[property] = nil
+    end
+end
+local function restoreFoliage()
+    for part, original in pairs(foliageOriginal) do
+        pcall(function() if part.Parent then part.LocalTransparencyModifier = original end end)
+        foliageOriginal[part] = nil
+    end
+end
+local function applyWorldSettings()
+    setLightingOverride("ClockTime", worldState.time, worldState.hour)
+    setLightingOverride("Ambient", worldState.ambient, worldState.indoor)
+    setLightingOverride("OutdoorAmbient", worldState.ambient, worldState.outdoor)
+    setLightingOverride("FogEnd", worldState.fog, 1000000)
+    setLightingOverride("GlobalShadows", worldState.shadows, false)
+end
+local world = Visuals:Section({Name = "World", Side = "Right", Fill = true})
+world:Toggle({Name = "Override time", Flag = "world_time", Callback = function(v) worldState.time = v; applyWorldSettings() end})
+world:Slider({Name = "Time of day", Flag = "world_hour", Min = 0, Max = 24, Decimal = 0.1, Default = Lighting.ClockTime, Callback = function(v) worldState.hour = v end})
+world:Toggle({Name = "Override ambient", Flag = "world_ambient", Callback = function(v) worldState.ambient = v; applyWorldSettings() end})
+world:Label({Message = "Indoor ambient"}):ColorPicker({Flag = "world_indoor", Default = worldState.indoor, Callback = function(v) worldState.indoor = v end})
+world:Label({Message = "Outdoor ambient"}):ColorPicker({Flag = "world_outdoor", Default = worldState.outdoor, Callback = function(v) worldState.outdoor = v end})
+world:Toggle({Name = "No fog", Flag = "world_fog", Callback = function(v) worldState.fog = v; applyWorldSettings() end})
+world:Toggle({Name = "No shadows", Flag = "world_shadows", Callback = function(v) worldState.shadows = v; applyWorldSettings() end})
+world:Toggle({Name = "Hide foliage", Flag = "world_foliage", Callback = function(v) worldState.foliage = v; if not v then restoreFoliage() end end})
+world:Toggle({Name = "Hide terrain grass", Flag = "world_grass", Callback = function(v)
+    if v then
+        if type(gethiddenproperty) ~= "function" or type(sethiddenproperty) ~= "function" then
+            warn("[gamesense] Terrain grass requires gethiddenproperty and sethiddenproperty")
+            Library.Flags.world_grass:Set(false); return
+        end
+        local ok, original = pcall(gethiddenproperty, Workspace.Terrain, "Decoration")
+        if not ok then warn("[gamesense] Could not read terrain Decoration"); Library.Flags.world_grass:Set(false); return end
+        grassOriginal = original
+        local changed = pcall(sethiddenproperty, Workspace.Terrain, "Decoration", false)
+        if not changed then grassOriginal = nil; warn("[gamesense] Could not set terrain Decoration"); Library.Flags.world_grass:Set(false); return end
+    elseif grassOriginal ~= nil then
+        pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil
+    end
+    worldState.grass = v
+end})
+local foliageTick = 0
+Library:Connection(RunService.Heartbeat, function()
+    applyWorldSettings()
+    if worldState.foliage and os.clock() - foliageTick >= 3 then
+        foliageTick = os.clock()
+        local zones = Workspace:FindFirstChild("SpawnerZones")
+        local foliage = zones and zones:FindFirstChild("Foliage")
+        if foliage then for _, item in ipairs(foliage:GetDescendants()) do
+            if item:IsA("BasePart") and item:FindFirstChildOfClass("SurfaceAppearance") then
+                if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
+                item.LocalTransparencyModifier = 1
+            end
+        end end
+    end
+end, "world settings")
+local function restoreWorldSettings()
+    worldState.time, worldState.ambient, worldState.fog, worldState.shadows = false, false, false, false
+    applyWorldSettings(); restoreFoliage()
+    if grassOriginal ~= nil and type(sethiddenproperty) == "function" then pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil end
+end
+
 -- Project Delta impact-sound replacement, based on Pin.Reta's MainGui listener.
 local hitSounds = {
     ["never lose"] = "rbxassetid://6607204501", ["rust"] = "rbxassetid://4764109000",
@@ -7855,7 +8080,7 @@ end})
 -- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
     valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
-    pending = {}, active = {}, lastMarker = 0}
+    pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100}
 local hitLogHook
 local hitLogHookKey = "__gamesense_delta_hitlog_hook_v1"
 local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
@@ -7903,25 +8128,42 @@ local function updateHitHook(flag, field, value)
         manager.onProjectile = function(part)
             local camera = Workspace.CurrentCamera
             if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent or not camera then return end
-            table.insert(feedback.pending, {name = part.Parent.Name, part = part.Name, distance = math.floor((part.Position - camera.CFrame.Position).Magnitude / 2.8), time = os.clock()})
+            table.insert(feedback.pending, {name = part.Parent.Name, part = part.Name, distance = math.floor((part.Position - camera.CFrame.Position).Magnitude / 2.8), position = part.Position, time = os.clock()})
             if #feedback.pending > 30 then table.remove(feedback.pending, 1) end
         end
     end
     feedback[field] = value
-    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker end
-    if not feedback.logs and not feedback.marker then clearFeedback() end
+    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker or feedback.stars end
+    if not feedback.logs and not feedback.marker and not feedback.stars then clearFeedback() end
 end
 hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
 hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
+hitFeedback:Toggle({Name = "Hit stars (experimental)", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})
+hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
 hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
 hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
 hitFeedback:Dropdown({Name = "Hit log font", Flag = "hit_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "Plex", Callback = function(v) feedback.font = ({UI=0, System=1, Plex=2, Monospace=3})[v] or 2 end})
 hitFeedback:Slider({Name = "Hit log text size", Flag = "hit_size", Min = 10, Max = 30, Default = 14, Callback = function(v) feedback.size = v end})
 hitFeedback:Slider({Name = "Hit log Y", Flag = "hit_y", Min = 0, Max = 1500, Default = 500, Callback = function(v) feedback.y = v end})
 Library:Connection(game.DescendantAdded, function(object)
-    if not (feedback.logs or feedback.marker) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
+    if not (feedback.logs or feedback.marker or feedback.stars) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
     local entry = table.remove(feedback.pending, 1)
-    if entry then addFeedback(entry, true); feedback.lastMarker = os.clock() end
+    if entry then
+        addFeedback(entry, true); feedback.lastMarker = os.clock()
+        if feedback.stars and entry.position then
+            local anchor = Instance.new("Part")
+            anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = "GamesenseHitEffect", true, false, false, false
+            anchor.Transparency, anchor.Size, anchor.CFrame = 1, Vector3.new(0.1, 0.1, 0.1), CFrame.new(entry.position)
+            anchor.Parent = Workspace
+            local emitter = Instance.new("ParticleEmitter")
+            emitter.Texture = "rbxassetid://12555502283"
+            emitter.Lifetime, emitter.Speed = NumberRange.new(0.4, 1), NumberRange.new(5, 16)
+            emitter.SpreadAngle, emitter.Rate = Vector2.new(180, 180), 0
+            emitter.Parent = anchor
+            emitter:Emit(feedback.starCount)
+            game:GetService("Debris"):AddItem(anchor, 2)
+        end
+    end
 end, "Project Delta hit confirmation")
 Library:Connection(RunService.RenderStepped, function()
     local now = os.clock()
@@ -8098,10 +8340,16 @@ Library.Unload = function(self)
     for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
     restoreWalkSpeed()
     restoreVisualProperties()
+    restoreWorldSettings()
+    restoreVmParts()
+    restoreThirdPerson()
+    stopFreecam()
     for player in pairs(overlay) do removePlayer(player) end
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     if inventoryText then pcall(function() inventoryText:Remove() end) end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
+    if targetLine then pcall(function() targetLine:Remove() end) end
+    if targetInfo then pcall(function() targetInfo:Remove() end) end
     for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end
     for _, object in pairs(outlineLines) do pcall(function() object:Remove() end) end
     local camera = Workspace.CurrentCamera
