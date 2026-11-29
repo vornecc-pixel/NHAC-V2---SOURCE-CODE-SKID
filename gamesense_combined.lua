@@ -9440,6 +9440,10 @@ end
 movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
 movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
 movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
+-- Backtrack's fly speed multiplier and downward LeftShift option, while
+-- preserving Pin.Reta's default LeftControl input.
+movement:Slider({Name = "Fly speed multiplier", Flag = "fly_multiplier", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.flyMultiplier = v end})
+movement:Dropdown({Name = "Fly descend key", Flag = "fly_descend_key", Content = {"LeftControl", "LeftShift"}, Default = "LeftControl", Callback = function(v) state.flyDescendKey = v end})
 movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
 do
@@ -10145,10 +10149,10 @@ Library:Connection(RunService.Heartbeat, function(dt)
             if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction += Vector3.new(-forward.Z, 0, forward.X) end
             if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction += Vector3.new(forward.Z, 0, -forward.X) end
             if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then direction -= Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode[state.flyDescendKey or "LeftControl"]) then direction -= Vector3.yAxis end
         end
         if direction.Magnitude > 0 then direction = direction.Unit end
-        root.CFrame += Vector3.new(direction.X * state.flySpeed, direction.Y * state.flyVerticalSpeed, direction.Z * state.flySpeed) * dt
+        root.CFrame += Vector3.new(direction.X * state.flySpeed, direction.Y * state.flyVerticalSpeed, direction.Z * state.flySpeed) * (state.flyMultiplier or 1) * dt
         for _, part in ipairs(character:GetDescendants()) do
             if part:IsA("BasePart") then part.AssemblyLinearVelocity = Vector3.zero end
         end
@@ -11768,7 +11772,7 @@ local function populateSkins(generation)
     local _, purchases = getSkinInventory()
     if not purchases or not running() then return end
     local skins = skinFolder(purchases, "Skins")
-    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins"}) do
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins", "SkinPacks"}) do
         if not running() then return end
         local definitions = ReplicatedStorage:FindFirstChild(folderName)
         if definitions then for _, weapon in ipairs(definitions:GetChildren()) do
@@ -11794,7 +11798,7 @@ local function wrapSkinLibrary(generation)
     end
 end
 local function findSkinDefinition(weaponName, skinName)
-    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins"}) do
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins", "SkinPacks"}) do
         local folder = ReplicatedStorage:FindFirstChild(folderName)
         local weapon = folder and folder:FindFirstChild(weaponName)
         local skin = weapon and weapon:FindFirstChild(skinName)
@@ -12466,7 +12470,7 @@ inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_f
 inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
 -- Backtrack inventory sections classified by replicated Slot attributes.
 do
-    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false, grouped = false,
+    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false, grouped = false, callsigns = false, stacks = false,
         itemColor = Color3.fromRGB(220, 220, 220), attachmentColor = Color3.fromRGB(220, 220, 220), sectionColor = Color3.fromRGB(153, 196, 39)}
     state.inventoryFilters = filters
     local armor = {ClothingHeadware=true, ClothingChestRig=true, ClothingGloves=true, ClothingMask=true, ClothingBackpack=true, ClothingLegArmor=true, ClothingPants=true, ClothingShirt=true}
@@ -12486,6 +12490,50 @@ do
         if filters.sort then table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end) end
         return children
     end
+    -- Only merge leaf items within the same replicated container; items with
+    -- attachments or nested inventories remain separate so details are not lost.
+    function filters.stackRows(rows)
+        if not filters.stacks then return rows end
+        local result, scopes = {}, {}
+        for _, row in ipairs(rows) do
+            if row.stackable and row.scope then
+                local scope = scopes[row.scope]
+                if not scope then scope = {}; scopes[row.scope] = scope end
+                local key = row.category .. "\0" .. row.rawName .. "\0" .. tostring(row.depth)
+                local existing = scope[key]
+                if existing then
+                    existing.stackCount += 1
+                    existing.totalAmount += row.amount
+                    existing.text = string.rep("  ", existing.depth) .. "[" .. existing.stackCount .. "x] " .. existing.displayName .. (existing.totalAmount > 1 and (" (" .. existing.totalAmount .. "x)") or "")
+                else
+                    row.stackCount, row.totalAmount = 1, row.amount
+                    scope[key] = row; table.insert(result, row)
+                end
+            else table.insert(result, row) end
+        end
+        return result
+    end
+    function filters.displayName(name, properties)
+        if filters.callsigns and properties then
+            local callSign = properties:GetAttribute("CallSign")
+            if type(callSign) == "string" and callSign ~= "" then return callSign end
+        end
+        return name
+    end
+    function filters.appendAttachments(rows, folder, depth, category, itemList)
+        if not folder or depth > 6 or #rows >= 200 then return end
+        for _, attachment in ipairs(filters.children(folder)) do
+            if #rows >= 200 then break end
+            if attachment:IsA("ObjectValue") then
+                local name = attachment.Value and attachment.Value.Name or attachment.Name
+                local ref = itemList and itemList:FindFirstChild(name)
+                local props = ref and ref:FindFirstChild("ItemProperties")
+                local title = filters.displayName(name, props)
+                table.insert(rows, {text = string.rep("  ", depth) .. "↳ " .. title, category = category, role = "attachment"})
+                filters.appendAttachments(rows, attachment:FindFirstChild("Attachments"), depth + 1, category, itemList)
+            end
+        end
+    end
     function filters.groupRows(rows)
         if not filters.grouped then return rows end
         local grouped = {}
@@ -12504,6 +12552,8 @@ do
     inventorySection:Toggle({Name = "Show item attachments", Flag = "inventory_attachments", Callback = function(v) filters.attachments = v end})
     inventorySection:Toggle({Name = "Sort inventory display", Flag = "inventory_sort_display", Callback = function(v) filters.sort = v end})
     inventorySection:Toggle({Name = "Group inventory sections", Flag = "inventory_group_sections", Callback = function(v) filters.grouped = v end})
+    inventorySection:Toggle({Name = "Stack matching inventory items", Flag = "inventory_stacks", Callback = function(v) filters.stacks = v end})
+    inventorySection:Toggle({Name = "Use item call signs", Flag = "inventory_callsigns", Callback = function(v) filters.callsigns = v end})
     for _, spec in ipairs({{"Item name", "itemColor"}, {"Attachment", "attachmentColor"}, {"Section title", "sectionColor"}}) do
         local key = spec[2]
         inventorySection:Label({Message = spec[1] .. " color"}):ColorPicker({Flag = "inventory_text_" .. key, Default = filters[key], Callback = function(v) filters[key] = v end})
@@ -12746,18 +12796,13 @@ Library:Connection(RunService.Heartbeat, function()
             if iconObject:IsA("ImageLabel") or iconObject:IsA("ImageButton") then icon = iconObject.Image
             elseif iconObject:IsA("StringValue") then icon = iconObject.Value end
         end) end
+        local filter = state.inventoryFilters
+        local title = filter.displayName(name, properties)
+        local nested, attachments = item:FindFirstChild("Inventory"), item:FindFirstChild("Attachments")
         if showItem and #items < 200 then
-            table.insert(items, {text = string.rep("  ", depth) .. name .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon, category = category, role = "item"})
+            table.insert(items, {text = string.rep("  ", depth) .. title .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon, category = category, role = "item", rawName = name, displayName = title, depth = depth, amount = amount, scope = item.Parent, stackable = not nested and not attachments})
         end
-        if showItem and state.inventoryFilters.attachments then
-            local attachments = item:FindFirstChild("Attachments")
-            if attachments then for _, attachment in ipairs(state.inventoryFilters.children(attachments)) do
-                if #items >= 200 then break end
-                local attachmentName = attachment.Name
-                if attachment:IsA("ObjectValue") and attachment.Value then attachmentName = attachment.Value.Name end
-                table.insert(items, {text = string.rep("  ", depth + 1) .. "↳ " .. attachmentName, category = category, role = "attachment"})
-            end end
-        end
+        if showItem and filter.attachments then filter.appendAttachments(items, attachments, depth + 1, category, itemList) end
         if state.inventoryValue then
             local price = properties and tonumber(properties:GetAttribute("Price")) or 0
             local kind = properties and properties:GetAttribute("ItemType")
@@ -12769,7 +12814,6 @@ Library:Connection(RunService.Heartbeat, function()
             else value += price end
         end
         if state.inventoryFull and depth < 4 then
-            local nested = item:FindFirstChild("Inventory")
             if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers"), "Containers") end end
         end
     end
@@ -12784,13 +12828,50 @@ Library:Connection(RunService.Heartbeat, function()
     local title = player and player.Name or character.Name .. " corpse"
     if state.inventoryValue then title ..= " | est. " .. math.floor(value) end
     inventoryHeader.Text = "Inventory | " .. title
-    renderInventoryRows(state.inventoryFilters.groupRows(items), inventory and "Inventory empty or sections hidden" or "Inventory not replicated")
+    renderInventoryRows(state.inventoryFilters.groupRows(state.inventoryFilters.stackRows(items)), inventory and "Inventory empty or sections hidden" or "Inventory not replicated")
 end, "inventory viewer")
 
 -- Search only data the game already replicates. Multiple comma-separated item
 -- names are supported; this is not an authoritative server inventory query.
 local finder = {enabled = false, query = "", selected = {}, x = 20, y = 60, delay = 1, last = 0}
 local finderPanel, finderHeader, finderText = createHudPanel("Item finder", finder.x, finder.y, function(x, y) finder.x, finder.y = x, y end)
+-- Walk item containers and attachments only, rather than matching arbitrary
+-- metadata descendants. A bounded traversal avoids stalls in large inventories.
+function finder.matches(inventory, queries, selected)
+    local matches, seen, visited = {}, {}, 0
+    local function walk(folder, depth)
+        if not folder or depth > 8 or visited >= 1000 then return end
+        for _, item in ipairs(folder:GetChildren()) do
+            visited += 1
+            if visited > 1000 then break end
+            local name = item.Name
+            if item:IsA("ObjectValue") and item.Value then name = item.Value.Name end
+            local lowered = name:lower()
+            local matched = selected[lowered] == true
+            if not matched then for _, term in ipairs(queries) do if lowered:find(term, 1, true) then matched = true; break end end end
+            if matched and not seen[lowered] then seen[lowered] = true; table.insert(matches, name) end
+            walk(item:FindFirstChild("Inventory"), depth + 1)
+            walk(item:FindFirstChild("Attachments"), depth + 1)
+        end
+    end
+    walk(inventory, 0)
+    table.sort(matches)
+    return matches
+end
+-- Pin.Reta/Tomboy expose finder glow and allow hiding an empty panel.
+do
+    local effect = {enabled = false, size = 5, color = Color3.fromRGB(120, 110, 180)}
+    local stroke = Instance.new("UIStroke")
+    stroke.Color, stroke.Transparency, stroke.Thickness, stroke.Parent = effect.color, 1, effect.size, finderPanel
+    function effect.update()
+        stroke.Transparency, stroke.Thickness, stroke.Color = effect.enabled and 0.45 or 1, effect.size, effect.color
+    end
+    inventorySection:Toggle({Name = "Finder panel glow", Flag = "finder_glow", Callback = function(v) effect.enabled = v; effect.update() end})
+    inventorySection:Slider({Name = "Finder glow size", Flag = "finder_glow_size", Min = 1, Max = 15, Default = 5, Callback = function(v) effect.size = v; effect.update() end})
+    inventorySection:Label({Message = "Finder glow color"}):ColorPicker({Flag = "finder_glow_color", Default = effect.color, Callback = function(v) effect.color = v; effect.update() end})
+    inventorySection:Toggle({Name = "Hide finder without matches", Flag = "finder_hide_empty", Callback = function(v) finder.hideEmpty = v; finder.last = 0 end})
+    inventorySection:Slider({Name = "Finder scan interval", Flag = "finder_interval", Min = 0.25, Max = 5, Decimal = 0.25, Default = 1, Callback = function(v) finder.delay = v end})
+end
 inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled", Callback = function(v) finder.enabled = v; finderPanel.Visible = v end})
 inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
 -- Populate incrementally from the game's own item definitions to avoid a
@@ -12841,18 +12922,8 @@ Library:Connection(RunService.Heartbeat, function()
             if player ~= Client then
                 local data = dataPlayers:FindFirstChild(player.Name)
                 local inv = data and data:FindFirstChild("Inventory")
-                local matches, seen = {}, {}
-                if inv then
-                    for _, item in ipairs(inv:GetDescendants()) do
-                        local name = item.Name:lower()
-                        local matched = selected[name] == true
-                        if not matched then
-                            for _, term in ipairs(queries) do if name:find(term, 1, true) then matched = true; break end end
-                        end
-                        if matched and not seen[item.Name] then seen[item.Name] = true; table.insert(matches, item.Name) end
-                    end
-                end
-                if #matches > 0 then table.sort(matches); table.insert(rows, player.Name .. ": " .. table.concat(matches, ", ")) end
+                local matches = finder.matches(inv, queries, selected)
+                if #matches > 0 then table.insert(rows, player.Name .. ": " .. table.concat(matches, ", ")) end
                 if #rows >= 30 then break end
             end
         end
@@ -12860,7 +12931,7 @@ Library:Connection(RunService.Heartbeat, function()
     table.sort(rows)
     finderHeader.Text = "Item finder | replicated only"
     finderText.Text = #queries == 0 and not next(selected) and "Select items or enter item names" or (#rows == 0 and "No matches" or table.concat(rows, "\n"))
-    finderPanel.Position, finderPanel.Visible = UDim2.fromOffset(finder.x, finder.y), true
+    finderPanel.Position, finderPanel.Visible = UDim2.fromOffset(finder.x, finder.y), not finder.hideEmpty or #rows > 0
 end, "replicated inventory finder")
 
 local style = Settings:Section({Name = "Style", Fill = true})
@@ -12902,7 +12973,7 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 -- opt-in and drive the existing toggle callbacks rather than bypassing them.
 do
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
-    local binds = {entries = {}, held = {}}
+    local binds = {entries = {}, held = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
     local choices = {"None", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
     local actions = {
@@ -12945,16 +13016,47 @@ do
         end
     end
     for _, spec in ipairs(actions) do
-        local entry = {flag = spec[2], key = "None", mode = "Toggle"}
+        local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
         table.insert(binds.entries, entry)
         section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
         section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode = v end})
     end
+    -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
+    local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
+    binds.panel = panel
+    function binds.panelText()
+        local lines = {}
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" then
+                local flag, active = Library.Flags[entry.flag], false
+                if flag and flag.Get then local ok, value = pcall(function() return flag:Get() end); active = ok and value == true end
+                if not binds.activeOnly or active then
+                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key, entry.label, entry.mode, active and "on" or "off"))
+                end
+            end
+        end
+        return lines
+    end
+    function binds.updatePanel(now)
+        if not binds.showPanel then panel.Visible = false; return end
+        if now - binds.lastUpdate < 0.2 then return end
+        binds.lastUpdate = now
+        local lines = binds.panelText()
+        panel.Position, panel.Visible = UDim2.fromOffset(binds.x, binds.y), not binds.hideEmpty or #lines > 0
+        header.Text = "Feature hotkeys"
+        text.Text = #lines > 0 and table.concat(lines, "\n") or "No matching hotkeys"
+    end
+    section:Toggle({Name = "Show feature hotkey HUD", Flag = "feature_hotkeys_hud", Callback = function(v) binds.showPanel = v; binds.lastUpdate = 0; if not v then panel.Visible = false end end})
+    section:Toggle({Name = "Only show active hotkeys", Flag = "feature_hotkeys_active_only", Callback = function(v) binds.activeOnly = v; binds.lastUpdate = 0 end})
+    section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
     section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
     Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
-    Library:Connection(RunService.Heartbeat, function() if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end end, "feature hotkey menu release")
+    Library:Connection(RunService.Heartbeat, function()
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
+        binds.updatePanel(os.clock())
+    end, "feature hotkey menu release and HUD")
 end
 
 local config = Configs:Section({Name = "Configurations", Fill = true})

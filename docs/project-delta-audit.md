@@ -574,3 +574,28 @@ input gating, duplicates, hold/focus cleanup, target changes and easing, plus
 flag style callbacks. Compilation and the regression suite pass. No Roblox or
 Real runtime was available; full integration and damage behavior remain
 incomplete/unverified.
+
+## Inventory, finder, hotkey HUD, fly and skin discovery follow-up
+
+Added Backtrack-style optional leaf-item stacking, replicated CallSign labels,
+and nested ObjectValue attachment rows. Stacks only merge matching leaf items
+within the same parent container; attached items and containers remain separate.
+The finder now walks only replicated Inventory/Attachments hierarchies instead
+of matching arbitrary metadata descendants, resolves ObjectValue names and caps
+work at 1,000 nodes per player. Added a Pin.Reta/Tomboy-inspired finder glow,
+optional hide-when-empty and scan interval. The finder remains limited to
+replicated inventories, and its glow is a UIStroke approximation.
+
+Added an optional draggable Gamesense-style feature-hotkey HUD with active-only
+and hide-empty options. Added Backtrack-style fly speed multiplier and optional
+LeftShift descent while preserving the existing Pin.Reta LeftControl default.
+Both fly and any actual server movement remain experimental.
+
+Fixed skin discovery and local unlock-folder population to include Tomboy's
+exact `SkinPacks` folder spelling. This repairs one missing source path only;
+it does not prove that purchases, selected skins, rendering or damage work on
+the live game. Focused mocks cover stacking scope, CallSign and nested
+attachments, finder scope, hotkey HUD, fly movement and SkinPacks lookup and
+population. Compilation and the regression suite pass. This batch is fewer than
+the requested 20 independent new gameplay features; full integration and live
+verification remain incomplete.
