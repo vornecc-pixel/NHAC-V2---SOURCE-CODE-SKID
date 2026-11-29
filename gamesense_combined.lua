@@ -10950,16 +10950,23 @@ local hitSounds = {
     ["moan"] = "rbxassetid://7606020137", ["mommy asmr"] = "rbxassetid://111500468013640",
 }
 local hitSoundNames = {"never lose", "rust", "gamesense", "fatalety", "fahhhh", "csgo kill", "csgo headshot", "minecraft bow", "fortnite headshot", "arsenal headshot", "fallen headshot", "mogged", "moan", "mommy asmr"}
-local impactSoundIds = { ["rbxassetid://4585382589"] = true, ["rbxassetid://4585351098"] = true, ["rbxassetid://4585382046"] = true, ["rbxassetid://4585364605"] = true }
 local modifiedSounds = setmetatable({}, {__mode = "k"})
-local function restoreHitSounds()
+local function restoreHitSounds(category)
     for sound, original in pairs(modifiedSounds) do
-        if sound.Parent then sound.SoundId, sound.Volume = original.id, original.volume end
-        modifiedSounds[sound] = nil
+        if not category or original.category == category then
+            pcall(function()
+                if sound.Parent then
+                    if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+                    if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+                    if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+                end
+            end)
+            modifiedSounds[sound] = nil
+        end
     end
 end
 local hitFeedback = Combat:Section({Name = "Hit sounds", Side = "Right", Fill = true})
-hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds() end end})
+hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
 hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
 hitFeedback:Button({Name = "Test sound", Callback = function()
@@ -10984,7 +10991,7 @@ local function restoreAudio()
     end
 end
 local function applyAudio(sound)
-    if not sound:IsA("Sound") then return end
+    if not sound:IsA("Sound") or modifiedSounds[sound] then return end
     local original = audioOriginal[sound]
     local id = original and original.id or sound.SoundId
     local isGun, isHit = gunSoundNames[sound.Name], markerAudioIds[id]
@@ -11355,6 +11362,44 @@ Library:Connection(RunService.Heartbeat, function()
     elseif not issue then lastSkinError = nil end
 end, "client skin display")
 
+-- Backtrack uses distinct MainGui sound IDs for head, body and kills.
+-- Replacement happens on the existing client sound; it never intercepts a hit remote.
+do
+    local styles = {head = {enabled = false, name = "never lose", volume = 1, pitch = 1}, body = {enabled = false, name = "never lose", volume = 1, pitch = 1}, kill = {enabled = false, name = "csgo kill", volume = 1, pitch = 1}}
+    state.hitSoundStyles = styles
+    local categories = { ["rbxassetid://4585351098"] = "head", ["rbxassetid://4585382589"] = "head", ["rbxassetid://4585382046"] = "body", ["rbxassetid://4585364605"] = "body", ["rbxassetid://9120454415"] = "kill" }
+    function styles.apply(sound)
+        if not sound:IsA("Sound") then return end
+        local priorAudio = audioOriginal[sound]
+        local id = priorAudio and priorAudio.id or sound.SoundId
+        local category = categories[id]
+        local style = category and styles[category]
+        if not style then return end
+        local useStyle = style.enabled
+        if not useStyle and not (category ~= "kill" and state.customHitsound) then return end
+        if priorAudio then
+            sound.SoundId, sound.Volume = priorAudio.id, priorAudio.volume
+            audioOriginal[sound] = nil
+        end
+        local name = useStyle and style.name or state.hitsoundName
+        local volume = useStyle and style.volume or state.hitsoundVolume
+        local speed = useStyle and style.pitch or sound.PlaybackSpeed
+        local original = {id = id, volume = sound.Volume, speed = sound.PlaybackSpeed, category = useStyle and category or "legacy"}
+        original.appliedId, original.appliedVolume, original.appliedSpeed = hitSounds[name] or hitSounds["never lose"], volume, speed
+        modifiedSounds[sound] = original
+        sound.SoundId, sound.Volume, sound.PlaybackSpeed = original.appliedId, volume, speed
+        if name == "moan" then sound.TimePosition = 2 end
+    end
+    for _, spec in ipairs({{"Headshot", "head"}, {"Body", "body"}, {"Kill", "kill"}}) do
+        local label, key = spec[1], spec[2]
+        local item = styles[key]
+        hitFeedback:Toggle({Name = label .. " sound override", Flag = "hitsound_" .. key .. "_enabled", Callback = function(v) item.enabled = v; if not v then restoreHitSounds(key) end end})
+        hitFeedback:Dropdown({Name = label .. " sound", Flag = "hitsound_" .. key .. "_name", Content = hitSoundNames, Default = item.name, Callback = function(v) item.name = v end})
+        hitFeedback:Slider({Name = label .. " sound volume", Flag = "hitsound_" .. key .. "_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) item.volume = v / 100 end})
+        hitFeedback:Slider({Name = label .. " sound pitch", Flag = "hitsound_" .. key .. "_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) item.pitch = v end})
+    end
+end
+
 -- ProjectileInflict observations and recognized confirmation sounds, following
 -- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
 local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
@@ -11472,7 +11517,7 @@ hitFeedback:Dropdown({Name = "Hit log font", Flag = "hit_font", Content = {"UI",
 hitFeedback:Slider({Name = "Hit log text size", Flag = "hit_size", Min = 10, Max = 30, Default = 14, Callback = function(v) feedback.size = v end})
 hitFeedback:Slider({Name = "Hit log Y", Flag = "hit_y", Min = 0, Max = 1500, Default = 500, Callback = function(v) feedback.y = v end})
 Library:Connection(game.DescendantAdded, function(object)
-    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts) or not object:IsA("Sound") or not confirmedSoundIds[object.SoundId] then return end
+    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts) or not object:IsA("Sound") or not confirmedSoundIds[(modifiedSounds[object] and modifiedSounds[object].id) or object.SoundId] then return end
     local entry = table.remove(feedback.pending, 1)
     if entry then
         addFeedback(entry, true); feedback.lastMarker, feedback.markerWorldPosition = os.clock(), entry.position
@@ -11561,11 +11606,7 @@ local function watchMainGui(gui)
     if gui.Name ~= "MainGui" or watchedGuis[gui] then return end
     watchedGuis[gui] = true
     Library:Connection(gui.ChildAdded, function(sound)
-        if state.customHitsound and sound:IsA("Sound") and impactSoundIds[sound.SoundId] then
-            modifiedSounds[sound] = {id = sound.SoundId, volume = sound.Volume}
-            sound.SoundId, sound.Volume = hitSounds[state.hitsoundName] or hitSounds["never lose"], state.hitsoundVolume
-            if state.hitsoundName == "moan" then sound.TimePosition = 2 end
-        end
+        state.hitSoundStyles.apply(sound)
     end, "Project Delta hit sound")
 end
 local playerGui = Client:FindFirstChildOfClass("PlayerGui")

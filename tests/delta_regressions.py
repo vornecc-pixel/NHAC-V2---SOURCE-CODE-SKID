@@ -726,7 +726,7 @@ local ReplicatedStorage={FindFirstChild=function() return {FindFirstChild=functi
 local function findSkinDefinition() return true end; local function applySelectedSkin(model,reference,wanted) table.insert(calls,model); assert(reference==active and wanted=='Blue'); return true end
 local function discardSkinSnapshot() end; local function wrapSkinLibrary() end; local vmStyle={gun=false}; local lastSkinError
 local os={clock=function() return 1 end}; local Library={Connection=function(_,_,f) f() end,Notify=function() end}; local RunService={Heartbeat={}}
-''', fragment('Library:Connection(RunService.Heartbeat, function()\n    if not skinState.enabled then return end', '\n-- ProjectileInflict observations'), '''
+''', fragment('Library:Connection(RunService.Heartbeat, function()\n    if not skinState.enabled then return end', '\n-- Backtrack uses distinct MainGui sound IDs'), '''
 assert(#calls==1 and calls[1]==viewModel)
 ''')
 
@@ -845,13 +845,13 @@ r.clear(); assert(main.Enabled and server.Enabled and next(r.saved)==nil)
 
 run('confirmed impact markers are opt-in and bounded', '''
 local feedback={logs=false,marker=false,stars=false,impacts=true,impactColor='color',impactMaterial='Neon',impactLifetime=2,impactOpacity=0.75,impactActive={},pending={{position='pos'}}}
-local confirmedSoundIds={hit=true}; local game={DescendantAdded={}}; local callback
+local confirmedSoundIds={hit=true}; local modifiedSounds={}; local game={DescendantAdded={}}; local callback
 local Library={Connection=function(_,_,f) callback=f end}; local Workspace={FindFirstChild=function() return nil end}
 local created={}; local Instance={new=function() local p={Destroy=function(self) self.destroyed=true end}; table.insert(created,p); return p end}
 local Vector3={new=function(x,y,z) return {x,y,z} end}; local Enum={Material={Neon='neon'}}; local Debris={AddItem=function(_,p,t) p.debris=t end}; local delayed={}; local task={delay=function(_,f) table.insert(delayed,f) end}
 local function addFeedback() end
 ''', fragment('Library:Connection(game.DescendantAdded, function(object)\n    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts)', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local now = os.clock()'), '''
-local sound={SoundId='hit',IsA=function(_,s) return s=='Sound' end}; callback(sound)
+local sound={SoundId='replacement',IsA=function(_,s) return s=='Sound' end}; modifiedSounds[sound]={id='hit'}; callback(sound)
 assert(#created==1 and #feedback.impactActive==1 and created[1].Position=='pos' and created[1].Transparency==0.25 and not created[1].CanQuery and created[1].debris==2)
 delayed[1](); assert(#feedback.impactActive==0)
 feedback.impacts=false; feedback.pending={{position='second'}}; callback(sound); assert(#created==1 and #feedback.pending==1)
@@ -1187,4 +1187,19 @@ local aim={Position=v(1),CFrame={LookVector=v(1)}}; local target={Position=v(10)
 local beam=records[6]; assert(beam.Texture=='rbxassetid://119094363918228' and beam.CurveSize0==-3 and beam.CurveSize1==4 and beam.Segments==20)
 assert(math.abs(beam.Transparency[1][2]-0.2)<0.001 and math.abs(beam.Transparency[2][2]-0.6)<0.001 and records[2].CFrame.position.x==4 and records[3].CFrame=='rotated')
 for i=1,100 do emitTracer(aim,target,v(4)) end; assert(#tracer.active==100 and records[1].destroyed); clearTracers(); assert(#tracer.active==0)
+''')
+
+run('categorized hit sounds and restoration', '''
+local modifiedSounds={}; local audioOriginal={}; local state={customHitsound=false,hitsoundName='legacy',hitsoundVolume=0.5}
+local hitSounds={['never lose']='default',legacy='legacy-id',['csgo kill']='kill-id',rust='rust-id'}; local hitSoundNames={'never lose','rust','csgo kill'}
+local controls={}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}
+''', fragment('local function restoreHitSounds(category)', '\nlocal hitFeedback = Combat:Section') + '\n' + fragment('-- Backtrack uses distinct MainGui sound IDs', '-- ProjectileInflict observations'), '''
+local function sound(id) return {Parent=true,SoundId=id,Volume=0.8,PlaybackSpeed=1.2,IsA=function(_,s) return s=='Sound' end} end
+local head=sound('rbxassetid://4585351098'); state.hitSoundStyles.apply(head); assert(head.SoundId=='rbxassetid://4585351098')
+state.customHitsound=true; state.hitSoundStyles.apply(head); assert(head.SoundId=='legacy-id' and modifiedSounds[head].category=='legacy'); restoreHitSounds('legacy'); assert(head.SoundId=='rbxassetid://4585351098' and head.Volume==0.8)
+controls.hitsound_head_enabled(true); controls.hitsound_head_name('rust'); controls.hitsound_head_volume(250); controls.hitsound_head_pitch(0.7)
+audioOriginal[head]={id=head.SoundId,volume=0.8}; head.Volume=0.1; state.hitSoundStyles.apply(head); assert(head.SoundId=='rust-id' and head.Volume==2.5 and head.PlaybackSpeed==0.7 and not audioOriginal[head])
+head.Volume=0.4; controls.hitsound_head_enabled(false); assert(head.SoundId=='rbxassetid://4585351098' and head.Volume==0.4 and head.PlaybackSpeed==1.2)
+local kill=sound('rbxassetid://9120454415'); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='rbxassetid://9120454415'); controls.hitsound_kill_enabled(true); state.hitSoundStyles.apply(kill); assert(kill.SoundId=='kill-id' and modifiedSounds[kill].id=='rbxassetid://9120454415')
+local unrelated=sound('other'); state.hitSoundStyles.apply(unrelated); assert(unrelated.SoundId=='other'); restoreHitSounds(); assert(kill.SoundId=='rbxassetid://9120454415')
 ''')

@@ -316,3 +316,16 @@ visualization of the intended path, not a server-confirmed projectile. Mocks
 cover settings, manipulated origin and bounded cleanup; actual curve direction,
 texture availability and rendering need Roblox testing. Full integration and
 the damage-registration report remain unresolved.
+
+## Categorized hitsounds
+
+Added independent headshot, body and kill sound overrides with sound, volume and
+pitch controls using Backtrack's original MainGui sound IDs. The existing
+combined hit-sound setting remains a fallback for head/body when their
+individual override is off. Replacement is local and does not hook projectile
+remotes; original sound properties are restored when still owned by the
+script. Confirmation handling retains the original sound ID when a kill sound
+is replaced. Mocks cover categorization, fallback, audio-volume interaction,
+restoration and confirmation. Actual event ordering, sounds, damage behavior
+and executor compatibility require Roblox testing. Full integration remains
+incomplete.
