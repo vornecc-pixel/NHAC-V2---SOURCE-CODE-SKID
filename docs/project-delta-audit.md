@@ -142,3 +142,17 @@ argument/return preservation, observer failure, nested method changes, remote
 scope and viewmodel-only painting. The reported damage registration issue and
 actual skin appearance still require in-game verification; client mocks cannot
 prove server registration. Source integration remains incomplete.
+
+## Backtrack world and look-indicator follow-up
+
+Added the horizontal facing/distance look indicator, rendered in a draggable
+Gamesense-styled panel. It reports replicated facing, not confirmed aim.
+Integrated independent brightness, atmosphere density/offset/colors/glare/haze
+and bloom property controls on existing Lighting instances, with restoration
+and instance replacement handling. Added reversible terrain material colors
+for Grass, Ground, LeafyGrass, Rock and Sand, and separate tree/foliage hiding
+using Backtrack's mesh color classification. The latter classification is a
+source heuristic and may misclassify game assets. Local mocks cover filtering,
+restoration and replacement; actual world assets and rendering need in-game
+testing. No session or output windows were added. Full source parity remains
+incomplete.

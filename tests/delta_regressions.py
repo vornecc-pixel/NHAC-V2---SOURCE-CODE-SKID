@@ -740,3 +740,62 @@ local hitLogHookKey='test'
 local manager=assert(installHitLogHook()); manager.enabled=true; manager.remotes=remotes; manager.onProjectile=function() error('must not run') end
 local a,b=wrapped(remote,'part',42); assert(a=='part' and b==42 and method=='FireServer')
 ''')
+
+run('Backtrack extra lighting lifecycle and replacement', '''
+local state={}; local Color3={new=function(r,g,b) return {r,g,b} end}
+local atm={Density=0.4,Offset=0.2,Color='origColor',Decay='origDecay',Glare=1,Haze=2}; local bloom={Intensity=2,Size=20,Threshold=0.2}
+local Lighting={Brightness=5,FindFirstChildOfClass=function(_,c) if c=='Atmosphere' then return atm elseif c=='BloomEffect' then return bloom end end}
+local callbacks={}; local world={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack lighting options, scoped', '\nworld:Toggle({Name = "No fog"'), '''
+local x=state.extraLighting; callbacks.lighting_extra_brightness(true); callbacks.lighting_extra_fog(true); callbacks.lighting_extra_bloom(true)
+assert(Lighting.Brightness==2 and atm.Density==0 and atm.Offset==0 and bloom.Intensity==0.5)
+callbacks.lighting_extra_density(0.8); assert(atm.Density==0.8); atm.Density=0.6; x.update(); assert(atm.Density==0.8)
+local old=atm; atm={Density=0.1,Offset=0.1}; x.update(); assert(old.Density==0.6 and old.Offset==0.2 and atm.Density==0.8)
+bloom.Intensity=7; callbacks.lighting_extra_bloom(false); assert(bloom.Intensity==7 and bloom.Size==20)
+x.clear(); assert(Lighting.Brightness==5 and atm.Density==0.1 and atm.Offset==0.1 and next(x.saved)==nil)
+''')
+
+run('Backtrack facing indicator filters sorts and updates', '''
+local vec={}; vec.__index=function(a,k) if k=='Magnitude' then return math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z) elseif k=='Unit' then local m=a.Magnitude; return setmetatable({X=a.X/m,Y=a.Y/m,Z=a.Z/m},vec) elseif k=='Dot' then return function(x,y) return x.X*y.X+x.Y*y.Y+x.Z*y.Z end end end
+vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Z=a.Z-b.Z},vec) end
+local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},vec) end}; local Color3={new=function() return 'white' end,fromRGB=function() return 'pink' end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
+local function part(pos,look) return {Position=pos,CFrame={LookVector=look},IsA=function() return true end} end
+local origin=Vector3.new(0,0,0); local localHead=part(origin); local Client={Character={FindFirstChild=function() return localHead end}}
+local function player(name,x,look)
+ local head=part(Vector3.new(x,0,0)); local root=part(head.Position,look); local hum={Health=100}
+ return {Name=name,Character={FindFirstChild=function(_,n) return n=='Head' and head or n=='HumanoidRootPart' and root end,FindFirstChildOfClass=function() return hum end}}
+end
+local facing=player('Facing',30,Vector3.new(-1,0,0)); local away=player('Away',40,Vector3.new(1,0,0)); local Players={GetPlayers=function() return {Client,facing,away} end}
+local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function() end} end}
+local PlayerTab={Section=function() return section end}; local state={}; local Library={Connection=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Backtrack\'s look indicator uses a horizontal dot product', '\nlocal inventoryPanel, inventoryHeader'), '''
+local l=state.lookIndicator; controls.look_indicator(true); assert(panel.Visible and text.Text:find('Facing') and not text.Text:find('Away'))
+assert(l.measure(origin,origin,Vector3.new(1,0,0))==nil); assert(l.measure(origin,Vector3.new(3,0,0),Vector3.new(0,1,0))==nil)
+assert(l.measure(origin,Vector3.new(3000,0,0),Vector3.new(-1,0,0))==nil)
+controls.look_indicator(false); assert(not panel.Visible)
+''')
+
+run('terrain color overrides restore safely', '''
+local state={}; local Enum={Material={Grass='Grass',Ground='Ground',LeafyGrass='LeafyGrass',Rock='Rock',Sand='Sand'}}
+local values={Grass='original',Ground='ground',LeafyGrass='leaf',Rock='rock',Sand='sand'}
+local terrain={GetMaterialColor=function(_,k) return values[k] end,SetMaterialColor=function(_,k,v) values[k]=v end}; local Workspace={Terrain=terrain}
+local Color3={new=function() return 'white' end}; local controls={}; local world={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack terrain material palette', '\nworld:Toggle({Name = "Hide terrain grass"'), '''
+local p=state.terrainPalette; controls.terrain_color_Grass('green'); assert(values.Grass=='original')
+controls.terrain_override_Grass(true); assert(values.Grass=='green'); controls.terrain_color_Grass('blue'); assert(values.Grass=='blue')
+values.Grass='external'; controls.terrain_override_Grass(false); assert(values.Grass=='external')
+controls.terrain_override_Grass(true); assert(values.Grass=='blue'); p.clear(); assert(values.Grass=='external' and next(p.saved)==nil)
+''')
+
+run('foliage and tree categories restore independently', '''
+local state={}; local worldState={foliage=true,trees=true}; local foliageOriginal={}; local foliageTick=0
+local Color3={fromRGB=function() return 'tree' end}; local tree={Color='tree',Parent=true,LocalTransparencyModifier=0.2,IsA=function(_,s) return s=='MeshPart' end}; local leaf={Color='leaf',Parent=true,LocalTransparencyModifier=0.4,IsA=tree.IsA}
+local group={GetDescendants=function() return {tree,leaf} end}; local zones={FindFirstChild=function() return group end}; local Workspace={FindFirstChild=function() return zones end}
+local now=3; local os={clock=function() return now end}; local callback; local RunService={Heartbeat={}}; local Library={Connection=function(_,_,fn) callback=fn end}; local function applyWorldSettings() end
+''', fragment('Library:Connection(RunService.Heartbeat, function()\n    applyWorldSettings()', '\nlocal function restoreWorldSettings()'), '''
+callback(); assert(tree.LocalTransparencyModifier==1 and leaf.LocalTransparencyModifier==1)
+worldState.foliage=false; now=6; callback(); assert(tree.LocalTransparencyModifier==1 and leaf.LocalTransparencyModifier==0.4)
+worldState.foliage=true; worldState.trees=false; now=9; callback(); assert(tree.LocalTransparencyModifier==0.2 and leaf.LocalTransparencyModifier==1)
+''')

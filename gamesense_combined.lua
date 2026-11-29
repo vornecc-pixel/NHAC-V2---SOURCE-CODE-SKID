@@ -9954,9 +9954,106 @@ world:Slider({Name = "Time of day", Flag = "world_hour", Min = 0, Max = 24, Deci
 world:Toggle({Name = "Override ambient", Flag = "world_ambient", Callback = function(v) worldState.ambient = v; applyWorldSettings() end})
 world:Label({Message = "Indoor ambient"}):ColorPicker({Flag = "world_indoor", Default = worldState.indoor, Callback = function(v) worldState.indoor = v end})
 world:Label({Message = "Outdoor ambient"}):ColorPicker({Flag = "world_outdoor", Default = worldState.outdoor, Callback = function(v) worldState.outdoor = v end})
+-- Backtrack lighting options, scoped to existing Lighting effects and restored
+-- independently of the simpler no-fog and potato-map controls.
+do
+    local extra = {saved = setmetatable({}, {__mode = "k"}), brightness = false, brightnessValue = 2,
+        fog = false, density = 0, offset = 0, fogColors = false, color = Color3.new(1, 1, 1), decay = Color3.new(1, 1, 1),
+        glare = false, glareValue = 0, haze = false, hazeValue = 0,
+        bloom = false, intensity = 0.5, size = 56, threshold = 0.8}
+    state.extraLighting = extra
+    function extra.property(object, property, enabled, value)
+        if not object then return end
+        local bucket = extra.saved[object]
+        local saved = bucket and bucket[property]
+        if enabled then
+            if not bucket then bucket = {}; extra.saved[object] = bucket end
+            local current = object[property]
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            object[property] = value; saved.applied = value
+        elseif saved then
+            if object[property] == saved.applied then object[property] = saved.original end
+            bucket[property] = nil
+            if not next(bucket) then extra.saved[object] = nil end
+        end
+    end
+    function extra.update()
+        local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+        local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+        for object, bucket in pairs(extra.saved) do
+            if object ~= Lighting and object ~= atmosphere and object ~= bloom then
+                for property in pairs(bucket) do pcall(extra.property, object, property, false) end
+            end
+        end
+        extra.property(Lighting, "Brightness", extra.brightness, extra.brightnessValue)
+        extra.property(atmosphere, "Density", extra.fog, extra.density)
+        extra.property(atmosphere, "Offset", extra.fog, extra.offset)
+        extra.property(atmosphere, "Color", extra.fogColors, extra.color)
+        extra.property(atmosphere, "Decay", extra.fogColors, extra.decay)
+        extra.property(atmosphere, "Glare", extra.glare, extra.glareValue)
+        extra.property(atmosphere, "Haze", extra.haze, extra.hazeValue)
+        extra.property(bloom, "Intensity", extra.bloom, extra.intensity)
+        extra.property(bloom, "Size", extra.bloom, extra.size)
+        extra.property(bloom, "Threshold", extra.bloom, extra.threshold)
+    end
+    function extra.clear()
+        for object, bucket in pairs(extra.saved) do for property in pairs(bucket) do pcall(extra.property, object, property, false) end end
+    end
+    for _, spec in ipairs({{"Brightness", "brightness"}, {"Atmosphere density and offset", "fog"}, {"Atmosphere colors", "fogColors"}, {"Atmosphere glare", "glare"}, {"Atmosphere haze", "haze"}, {"Bloom", "bloom"}}) do
+        local label, key = spec[1], spec[2]
+        world:Toggle({Name = "Override " .. label, Flag = "lighting_extra_" .. key, Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    for _, spec in ipairs({{"Brightness", "brightnessValue", 0, 75, 2, 1}, {"Fog density", "density", 0, 1, 0, 0.01}, {"Fog offset", "offset", 0, 1, 0, 0.01}, {"Glare", "glareValue", 0, 10, 0, 0.1}, {"Haze", "hazeValue", 0, 10, 0, 0.1}, {"Bloom intensity", "intensity", 0, 10, 0.5, 0.1}, {"Bloom size", "size", 0, 100, 56, 0.1}, {"Bloom threshold", "threshold", -1, 1, 0.8, 0.1}}) do
+        local label, key = spec[1], spec[2]
+        world:Slider({Name = label, Flag = "lighting_extra_" .. key, Min = spec[3], Max = spec[4], Default = spec[5], Decimal = spec[6], Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    for _, spec in ipairs({{"Atmosphere color", "color"}, {"Atmosphere decay", "decay"}}) do
+        local label, key = spec[1], spec[2]
+        world:Label({Message = label}):ColorPicker({Flag = "lighting_extra_" .. key, Default = extra[key], Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - (extra.lastUpdate or 0) < 0.25 then return end
+        extra.lastUpdate = os.clock(); extra.update()
+    end, "extra lighting overrides")
+end
 world:Toggle({Name = "No fog", Flag = "world_fog", Callback = function(v) worldState.fog = v; applyWorldSettings() end})
 world:Toggle({Name = "No shadows", Flag = "world_shadows", Callback = function(v) worldState.shadows = v; applyWorldSettings() end})
-world:Toggle({Name = "Hide foliage", Flag = "world_foliage", Callback = function(v) worldState.foliage = v; if not v then restoreFoliage() end end})
+world:Toggle({Name = "Hide foliage", Flag = "world_foliage", Callback = function(v) worldState.foliage = v; if not v and not worldState.trees then restoreFoliage() end end})
+world:Toggle({Name = "Hide trees", Flag = "world_trees", Callback = function(v) worldState.trees = v; if not v and not worldState.foliage then restoreFoliage() end end})
+-- Backtrack terrain material palette, scoped per material and reversible.
+do
+    local palette = {items = {}, saved = {}}
+    state.terrainPalette = palette
+    function palette.apply(name)
+        local item, material = palette.items[name], Enum.Material[name]
+        local terrain = Workspace.Terrain
+        if not item or not material or not terrain then return end
+        local ok, current = pcall(terrain.GetMaterialColor, terrain, material)
+        if not ok then return end
+        local saved = palette.saved[name]
+        if item.enabled then
+            if not saved then saved = {original = current}; palette.saved[name] = saved
+            elseif saved.applied and current ~= saved.applied then saved.original = current end
+            local changed = pcall(terrain.SetMaterialColor, terrain, material, item.color)
+            if changed then saved.applied = item.color end
+        elseif saved then
+            if current == saved.applied then pcall(terrain.SetMaterialColor, terrain, material, saved.original) end
+            palette.saved[name] = nil
+        end
+    end
+    function palette.clear()
+        for name in pairs(palette.saved) do palette.items[name].enabled = false; palette.apply(name) end
+    end
+    for _, name in ipairs({"Grass", "Ground", "LeafyGrass", "Rock", "Sand"}) do
+        local material = Enum.Material[name]
+        local ok, color = pcall(function() return Workspace.Terrain:GetMaterialColor(material) end)
+        local item = {enabled = false, color = ok and color or Color3.new(1, 1, 1)}
+        palette.items[name] = item
+        world:Toggle({Name = name .. " terrain color", Flag = "terrain_override_" .. name, Callback = function(v) item.enabled = v; palette.apply(name) end})
+        world:Label({Message = name .. " terrain"}):ColorPicker({Flag = "terrain_color_" .. name, Default = item.color, Callback = function(v) item.color = v; palette.apply(name) end})
+    end
+end
 world:Toggle({Name = "Hide terrain grass", Flag = "world_grass", Callback = function(v)
     if v then
         if type(gethiddenproperty) ~= "function" or type(sethiddenproperty) ~= "function" then
@@ -10054,16 +10151,28 @@ end, "potato map additions")
 local foliageTick = 0
 Library:Connection(RunService.Heartbeat, function()
     applyWorldSettings()
-    if worldState.foliage and os.clock() - foliageTick >= 3 then
+    if (worldState.foliage or worldState.trees) and os.clock() - foliageTick >= 3 then
         foliageTick = os.clock()
         local zones = Workspace:FindFirstChild("SpawnerZones")
         local foliage = zones and zones:FindFirstChild("Foliage")
+        local seen = {}
         if foliage then for _, item in ipairs(foliage:GetDescendants()) do
-            if item:IsA("BasePart") and item:FindFirstChildOfClass("SurfaceAppearance") then
-                if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
-                item.LocalTransparencyModifier = 1
+            if item:IsA("MeshPart") then
+                seen[item] = true
+                local isTree = item.Color == Color3.fromRGB(108, 88, 75)
+                local hide = (isTree and worldState.trees) or (not isTree and worldState.foliage)
+                if hide then
+                    if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
+                    item.LocalTransparencyModifier = 1
+                elseif foliageOriginal[item] ~= nil then
+                    item.LocalTransparencyModifier = foliageOriginal[item]
+                    foliageOriginal[item] = nil
+                end
             end
         end end
+        for item, value in pairs(foliageOriginal) do
+            if not seen[item] then pcall(function() if item.Parent then item.LocalTransparencyModifier = value end end); foliageOriginal[item] = nil end
+        end
     end
 end, "world settings")
 local function restoreWorldSettings()
@@ -10819,6 +10928,64 @@ local function createHudPanel(title, x, y, onMove)
     end, title .. " drag end")
     return frame, header, text, scroll
 end
+-- Backtrack's look indicator uses a horizontal dot product; this is an
+-- observation of replicated facing, not proof that someone is aiming at you.
+do
+    local look = {enabled = false, threshold = 85, x = 50, y = 200, textColor = Color3.fromRGB(255, 98, 127), outlineColor = Color3.new(0, 0, 0), last = 0}
+    state.lookIndicator = look
+    local section = PlayerTab:Section({Name = "Look indicator", Side = "Right", Fill = true})
+    look.panel, look.header, look.text = createHudPanel("Players facing you", look.x, look.y, function(x, y) look.x, look.y = x, y end)
+    look.panel.Size = UDim2.fromOffset(290, 145)
+    look.text.TextStrokeTransparency = 0
+    function look.measure(localPos, otherPos, facing)
+        local difference = localPos - otherPos
+        local distance = difference.Magnitude
+        if distance < 1 or distance > 2000 then return nil end
+        local horizontal = Vector3.new(difference.X, 0, difference.Z)
+        local direction = Vector3.new(facing.X, 0, facing.Z)
+        if horizontal.Magnitude < 0.001 or direction.Magnitude < 0.001 then return nil end
+        local percentage = math.clamp(direction.Unit:Dot(horizontal.Unit) * 100, 0, 100)
+        if percentage < look.threshold then return nil end
+        return percentage, distance * 0.333
+    end
+    function look.update()
+        look.panel.Visible = look.enabled
+        if not look.enabled then return end
+        look.panel.Position = UDim2.fromOffset(look.x, look.y)
+        look.text.TextColor3, look.text.TextStrokeColor3 = look.textColor, look.outlineColor
+        local char = Client.Character
+        local localHead = char and char:FindFirstChild("Head")
+        local rows = {}
+        if localHead and localHead:IsA("BasePart") then
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= Client then
+                    local character = player.Character
+                    local head = character and character:FindFirstChild("Head")
+                    local root = character and character:FindFirstChild("HumanoidRootPart")
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    if head and head:IsA("BasePart") and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+                        local percent, distance = look.measure(localHead.Position, head.Position, root.CFrame.LookVector)
+                        if percent then table.insert(rows, {name = player.Name, percent = percent, distance = distance}) end
+                    end
+                end
+            end
+        end
+        table.sort(rows, function(a, b) return a.percent > b.percent end)
+        local lines = {}
+        for _, row in ipairs(rows) do table.insert(lines, string.format("[%dm] %s facing you [%d%%]", math.floor(row.distance + 0.5), row.name, math.floor(row.percent + 0.5))) end
+        look.text.Text = #lines > 0 and table.concat(lines, "\n") or "No players currently facing you"
+    end
+    section:Toggle({Name = "Show look indicator", Flag = "look_indicator", Callback = function(v) look.enabled = v; look.update() end})
+    section:Slider({Name = "Facing threshold", Flag = "look_threshold", Min = 75, Max = 100, Default = 85, Ending = "%", Callback = function(v) look.threshold = v end})
+    section:Label({Message = "Text color"}):ColorPicker({Flag = "look_text_color", Default = look.textColor, Callback = function(v) look.textColor = v end})
+    section:Label({Message = "Text outline"}):ColorPicker({Flag = "look_outline_color", Default = look.outlineColor, Callback = function(v) look.outlineColor = v end})
+    section:Label({Message = "Based on replicated facing, not aim confirmation"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not look.enabled or os.clock() - look.last < 0.2 then return end
+        look.last = os.clock(); look.update()
+    end, "look direction indicator")
+end
+
 local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) if state.inventoryDrag ~= false then state.inventoryX, state.inventoryY = x, y end end)
 -- Optional Pin.Reta appearance controls retain the Gamesense theme by default.
 do
@@ -11159,6 +11326,8 @@ Library.Unload = function(self)
     restoreVisualProperties()
     if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
     restoreWorldSettings()
+    if state.extraLighting then state.extraLighting.clear() end
+    if state.terrainPalette then state.terrainPalette.clear() end
     restoreVmParts()
     restoreMuzzle()
     restoreMuzzleTint()
@@ -11174,6 +11343,7 @@ Library.Unload = function(self)
     for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
     inventoryPanel:Destroy()
     finderPanel:Destroy()
+    if state.lookIndicator then state.lookIndicator.panel:Destroy() end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
     if targetLine then pcall(function() targetLine:Remove() end) end
     if statusBg then pcall(function() statusBg:Remove(); statusFill:Remove() end) end
