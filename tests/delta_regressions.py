@@ -608,6 +608,8 @@ local bot=state.botEsp; assert(not bot.useComponentColors and bot.colorFor('name
 controls.npc_component_name('npcName'); controls.npc_component_box('npcBox'); controls.npc_component_enabled(true)
 assert(bot.colorFor('name','base')=='npcName' and bot.colorFor('box','base')=='npcBox' and bot.colorFor('unknown','base')=='base')
 controls.npc_separate(false); assert(bot.colorFor('name','base')=='base'); controls.npc_separate(true); controls.npc_component_enabled(false); assert(bot.colorFor('name','base')=='base')
+assert(bot.opacityFor('name',0.7)==0.7); controls.npc_opacity_name(0); controls.npc_opacity_boxFill(20); controls.npc_opacity_enabled(true); assert(bot.opacityFor('name',0.7)==0 and bot.opacityFor('boxFill',0.5)==0.2 and bot.opacityFor('unknown',0.6)==0.6)
+controls.npc_separate(false); assert(bot.opacityFor('name',0.7)==0.7); controls.npc_separate(true); controls.npc_opacity_enabled(false); assert(bot.opacityFor('name',0.7)==0.7)
 ''')
 
 run('ESP weapon icon visibility and source lookup', '''
@@ -721,8 +723,10 @@ state.botEsp.rangeEnabled=true; state.botEsp.range=5; state.infiniteRange=true; 
 state.botEsp.range=10; renderCallback(); assert(npcObjects.name.Visible and a.name.Visible)
 state.botEsp.rangeEnabled=false; state.infiniteRange=false; state.maxDistance=5; renderCallback(); assert(not npcObjects.name.Visible and not a.name.Visible)
 state.infiniteRange=true; renderCallback(); assert(npcObjects.name.Visible and a.name.Visible)
-state.botEsp.separate=true; state.botEsp.settings=state; state.botEsp.color='baseNpc'; state.botEsp.colorFor=function(key,fallback) return ({name='npcName',box='npcBox',skeleton='npcSkeleton'})[key] or fallback end
+state.botEsp.separate=true; state.botEsp.settings=state; state.botEsp.color='baseNpc'; state.botEsp.opacityFor=function(_,fallback) return fallback end; state.botEsp.colorFor=function(key,fallback) return ({name='npcName',box='npcBox',skeleton='npcSkeleton'})[key] or fallback end
 state.espSkeleton=true; renderCallback(); assert(npcObjects.name.Color=='npcName' and playerShapes[npc].box.Color=='npcBox' and playerShapes[npc].lines[1].Color=='npcSkeleton' and a.name.Color=='color')
+state.botEsp.opacityFor=function(key,fallback) return ({name=0,box=0.3,boxFill=0.2,skeleton=0.4})[key] or fallback end; renderCallback(); assert(npcObjects.name.Transparency==0 and playerShapes[npc].box.Transparency==0.3 and playerShapes[npc].boxFill.Transparency==0.2 and playerShapes[npc].lines[1].Transparency==0.4 and a.name.Transparency==1)
+state.botEsp.opacityFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Transparency==1 and playerShapes[npc].box.Transparency==1)
 state.botEsp.colorFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Color=='baseNpc' and playerShapes[npc].box.Color=='baseNpc')
 overlay[npc]=nil; playerShapes[npc]=nil
 local cleaned=0; state.boxChams={clear=function() cleaned+=1 end}; Workspace.CurrentCamera=nil; renderCallback(); assert(cleaned==2)
@@ -2365,18 +2369,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
+local npcOpacity=c('npc_opacity_enabled'); local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,npcOpacity,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not npcOpacity.value and not npcOpacity.OVXRow.Visible and not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
 Library:OVXSelectVersion('V2'); assert(npcRange.OVXRow.Visible); npcRange:Set(true); assert(npcRange.value); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(npcRange.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V3'); assert(npcOpacity.OVXRow.Visible and npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcOpacity:Set(true); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(npcRange.value and not npcOpacity.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
@@ -2530,6 +2534,8 @@ registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(obje
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
 ctx.botColor='npcColor'; registered.name.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcColor'); registered.box.renderPreview(ctx,settings); assert(objects.top.BackgroundColor3=='npcColor')
 state.botEsp={colorFor=function(key,fallback) return ({name='npcName',box='npcBox'})[key] or fallback end}; registered.name.renderPreview(ctx,settings); registered.box.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcName' and objects.top.BackgroundColor3=='npcBox')
+state.botEsp.opacityFor=function(key,fallback) return ({name=0,box=0.3,boxFill=0.2})[key] or fallback end; registered.name.renderPreview(ctx,settings); registered.box.renderPreview(ctx,settings); assert(objects.name.TextTransparency==1 and math.abs(objects.top.BackgroundTransparency-0.7)<0.001)
+settings.espBoxFill=true; registered.box.renderPreview(ctx,settings); assert(math.abs(objects.fill.BackgroundTransparency-0.8)<0.001); settings.espBoxFill=false; objects.fill=nil
 state.botEsp=nil; ctx.botColor=nil
 state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(key) return key=='secondaryName' and 'secondary' or 'named' end; ctx.entity.Player={Name='Account',DisplayName='Alice'}; registered.name.renderPreview(ctx,settings); assert(objects.secondaryName.TextColor3=='secondary'); state.espColor=nil; state.espSeparateColors=false
 registered.box.renderPreview(ctx,settings); assert(objects.top.Visible and objects.top.BackgroundColor3=='green' and objects.fill==nil)
@@ -2574,14 +2580,14 @@ local secondary=control('esp_component_secondaryName',holder); local boxColor=co
 local fill=control('esp_box_fill',holder,true); local gBox=control('esp_box_gradient_opacity_enabled',holder,true); local gBoxTop=control('esp_box_gradient_opacity_top',holder); local gFill=control('esp_fill_gradient_opacity_enabled',holder,true); local gFillTop=control('esp_fill_gradient_opacity_top',holder)
 local chams=control('esp_chams',holder,true); local chamsPulse=control('esp_chams_pulse',holder,true); local healthbar=control('esp_health_bar',holder,true); local healthGlow=control('esp_health_glow',holder,true); local weaponIcon=control('esp_weapon_icon',holder,true); local iconColor=control('esp_weapon_icon_color',holder)
 local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
-local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection)
+local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcOpacity=control('npc_opacity_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection)
 ''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
 assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
 assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
 assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
 assert(gBox.OVXOwner=='esp_boxes' and gBoxTop.OVXOwner=='esp_boxes' and gFill.OVXOwner=='esp_box_fill' and gFillTop.OVXOwner=='esp_box_fill')
 assert(chamsPulse.OVXOwner=='esp_chams' and chamsPulse.Hiding and healthGlow.OVXOwner=='esp_health_bar' and healthGlow.Hiding and iconColor.OVXOwner=='esp_weapon_icon' and iconColor.Hiding)
-assert(npcColor.OVXOwner=='npc_style_names' and npcColor.Hiding and npcName.OVXGear and npcBoxColor.OVXOwner=='npc_style_espBox' and npcBox.OVXGear)
+assert(npcOpacity.OVXOwner=='npc_style_names' and npcOpacity.Hiding); assert(npcColor.OVXOwner=='npc_style_names' and npcColor.Hiding and npcName.OVXGear and npcBoxColor.OVXOwner=='npc_style_espBox' and npcBox.OVXGear)
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
 
@@ -2805,13 +2811,13 @@ run('skeleton preview resolves R6 and R15 for player and NPC', '''
 local state={espStyles={skeleton={opacity=0.7}}}; local registered={}; local function register(id,_,fn) registered[id]=fn end
 local vec={}; vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Magnitude=10},vec) end
 local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
-local preview={project=function(p) return Vector2.new(p.x,p.y) end}; local function colorFor(ctx) return ctx.botColor or 'player' end
+local preview={project=function(p) return Vector2.new(p.x,p.y) end}; local function colorFor(ctx) return ctx.botColor or 'player' end; local function opacityFor(ctx,_,fallback) return ctx.botColor and 0.4 or fallback end
 local function rig(names) local parts={}; for i,n in ipairs(names) do parts[n]={Position={x=i,y=i},IsA=function(_,c) return c=='BasePart' end} end; return {FindFirstChild=function(_,n) return parts[n] end} end
 local r6=rig({'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'}); local r15=rig({'Head','UpperTorso','LowerTorso','LeftUpperArm','LeftLowerArm','LeftHand','RightUpperArm','RightLowerArm','RightHand','LeftUpperLeg','LeftLowerLeg','LeftFoot','RightUpperLeg','RightLowerLeg','RightFoot'})
 local objects={}; local ctx={clone=r6,botColor='npc',object=function(k) objects[k]=objects[k] or {}; return objects[k] end}
 ''', fragment('local skeletonLinks = {', 'local function removeShapes(player)') + '\n' + fragment('    register("skeleton", "Skeleton"', '    function preview:Destroy()'), '''
-registered.skeleton(ctx,{espSkeleton=true}); assert(objects['1'].Visible and objects['5'].Visible and objects['5'].BackgroundColor3=='npc' and math.abs(objects['5'].BackgroundTransparency-0.3)<0.0001 and not objects['6'])
-ctx.clone=r15; ctx.botColor=nil; registered.skeleton(ctx,{espSkeleton=true}); assert(objects['14'].Visible and objects['14'].BackgroundColor3=='player')
+registered.skeleton(ctx,{espSkeleton=true}); assert(objects['1'].Visible and objects['5'].Visible and objects['5'].BackgroundColor3=='npc' and math.abs(objects['5'].BackgroundTransparency-0.6)<0.0001 and not objects['6'])
+ctx.clone=r15; ctx.botColor=nil; registered.skeleton(ctx,{espSkeleton=true}); assert(objects['14'].Visible and objects['14'].BackgroundColor3=='player' and math.abs(objects['14'].BackgroundTransparency-0.3)<0.0001)
 ''')
 
 run('Backtrack session data fields and missing replication', r"""

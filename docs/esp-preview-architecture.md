@@ -79,3 +79,5 @@ The live dynamic bounding-box helper also supports basic R6 Head/Torso/limbs alo
 NPC-specific live render distance is available as an opt-in V2/V3 control; the preview uses a fixed sample and does not simulate range culling. The entity adapter now accepts R6 `Torso` as a root fallback when the usual roots are absent, without promising support for arbitrary rigs.
 
 V3 NPC flat component colors use the same settings for live ESP and registered preview adapters (name, distance, weapon, health number, box/fill, skeleton and chams clone tint). They require separate NPC settings and the component-color switch. Gradient/effect paths and other styling remain shared, and clone tint is not a Highlight outline; live Roblox and custom rigs remain unverified.
+
+V3 NPC flat component opacity is shared between the live renderer and registered preview adapters when separate NPC settings and its opacity switch are enabled. It covers text, flat box/fill and skeleton, not gradient, glow, icon, outline, health bar or chams opacity; preview still approximates live rendering.

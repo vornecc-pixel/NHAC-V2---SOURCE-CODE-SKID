@@ -9134,7 +9134,7 @@ local function drawing(kind, properties)
     return object
 end
 -- Shared by players and tracked NPC proxies; keep old line pools reusable.
-function state.renderSkeleton(shapes, character, camera, enabled, botColor)
+function state.renderSkeleton(shapes, character, camera, enabled, botColor, opacity)
     if not enabled then
         for _, line in ipairs(shapes.lines) do if line.Visible then line.Visible = false end end
         return
@@ -9150,7 +9150,7 @@ function state.renderSkeleton(shapes, character, camera, enabled, botColor)
             local pb, vb = camera:WorldToViewportPoint(b.Position)
             if va and vb and pa.Z > 0 and pb.Z > 0 then
                 line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
-                line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+                line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), opacity == nil and state.espStyles.skeleton.opacity or opacity, true
             end
         end
     end
@@ -11848,6 +11848,20 @@ do
         visual:Label({Message = "NPC " .. label .. " color"}):ColorPicker({Flag = "npc_component_" .. key, Default = bot.componentColors[key], Callback = function(v) bot.componentColors[key] = v end})
     end
     visual:Label({Message = "Requires separate NPC settings; gradients and effects use their own colors."})
+    bot.componentOpacity, bot.useComponentOpacity = {}, false
+    function bot.opacityFor(key, fallback)
+        local value = bot.separate and bot.useComponentOpacity and bot.componentOpacity[key]
+        if value == nil or value == false then return fallback end
+        return value
+    end
+    visual:Toggle({Name = "Separate NPC component opacity", Flag = "npc_opacity_enabled", Callback = function(v) bot.useComponentOpacity = v end})
+    for _, spec in ipairs({{"Name", "name", 100}, {"Second name", "secondaryName", 100}, {"Distance", "distance", 100}, {"Weapon", "weapon", 100}, {"Health number", "health", 100}, {"Box", "box", 100}, {"Box fill", "boxFill", 50}, {"Skeleton", "skeleton", 100}}) do
+        local label, key, default = spec[1], spec[2], spec[3]
+        bot.componentOpacity[key] = default / 100
+        visual:Slider({Name = "NPC " .. label .. " opacity", Flag = "npc_opacity_" .. key, Min = 0, Max = 100, Default = default, Ending = "%", Callback = function(v) bot.componentOpacity[key] = v / 100 end})
+    end
+    visual:Label({Message = "NPC opacity needs separate settings; gradients and effects keep shared opacity."})
+
 end
 -- Share the replicated equipped-item and icon lookup with the preview and live ESP.
 function state.espWeaponName(character, player, isNpc)
@@ -12049,13 +12063,17 @@ end
         end
         return (state.espColor and state.espColor(key)) or state.color
     end
+    local function opacityFor(ctx, key, fallback)
+        if ctx.botColor and state.botEsp and state.botEsp.opacityFor then return state.botEsp.opacityFor(key, fallback) end
+        return fallback
+    end
     local function text(ctx, key, value, x, y)
         local label = ctx.object(key, "TextLabel")
         local styleKey = key
         local style = state.espStyles and state.espStyles[styleKey]
         label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - 80, y)
         label.Text = state.formatEspCase and state.formatEspCase(value) or value
-        label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, styleKey), 1 - (style and style.opacity or 1), state.fontSize
+        label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, styleKey), 1 - opacityFor(ctx, styleKey, style and style.opacity or 1), state.fontSize
         local font = style and style.font or state.espFont or 0
         label.Font = ({[0] = Enum.Font.SourceSans, [1] = Enum.Font.Arial, [2] = Enum.Font.Code, [3] = Enum.Font.Code})[font] or Enum.Font.SourceSans
         label.TextStrokeTransparency, label.TextStrokeColor3 = ctx.settings.outline and style and style.outline and 0 or 1, style and style.outlineColor or Color3.new()
@@ -12077,7 +12095,7 @@ end
                     local color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / 12)
                     edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espGradientOpacity("fill", (i - 0.5) / 12), 203)
                 end
-            else edge("fill", r.x, r.y, r.w, r.h, colorFor(ctx, "boxFill"), state.espFillAlpha, 203) end
+            else edge("fill", r.x, r.y, r.w, r.h, colorFor(ctx, "boxFill"), opacityFor(ctx, "boxFill", state.espFillAlpha), 203) end
         end
         if not settings.espBox then return end
         if state.espBoxGlow then
@@ -12098,7 +12116,7 @@ end
             edge("outline_left", r.x - 1, r.y, 3, r.h, color, opacity, 203)
             edge("outline_right", r.x + r.w - 2, r.y, 3, r.h, color, opacity, 203)
         end
-        local opacity = state.espBoxAlpha
+        local opacity = opacityFor(ctx, "box", state.espBoxAlpha)
         if state.espBoxGradient then
             edge("top", r.x, r.y, r.w, 1, state.espBoxGradientTop, state.espGradientOpacity("box", 0), 204)
             edge("bottom", r.x, r.y + r.h - 1, r.w, 1, state.espBoxGradientBottom, state.espGradientOpacity("box", 1), 204)
@@ -12190,7 +12208,7 @@ end
                 if p and q then local line = ctx.object(tostring(i), "Frame"); local delta = q - p
                     line.AnchorPoint, line.Position, line.Size = Vector2.new(0, 0.5), UDim2.fromOffset(p.X, p.Y), UDim2.fromOffset(delta.Magnitude, 1)
                     line.Rotation, line.BorderSizePixel, line.BackgroundColor3 = math.deg(math.atan2(delta.Y, delta.X)), 0, colorFor(ctx, "skeleton")
-                    line.BackgroundTransparency, line.Visible = 1 - (state.espStyles.skeleton.opacity or 1), true
+                    line.BackgroundTransparency, line.Visible = 1 - opacityFor(ctx, "skeleton", state.espStyles.skeleton.opacity or 1), true
                 end
             end
         end
@@ -15985,6 +16003,10 @@ end)()
         npc_component_health = "npc_style_health", npc_component_box = "npc_style_espBox",
         npc_component_boxFill = "npc_style_espBoxFill", npc_component_skeleton = "npc_style_espSkeleton",
         npc_component_chamsFill = "npc_style_espChams", npc_component_chamsOutline = "npc_style_espChams",
+        npc_opacity_name = "npc_style_names", npc_opacity_secondaryName = "npc_style_names",
+        npc_opacity_distance = "npc_style_distance", npc_opacity_weapon = "npc_style_weapon",
+        npc_opacity_health = "npc_style_health", npc_opacity_box = "npc_style_espBox",
+        npc_opacity_boxFill = "npc_style_espBoxFill", npc_opacity_skeleton = "npc_style_espSkeleton",
     }
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
@@ -16225,7 +16247,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
@@ -16398,6 +16420,7 @@ Library:Init()
         ["Based on replicated facing, not aim confirmation"] = "look_indicator",
         ["Separate NPC range overrides infinite range for NPCs only."] = "npc_range_enabled",
         ["Requires separate NPC settings; gradients and effects use their own colors."] = "npc_component_enabled",
+        ["NPC opacity needs separate settings; gradients and effects keep shared opacity."] = "npc_opacity_enabled",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
     local tip = Library:CreateObject("TextLabel", {
@@ -16737,7 +16760,7 @@ Library:Connection(RunService.RenderStepped, function()
                     for key, obj in pairs(objects) do
                         if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
                         local style = state.espStyles[key]
-                        obj.Color, obj.Transparency = botColor and state.botEsp.colorFor(key, botColor) or state.espColor(key), style.opacity
+                        obj.Color, obj.Transparency = botColor and state.botEsp.colorFor(key, botColor) or state.espColor(key), botColor and state.botEsp.opacityFor(key, style.opacity) or style.opacity
                         obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, style.font ~= nil and style.font or state.espFont
                         -- Some Drawing implementations do not expose OutlineColor.
                         pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
@@ -16782,8 +16805,8 @@ Library:Connection(RunService.RenderStepped, function()
                     shapes.boxOutline.Color = highKdMarked and highKd.color or (visibleOutline and state.espStyles.boxOutline.visibleOutlineColor or state.espStyles.boxOutline.outlineColor)
                     shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
-                    shapes.box.Color, shapes.box.Transparency = botColor and state.botEsp.colorFor("box", botColor) or state.espColor("box"), state.espBoxAlpha
-                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor and state.botEsp.colorFor("boxFill", botColor) or state.espColor("boxFill"), state.espFillAlpha
+                    shapes.box.Color, shapes.box.Transparency = botColor and state.botEsp.colorFor("box", botColor) or state.espColor("box"), botColor and state.botEsp.opacityFor("box", state.espBoxAlpha) or state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor and state.botEsp.colorFor("boxFill", botColor) or state.espColor("boxFill"), botColor and state.botEsp.opacityFor("boxFill", state.espFillAlpha) or state.espFillAlpha
                     state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
                     state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
                     if state.espBoxGradient then shapes.box.Visible = false end
@@ -16806,7 +16829,7 @@ Library:Connection(RunService.RenderStepped, function()
                     state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
                     state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
-                    state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor and state.botEsp.colorFor("skeleton", botColor) or nil)
+                    state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor and state.botEsp.colorFor("skeleton", botColor) or nil, botColor and state.botEsp.opacityFor("skeleton", state.espStyles.skeleton.opacity) or nil)
 
                 end
             end
