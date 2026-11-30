@@ -13,7 +13,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 uploads = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/tmp/arena-coding-uploads')
-sources = [('Pin.Reta', 'pin.reta.txt'), ('Backtrack', 'backtrack_v1.7c.txt'), ('Tomboy', 'tomboy_hook_2.txt'), ('Fallen', 'nhack_fallen.txt'), ('GC9', 'Gc9_with_out_whitelist_1.txt')]
+sources = [('Pin.Reta', 'pin.reta.txt'), ('Backtrack', 'backtrack_v1.7c.txt'), ('Tomboy', 'tomboy_hook_2.txt')]
 methods = ['AddToggle','AddSlider','AddDropdown','AddList','AddButton','AddInput','AddColorPicker','AddColor','AddKeyPicker','AddBind','Toggle','Slider','Dropdown','MultiBox','TextBox','Button','Colorpicker','ColorPicker','Keybind','toggle','slider','dropdown','multibox','textbox','button','colorpicker','keybind']
 call_re = re.compile(r':(' + '|'.join(sorted(methods, key=len, reverse=True)) + r')\s*\(\s*(?:(?P<q>[\'"])(?P<id>[^\'"\n]*)(?P=q)\s*,\s*)?\{')
 field_re = re.compile(r'''(?i)\b(name|text|title|flag)\s*=\s*(["'])(.*?)\2''', re.S)
@@ -76,7 +76,7 @@ for label, filename in sources:
 output = root/'docs/source-control-inventory.csv'
 with output.open('w',newline='',encoding='utf-8') as f:
     writer=csv.DictWriter(f,fieldnames=list(rows[0])); writer.writeheader(); writer.writerows(rows)
-lines = ['# Source control inventory', '', 'This is a literal declaration inventory, **not a count of missing features** or proof of parity. Same-name/flag candidates require manual behavior review; no-exact-candidate rows can be implemented under another name, dynamically generated, deliberately excluded, or genuinely missing. Duplicates and settings are counted separately. Dynamic declarations and feature behavior without a UI declaration are not exhaustively counted.', '', 'Scope: the five uploaded feature scripts. Gamesense/UI/Draw/Library and the modular Targeting/Visuals/Util/UidBackend files provide UI or support code and are not separately counted as standalone feature-control sets. The experimental UI is not the current build. Source paths are shown in the CSV; row line numbers refer to the supplied original text files.', '', '| Source | Literal declarations | Same flag candidate | Same name candidate | No exact candidate |', '| --- | ---: | ---: | ---: | ---: |']
+lines = ['# Source control inventory', '', 'This is a literal declaration inventory, **not a count of missing features** or proof of parity. Same-name/flag candidates require manual behavior review; no-exact-candidate rows can be implemented under another name, dynamically generated, deliberately excluded, or genuinely missing. Duplicates and settings are counted separately. Dynamic declarations and feature behavior without a UI declaration are not exhaustively counted.', '', 'Scope: the three requested feature scripts (Pin.Reta, Backtrack and Tomboy). Gamesense/UI/Draw/Library and the modular Targeting/Visuals/Util/UidBackend files provide UI or support code and are not separately counted as standalone feature-control sets. The experimental UI is not the current build. Source paths are shown in the CSV; row line numbers refer to the supplied original text files.', '', '| Source | Literal declarations | Same flag candidate | Same name candidate | No exact candidate |', '| --- | ---: | ---: | ---: | ---: |']
 for label,filename,total,c,sha in source_info:
     lines.append(f"| {label} | {total} | {c['same flag candidate']} | {c['same name candidate']} | {c['no exact candidate']} |")
 totals=Counter(r['match_status'] for r in rows)
