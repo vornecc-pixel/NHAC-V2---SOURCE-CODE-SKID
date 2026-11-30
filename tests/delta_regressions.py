@@ -2095,13 +2095,13 @@ local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEn
 local TweenInfo={new=function(...) return {...} end}
 local UDim2={new=function(...) return {...} end,fromOffset=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}
 local Library={UI={Faded=false},Popups={}}; function Library:TweenObject(obj,_,p) obj.Rotation=p.Rotation end; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); if props.Name=="FeatureKey" then self.button=props else self.gear=props end; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
-''', fragment('            function Toggle:AttachFeatureBinding(entry, binds)', '            function Toggle:ColorPicker(Options)'), '''
+''', fragment('            function Toggle:AttachFeatureOptions(offset, stateBinds)', '            function Toggle:ColorPicker(Options)'), '''
 local entry={key='None'}; local binds; binds={closePopup=function() end,openPopup=function(e,button) assert(e==entry and button==Library.button); binds.opened=true end}
 Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-105 and textRow.Size[2]==-105 and Library.button.Position[2]==-44)
 calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
 calls[Library.button.MouseButton2Click](); assert(binds.opened)
 local child={OVXRow={},SetVisible=function(self,v) self.visible=v end}; Toggle.OVXGroup={open=false,children={child}}
-calls[Library.gear.MouseButton1Click](); assert(Toggle.OVXGroup.open and child.visible and Library.gear.Rotation==90)
+calls[Library.gear.MouseButton1Click](); assert(Toggle.OVXGroup.open and child.visible and Library.gear.Rotation==45)
 Toggle:OVXSetGroupOpen(false); assert(not Toggle.OVXGroup.open and not child.visible and Library.gear.Rotation==0)
 ''')
 
@@ -2480,4 +2480,23 @@ local Instance={new=function() error('unsupported viewport') end}
 ''', fragment(';(function()\n    if Library.NewUI then return end\n    -- Preview is optional', 'visual:Toggle({Name = "Infinite range"'), '''
 assert(Library.ESPPreview==nil and panel.destroyed and #warnings==1)
 assert(string.find(warnings[1], 'unsupported viewport', 1, true))
+''')
+
+run('ESP appearance options group under the correct toggle', '''
+local holder={}; local other={}; local Library={OVXSections={[holder]={name='Player ESP'},[other]={name='Elsewhere'}},OVXControls={}}; local state={featureHotkeys={}}
+local function control(flag, parent, toggle)
+    local c={OVXFlag=flag,OVXRow={Parent=parent},ColorPickers={},ConfigType=toggle and 'toggle' or nil,Hiding=false}
+    function c:SetVisible(v) self.Hiding=not v end
+    if toggle then function c:AttachFeatureOptions() self.OVXGear={} end end
+    table.insert(Library.OVXControls,c); return c
+end
+local name=control('esp_names',holder,true); local box=control('esp_boxes',holder,true); local second=control('esp_both_names',holder,true)
+local color=control('esp_component_name',holder); local opacity=control('esp_opacity_name',holder); local font=control('esp_font_name',holder)
+local secondary=control('esp_component_secondaryName',holder); local boxColor=control('esp_component_box',holder)
+local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
+''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
+assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
+assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
+assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
+assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')

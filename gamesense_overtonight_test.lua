@@ -4104,31 +4104,25 @@ do -- Library
             --
             -- Attached after all color pickers have been created, so the key
             -- reserves its own click area instead of covering their controls.
-            function Toggle:AttachFeatureBinding(entry, binds)
-                local offset = #Toggle.ColorPickers * 22
-                local button = Library:CreateObject("TextButton", {
-                    Name = "FeatureKey", AnchorPoint = Vector2.new(1, 0),
-                    Position = UDim2.new(1, -offset, 0, -2), Size = UDim2.fromOffset(42, 12),
-                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(175, 160, 195),
-                    TextSize = 10, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right,
-                    Text = "[-]", ZIndex = 6, Parent = PreviewToggle,
-                })
-                Button_9.Size = UDim2.new(1, -(offset + 61), 1, 0)
-                ToggleName.Size = UDim2.new(1, -(offset + 61), 1, 0)
+            function Toggle:AttachFeatureOptions(offset, stateBinds)
+                if Toggle.OVXGear then return end
+                offset = offset or 0
+                Button_9.Size = UDim2.new(1, -(offset + 17), 1, 0)
+                ToggleName.Size = UDim2.new(1, -(offset + 17), 1, 0)
                 ToggleName.TextTruncate = Enum.TextTruncate.AtEnd
                 local gear = Library:CreateObject("TextButton", {
                     Name = "FeatureGear", AnchorPoint = Vector2.new(1, 0),
-                    Position = UDim2.new(1, -(offset + 44), 0, -2), Size = UDim2.fromOffset(16, 14),
+                    Position = UDim2.new(1, -offset, 0, -2), Size = UDim2.fromOffset(16, 14),
                     BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(190, 165, 220),
-                    TextSize = 14, Font = Enum.Font.Code, Text = "⚙", ZIndex = 6, Parent = PreviewToggle,
+                    TextSize = 14, Font = Enum.Font.Code, Text = "+", ZIndex = 6, Parent = PreviewToggle,
                 })
                 Toggle.OVXGear = gear
                 function Toggle:OVXSetGroupOpen(open)
                     if not Toggle.OVXGroup or Toggle.OVXGroup.open == open then return end
                     local group = Toggle.OVXGroup
                     group.open = open
-                    Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and 90 or 0})
-                    if binds.closePopup then binds.closePopup() end
+                    Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and 45 or 0})
+                    if stateBinds and stateBinds.closePopup then stateBinds.closePopup() end
                     for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
                     for _, child in ipairs(group.children) do
                         if not group.open then
@@ -4148,6 +4142,17 @@ do -- Library
                     if Library.UI.Faded or not Toggle.OVXGroup then return end
                     Toggle:OVXSetGroupOpen(not Toggle.OVXGroup.open)
                 end, "feature options")
+            end
+            function Toggle:AttachFeatureBinding(entry, binds)
+                local offset = #Toggle.ColorPickers * 22
+                local button = Library:CreateObject("TextButton", {
+                    Name = "FeatureKey", AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, -offset, 0, -2), Size = UDim2.fromOffset(42, 12),
+                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(175, 160, 195),
+                    TextSize = 10, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right,
+                    Text = "[-]", ZIndex = 6, Parent = PreviewToggle,
+                })
+                Toggle:AttachFeatureOptions(offset + 44, binds)
                 function entry.refresh()
                     button.Text = binds.capturing == entry and "[...]" or (entry.key == "None" and "[-]" or "[" .. entry.key .. "]")
                 end
@@ -15537,6 +15542,65 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     end, "feature hotkey menu release and HUD")
 end)()
 
+-- Explicit ownership for ESP appearance rows. Keep the original controls and
+-- flags; only their presentation/order changes. No extra hotkeys are created.
+;(function()
+    if Library.NewUI then return end
+    local componentOwners = {
+        name = "esp_names", secondaryName = "esp_both_names", distance = "esp_distance",
+        weapon = "esp_weapon", health = "esp_health", skeleton = "esp_skeleton",
+        box = "esp_boxes", boxFill = "esp_box_fill", boxOutline = "esp_box_outline",
+        chamsFill = "esp_chams", chamsOutline = "esp_chams",
+        healthTop = "esp_health_bar", healthBottom = "esp_health_bar",
+        flagKd = "esp_flagKd", flagVisible = "esp_flagVisible",
+        flagDesync = "esp_flagDesync", flagTransparent = "esp_flagTransparent",
+    }
+    local explicit = {
+        esp_box_alpha = "esp_boxes", esp_fill_alpha = "esp_box_fill",
+        esp_health_thickness = "esp_health_bar", esp_health_damaged = "esp_health",
+        esp_real_name = "esp_names", esp_desync_threshold = "esp_flagDesync",
+    }
+    local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
+    local function ownerFor(flag)
+        if explicit[flag] then return explicit[flag] end
+        -- Prefer longer prefixes so flag outline colors are not mistaken for toggles.
+        for i = #prefixes, 1, -1 do
+            local prefix = prefixes[i]
+            if flag:sub(1, #prefix) == prefix then
+                local owner = componentOwners[flag:sub(#prefix + 1)]
+                if owner then return owner end
+            end
+        end
+    end
+    local controls = Library.OVXControls or {}
+    local owners = {}
+    for index, control in ipairs(controls) do
+        local row = control.OVXRow
+        local info = row and Library.OVXSections and Library.OVXSections[row.Parent]
+        if info and info.name == "Player ESP" then
+            row.LayoutOrder = index * 1000
+            if componentOwners and type(control.OVXFlag) == "string" then owners[control.OVXFlag] = control end
+        end
+    end
+    for _, child in ipairs(controls) do
+        local flag = child.OVXFlag
+        local ownerFlag = type(flag) == "string" and ownerFor(flag)
+        local owner = ownerFlag and owners[ownerFlag]
+        if owner and owner ~= child and owner.AttachFeatureOptions and owner.OVXRow and child.OVXRow
+            and owner.OVXRow.Parent == child.OVXRow.Parent and child.SetVisible and not child.Hiding then
+            if not owner.OVXGroup then
+                owner:AttachFeatureOptions(#owner.ColorPickers * 22, state.featureHotkeys)
+                owner.OVXGroup = {open = false, children = {}}
+            end
+            local group = owner.OVXGroup
+            child.OVXOwner = ownerFlag
+            table.insert(group.children, child)
+            child.OVXRow.LayoutOrder = owner.OVXRow.LayoutOrder + #group.children
+            child:SetVisible(false)
+        end
+    end
+end)()
+
 -- Install the core organization before optional config, search, or tooltip setup.
 -- Group only controls with an explicit feature prefix and the same section.
 -- Unmatched controls remain visible rather than being hidden under the wrong master.
@@ -15573,7 +15637,8 @@ end)()
             for _, child in ipairs(Library.OVXControls or {}) do
                 local childFlag = child.OVXFlag
                 if child ~= control and child.OVXRow and control.OVXRow and child.OVXRow.Parent == control.OVXRow.Parent
-                    and type(childFlag) == "string" and not masters[childFlag] and child.SetVisible and not child.Hiding then
+                    and type(childFlag) == "string" and not masters[childFlag] and not child.OVXGroup
+                    and not (flag == "esp" and child.ConfigType == "toggle") and child.SetVisible and not child.Hiding then
                     local matches = false
                     for _, prefix in ipairs(patterns) do
                         if childFlag:sub(1, #prefix) == prefix then matches = true; break end
@@ -15673,6 +15738,12 @@ end)()
                     if info.name == "Inventory viewer" and tostring(control.GetName and control:GetName() or control.OVXName or ""):lower():find("finder", 1, true) then control.OVXPage = 3 end
                     control.OVXPageState = page
                     table.insert(page.controls, control)
+                end
+            end
+            for _, control in ipairs(page.controls) do
+                if control.OVXOwner then
+                    local owner = Library.Flags[control.OVXOwner]
+                    if owner and owner.OVXPageState == page then control.OVXPage = owner.OVXPage end
                 end
             end
             function info.selectPage(index)

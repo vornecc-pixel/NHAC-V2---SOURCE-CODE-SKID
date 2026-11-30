@@ -1152,3 +1152,7 @@ Replaced the old silhouette with a ViewportFrame/WorldModel preview and an expli
 
 ### Preview color and fidelity follow-up
 The player/NPC preview now reads the live flat-color selection and NPC override, uses separately styled colors where enabled, and approximates box gradients/glow, second names, health animation/background and clone-tint chams. The live rendering comparison and remaining gaps are recorded in `docs/esp-preview-architecture.md`; this is not a complete three-source feature parity or an in-game validation. Existing version gating is unchanged.
+
+
+### ESP appearance organization
+Player ESP component color, opacity, font and outline rows are grouped under the matching component toggle using an expandable plus button. The existing controls, flags and callbacks are retained; search opens the owning group and grouped rows follow the owner page. The global Separate ESP colors switch still controls whether component colors are applied. This presentation is for the restored UI; in-game layout remains unverified.
