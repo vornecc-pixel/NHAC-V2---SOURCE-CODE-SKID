@@ -1002,3 +1002,17 @@ Drawing crosshair path and does not provide a no-Drawing fallback. Focused mocks
 cover geometry, caching, opacity, outline and cleanup; real GUI rendering,
 executor compatibility and performance remain unverified. This one optional
 renderer does not complete source parity or the requested twenty-feature batch.
+
+## Backtrack snapline gradient follow-up
+
+Added independent snapline start, end and outline opacity from Backtrack's
+visualization settings, multiplied by the existing overall line opacity. The
+Drawing gradient interpolates the endpoint opacity across its existing segments.
+An optional GUI Frame/UIGradient/UIStroke renderer follows the supplied source's
+snapline layout and colors; Drawing remains the default. GUI objects are
+allocated lazily, sequences are cached until appearance settings change, and
+both renderer paths hide on target loss and clean up on unload. The new renderer
+still depends on the existing Drawing-enabled target-line path. Focused mocks
+cover endpoint opacity, geometry, reuse and teardown; Roblox rendering and Real
+compatibility remain unverified. This update is three appearance controls and
+one optional renderer, not twenty separate mechanics or full source parity.

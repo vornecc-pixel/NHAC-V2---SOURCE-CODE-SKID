@@ -9057,42 +9057,70 @@ end
 targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
 -- Backtrack-inspired snapline styling, separate from target acquisition.
 do
-    local style = {origin = "Screen center", gradient = false, fromColor = Color3.new(1, 1, 1), toColor = Color3.fromRGB(203, 79, 104), opacity = 1, outline = false, outlineColor = Color3.new(0, 0, 0), thickness = 1, segments = {}}
+    local style = {origin = "Screen center", gradient = false, fromColor = Color3.new(1, 1, 1), toColor = Color3.fromRGB(203, 79, 104), opacity = 1, outline = false, outlineColor = Color3.new(0, 0, 0), thickness = 1, segments = {}, renderer = "Drawing", fromOpacity = 1, toOpacity = 1, outlineOpacity = 1, generation = 1}
     targeting.lineStyle = style
     function style.hide()
         if style.outlineObject then style.outlineObject.Visible = false end
+        if style.gui then style.gui.frame.Visible = false end
         for _, line in ipairs(style.segments) do line.Visible = false end
     end
     function style.clear()
         style.hide()
+        if style.gui then style.gui.frame:Destroy(); style.gui = nil end
         if style.outlineObject then pcall(function() style.outlineObject:Remove() end); style.outlineObject = nil end
         for _, line in ipairs(style.segments) do pcall(function() line:Remove() end) end
         style.segments = {}
     end
     function style.update(line, from, to)
         line.From, line.To, line.Color, line.Thickness, line.Transparency = from, to, style.fromColor, style.thickness, style.opacity
+        local guiMode = style.gradient and style.renderer == "UIGradient"
         line.Visible = not style.gradient
-        if style.outline and not style.outlineObject then style.outlineObject = drawing("Line", {Visible = false, ZIndex = 1}) end
+        if style.outline and not guiMode and not style.outlineObject then style.outlineObject = drawing("Line", {Visible = false, ZIndex = 1}) end
         if style.outlineObject then
             local outline = style.outlineObject
-            outline.Visible = style.outline
-            outline.From, outline.To, outline.Color, outline.Thickness, outline.Transparency = from, to, style.outlineColor, style.thickness + 2, style.opacity
+            outline.Visible = style.outline and not guiMode
+            outline.From, outline.To, outline.Color, outline.Thickness, outline.Transparency = from, to, style.outlineColor, style.thickness + 2, style.opacity * style.outlineOpacity
         end
-        if style.gradient and #style.segments == 0 then for i = 1, 12 do style.segments[i] = drawing("Line", {Visible = false, ZIndex = 2}) end end
+        if guiMode then
+            if not style.gui then
+                local frame = Instance.new("Frame")
+                frame.Name, frame.AnchorPoint, frame.BackgroundColor3 = "OVXSnapline", Vector2.new(0, 0.5), Color3.new(1, 1, 1)
+                frame.BorderSizePixel, frame.ZIndex, frame.Parent = 0, 3, Library.UI.ScreenGUI
+                local fill = Instance.new("UIGradient"); fill.Parent = frame
+                local outline = Instance.new("UIStroke"); outline.Thickness, outline.Parent = 1, frame
+                style.gui = {frame = frame, fill = fill, outline = outline, generation = 0}
+            end
+            local gui, delta = style.gui, to - from
+            gui.frame.Position, gui.frame.Size = UDim2.fromOffset(from.X, from.Y), UDim2.fromOffset(delta.Magnitude, style.thickness)
+            gui.frame.Rotation, gui.frame.Visible = math.deg(math.atan2(delta.Y, delta.X)), true
+            gui.outline.Enabled, gui.outline.Color, gui.outline.Transparency = style.outline, style.outlineColor, 1 - style.opacity * style.outlineOpacity
+            if gui.generation ~= style.generation then
+                gui.fill.Color = ColorSequence.new(style.fromColor, style.toColor)
+                gui.fill.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - style.opacity * style.fromOpacity), NumberSequenceKeypoint.new(1, 1 - style.opacity * style.toOpacity)})
+                gui.generation = style.generation
+            end
+        elseif style.gui then style.gui.frame.Visible = false end
+        if style.gradient and not guiMode and #style.segments == 0 then for i = 1, 12 do style.segments[i] = drawing("Line", {Visible = false, ZIndex = 2}) end end
         for i, segment in ipairs(style.segments) do
-            segment.Visible = style.gradient
-            if style.gradient then
+            segment.Visible = style.gradient and not guiMode
+            if segment.Visible then
                 local a, b = (i - 1) / #style.segments, i / #style.segments
+                local t = (a + b) / 2
                 segment.From, segment.To = from + (to - from) * a, from + (to - from) * b
-                segment.Color, segment.Thickness, segment.Transparency = style.fromColor:Lerp(style.toColor, (a + b) / 2), style.thickness, style.opacity
+                segment.Color, segment.Thickness, segment.Transparency = style.fromColor:Lerp(style.toColor, t), style.thickness, style.opacity * (style.fromOpacity + (style.toOpacity - style.fromOpacity) * t)
             end
         end
     end
     targetingSection:Dropdown({Name = "Target line origin", Flag = "target_line_origin", Content = {"Screen center", "Mouse"}, Default = "Screen center", Callback = function(v) style.origin = v end})
     targetingSection:Toggle({Name = "Target line gradient", Flag = "target_line_gradient", Callback = function(v) style.gradient = v end})
-    targetingSection:Label({Message = "Target line start color"}):ColorPicker({Flag = "target_line_color", Default = style.fromColor, Callback = function(v) style.fromColor = v end})
-    targetingSection:Label({Message = "Target line end color"}):ColorPicker({Flag = "target_line_end_color", Default = style.toColor, Callback = function(v) style.toColor = v end})
-    targetingSection:Slider({Name = "Target line opacity", Flag = "target_line_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    targetingSection:Dropdown({Name = "Target line gradient renderer", Flag = "target_line_renderer", Content = {"Drawing", "UIGradient"}, Default = "Drawing", Callback = function(v) style.hide(); style.renderer = v end})
+    targetingSection:Label({Message = "Target line start color"}):ColorPicker({Flag = "target_line_color", Default = style.fromColor, Callback = function(v) style.fromColor = v; style.generation += 1 end})
+    targetingSection:Label({Message = "Target line end color"}):ColorPicker({Flag = "target_line_end_color", Default = style.toColor, Callback = function(v) style.toColor = v; style.generation += 1 end})
+    targetingSection:Slider({Name = "Target line opacity", Flag = "target_line_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100; style.generation += 1 end})
+    for _, spec in ipairs({{"Start", "fromOpacity"}, {"End", "toOpacity"}, {"Outline", "outlineOpacity"}}) do
+        local key = spec[2]
+        targetingSection:Slider({Name = "Target line " .. spec[1] .. " opacity", Flag = "target_line_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style[key] = v / 100; style.generation += 1 end})
+    end
     targetingSection:Slider({Name = "Target line thickness", Flag = "target_line_thickness", Min = 1, Max = 6, Default = 1, Callback = function(v) style.thickness = v end})
     targetingSection:Toggle({Name = "Target line outline", Flag = "target_line_outline", Callback = function(v) style.outline = v end})
     targetingSection:Label({Message = "Target line outline color"}):ColorPicker({Flag = "target_line_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})

@@ -2037,3 +2037,22 @@ g.update(1,v(3,4),v(3,14),4,true); assert(#made==3 and count==1 and g.gui[1].fra
 callbacks.crosshair_gradient_outer_opacity(25); g.update(1,v(0,0),v(10,0),2,true); assert(count==2 and g.gui[1].color.Transparency[2][2]==0.75)
 callbacks.crosshair_gradient(false); assert(not g.gui[1].frame.Visible); local frame=g.gui[1].frame; g.clear(); assert(frame.destroyed and next(g.gui)==nil)
 ''')
+
+run('Backtrack snapline UIGradient and independent opacity lifecycle', '''
+local vec={}; vec.__index=function(v,k) if k=='Magnitude' then return math.sqrt(v.X*v.X+v.Y*v.Y) end end
+vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y},vec) end
+local function v(x,y) return setmetatable({X=x,Y=y},vec) end
+local Color3={new=function() return 'white' end,fromRGB=function() return 'red' end}; local Vector2={new=function(x,y) return {x,y} end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
+local made={}; local Instance={new=function(kind) local o={kind=kind}; function o:Destroy() self.destroyed=true end; table.insert(made,o); return o end}
+local count=0; local ColorSequence={new=function(a,b) count+=1; return {a,b} end}; local NumberSequence={new=function(a) return a end}; local NumberSequenceKeypoint={new=function(a,b) return {a,b} end}
+local drawing=function() error('no Drawing segments expected') end; local Library={UI={ScreenGUI={}}}; local targeting={}; local callbacks={}
+local targetingSection={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack-inspired snapline styling', 'targetingSection:Slider({Name = "Target panel transparency"'), '''
+local s=targeting.lineStyle; callbacks.target_line_gradient(true); callbacks.target_line_renderer('UIGradient'); callbacks.target_line_outline(true)
+callbacks.target_line_opacity(50); callbacks.target_line_fromOpacity(100); callbacks.target_line_toOpacity(20); callbacks.target_line_outlineOpacity(40)
+local line={}; s.update(line,v(0,0),v(0,10)); assert(not line.Visible and #made==3 and s.gui.frame.Size[1]==10 and s.gui.frame.Rotation==90 and s.gui.outline.Enabled and s.gui.outline.Transparency==0.8)
+assert(s.gui.fill.Transparency[1][2]==0.5 and s.gui.fill.Transparency[2][2]==0.9 and count==1)
+s.update(line,v(1,2),v(11,2)); assert(count==1 and s.gui.frame.Position[1]==1 and s.gui.frame.Rotation==0)
+callbacks.target_line_toOpacity(50); s.update(line,v(1,2),v(11,2)); assert(count==2 and s.gui.fill.Transparency[2][2]==0.75)
+s.hide(); assert(not s.gui.frame.Visible); local frame=s.gui.frame; s.clear(); assert(frame.destroyed and not s.gui)
+''')
