@@ -2432,7 +2432,7 @@ renderInventoryRows({},'Empty'); assert(inventoryText.Visible and inventoryText.
 ''')
 
 run('ESP preview registry supports dynamic registration removal and errors', '''
-local preview={features={},order={},resources={},listeners={}}
+local preview={features={},order={},resources={},featureState={},listeners={}}
 ''', fragment('    function preview:RegisterFeature(def)', '    function preview:SetCustomModel(model, entityType)'), '''
 local events={}; local unlisten=preview:Subscribe(function(action,id) table.insert(events,action..':'..id) end)
 assert(not preview:RegisterFeature({id='bad'}))
@@ -2455,13 +2455,15 @@ assert(preview.project({X=0,Y=0,Z=1})==nil); viewport.AbsoluteSize.X=0; assert(p
 run('ESP preview adapters read current settings and reuse objects', '''
 local registered={}; local preview={}; function preview:RegisterFeature(spec) registered[spec.id]=spec end
 local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}; local Color3={new=function() return 'black' end,fromRGB=function(r,g,b) return {r,g,b} end}
-local Enum={Font={SourceSans='font'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
+local Enum={Font={SourceSans='font',Arial='arial',Code='code'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
 local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true}
-local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice'},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
+local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice',Model={Name='Alice'}},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
 ''', fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
 assert(registered.name and registered.box and registered.distance and registered.health and registered.skeleton and registered.weapon)
 registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.Text=='Alice' and objects.name.TextColor3=='purple')
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
-registered.box.renderPreview(ctx,settings); assert(objects.box.Visible and objects.box.BorderColor3=='green' and objects.fill==nil)
-settings.espBox=false; settings.espBoxFill=true; objects.box.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.box.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
+ctx.botColor='npcColor'; registered.name.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcColor'); registered.box.renderPreview(ctx,settings); assert(objects.top.BackgroundColor3=='npcColor'); ctx.botColor=nil
+state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(key) assert(key=='name'); return 'named' end; ctx.entity.Player={Name='Account',DisplayName='Alice'}; registered.name.renderPreview(ctx,settings); assert(objects.secondaryName.TextColor3=='named'); state.espColor=nil; state.espSeparateColors=false
+registered.box.renderPreview(ctx,settings); assert(objects.top.Visible and objects.top.BackgroundColor3=='green' and objects.fill==nil)
+settings.espBox=false; settings.espBoxFill=true; objects.top.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.top.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
 ''')

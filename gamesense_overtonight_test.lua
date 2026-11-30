@@ -11680,7 +11680,7 @@ end
 -- remains authoritative. World objects and advanced effects need adapters.
 ;(function()
     if Library.NewUI then return end
-    local preview = {enabled = false, kind = "Player", elapsed = 0, angle = 0, speed = 20, zoom = 1, resources = {}, source = nil, clone = nil, listeners = {}, features = {}, order = {}}
+    local preview = {enabled = false, kind = "Player", elapsed = 0, angle = 0, speed = 20, zoom = 1, resources = {}, featureState = {}, source = nil, clone = nil, listeners = {}, features = {}, order = {}}
     Library.ESPPreview = preview
 
     -- ESPFeatureRegistry: providers declare settings, eligibility and a render
@@ -11701,7 +11701,7 @@ end
         if not def then return false end
         if def.cleanup then pcall(def.cleanup, self.resources[id]) end
         for _, object in pairs(self.resources[id] or {}) do pcall(function() object:Destroy() end) end
-        self.resources[id], self.features[id] = nil, nil
+        self.resources[id], self.featureState[id], self.features[id] = nil, nil, nil
         local index = table.find(self.order, id); if index then table.remove(self.order, index) end
         for _, listener in pairs(self.listeners) do pcall(listener, "removed", id, def) end
         return true
@@ -11731,6 +11731,7 @@ end
     controls:Slider({Name = "Preview rotation speed", Flag = "esp_preview_speed", Min = 0, Max = 90, Default = 20, Callback = function(v) preview.speed = v end})
     controls:Slider({Name = "Preview zoom", Flag = "esp_preview_zoom", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) preview.zoom = v end})
     controls:Label({Message = "Player uses the selected player or your character; NPC uses detected models."})
+    controls:Label({Message = "Separate ESP colors enables per-component colors; separate NPC settings use NPC color."})
     local panel = Library:CreateObject("Frame", {
         Name = "ESPPreview", Size = UDim2.fromOffset(220, 290), BackgroundColor3 = Color3.fromRGB(21, 17, 29),
         BorderColor3 = Color3.fromRGB(111, 65, 154), Visible = false, ZIndex = 200, Parent = Library.UI.ScreenGUI,
@@ -11773,7 +11774,7 @@ end
     end
     function preview.clearClone()
         if preview.clone then preview.clone:Destroy(); preview.clone = nil end
-        preview.source = nil
+        preview.source, preview.tintParts, preview.tintActive = nil, nil, false
     end
     function preview.setSource(model)
         if preview.source == model and preview.clone and preview.clone.Parent then return true end
@@ -11783,10 +11784,15 @@ end
         local ok, copy = pcall(function() model.Archivable = true; return model:Clone() end)
         pcall(function() model.Archivable = previous end)
         if not ok or not copy then return false end
+        local tintParts = {}
         for _, object in ipairs(copy:GetDescendants()) do
             if object:IsA("LuaSourceContainer") then object:Destroy()
-            elseif object:IsA("BasePart") then object.Anchored = true; object.CanCollide = false end
+            elseif object:IsA("BasePart") then
+                object.Anchored = true; object.CanCollide = false
+                if object.Name ~= "HumanoidRootPart" and object.Transparency < 1 then table.insert(tintParts, {part = object, color = object.Color}) end
+            end
         end
+        preview.tintParts = tintParts
         copy.Parent = world
         preview.source, preview.clone = model, copy
         return true
@@ -11827,16 +11833,24 @@ end
         end
         return object
     end
+    function preview.restoreTint()
+        if not preview.tintActive then return end
+        for _, entry in ipairs(preview.tintParts or {}) do pcall(function() if entry.part.Parent then entry.part.Color = entry.color end end) end
+        preview.tintActive = false
+    end
     local function colorFor(ctx, key)
         return ctx.botColor or (state.espColor and state.espColor(key)) or state.color
     end
     local function text(ctx, key, value, x, y)
         local label = ctx.object(key, "TextLabel")
-        local style = state.espStyles and state.espStyles[key]
+        local styleKey = key == "secondaryName" and "name" or key
+        local style = state.espStyles and state.espStyles[styleKey]
         label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - 80, y)
         label.Text = state.formatEspCase and state.formatEspCase(value) or value
-        label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, key), 1 - (style and style.opacity or 1), state.fontSize
-        label.Font, label.TextStrokeTransparency, label.TextStrokeColor3 = Enum.Font.SourceSans, ctx.settings.outline and style and style.outline and 0 or 1, style and style.outlineColor or Color3.new()
+        label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, styleKey), 1 - (style and style.opacity or 1), state.fontSize
+        local font = style and style.font or state.espFont or 0
+        label.Font = ({[0] = Enum.Font.SourceSans, [1] = Enum.Font.Arial, [2] = Enum.Font.Code, [3] = Enum.Font.Code})[font] or Enum.Font.SourceSans
+        label.TextStrokeTransparency, label.TextStrokeColor3 = ctx.settings.outline and style and style.outline and 0 or 1, style and style.outlineColor or Color3.new()
         label.Visible = true
     end
     local function register(id, name, fn)
@@ -11844,11 +11858,63 @@ end
     end
     register("box", "Box", function(ctx, settings)
         local r = ctx.bounds
-        if settings.espBoxFill then local fill = ctx.object("fill", "Frame"); fill.Position, fill.Size, fill.BorderSizePixel = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h), 0; fill.BackgroundColor3, fill.BackgroundTransparency, fill.Visible = colorFor(ctx, "boxFill"), 1 - state.espFillAlpha, true end
-        if settings.espBox then local box = ctx.object("box", "Frame"); box.Position, box.Size, box.BackgroundTransparency = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h), 1; box.BorderSizePixel, box.BorderColor3, box.Visible = 1, colorFor(ctx, "box"), true end
+        local function edge(key, x, y, w, h, color, opacity, z)
+            local line = ctx.object(key, "Frame")
+            line.Position, line.Size, line.BorderSizePixel = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), 0
+            line.BackgroundColor3, line.BackgroundTransparency, line.ZIndex, line.Visible = color, 1 - math.clamp(opacity, 0, 1), z, true
+        end
+        if settings.espBoxFill then
+            if state.espFillGradient then
+                for i = 1, 12 do
+                    local color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / 12)
+                    edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espFillAlpha, 203)
+                end
+            else edge("fill", r.x, r.y, r.w, r.h, colorFor(ctx, "boxFill"), state.espFillAlpha, 203) end
+        end
+        if not settings.espBox then return end
+        if state.espBoxGlow then
+            for i = 1, 5 do
+                local d = i * (state.espBoxGlowSize or 5) / 5
+                local color, opacity = state.espBoxGlowColor, (state.espBoxGlowOpacity or 0.5) * (1 - (i - 1) / 5)
+                edge("glow_top_" .. i, r.x - d, r.y - d, r.w + d * 2, 1, color, opacity, 203)
+                edge("glow_bottom_" .. i, r.x - d, r.y + r.h + d, r.w + d * 2, 1, color, opacity, 203)
+                edge("glow_left_" .. i, r.x - d, r.y - d, 1, r.h + d * 2, color, opacity, 203)
+                edge("glow_right_" .. i, r.x + r.w + d, r.y - d, 1, r.h + d * 2, color, opacity, 203)
+            end
+        end
+        if settings.espBoxOutline then
+            local style = state.espStyles and state.espStyles.boxOutline
+            local color, opacity = style and style.outlineColor or Color3.new(0, 0, 0), style and style.opacity or 1
+            edge("outline_top", r.x - 1, r.y - 1, r.w + 2, 3, color, opacity, 203)
+            edge("outline_bottom", r.x - 1, r.y + r.h - 2, r.w + 2, 3, color, opacity, 203)
+            edge("outline_left", r.x - 1, r.y, 3, r.h, color, opacity, 203)
+            edge("outline_right", r.x + r.w - 2, r.y, 3, r.h, color, opacity, 203)
+        end
+        local opacity = state.espBoxAlpha
+        if state.espBoxGradient then
+            edge("top", r.x, r.y, r.w, 1, state.espBoxGradientTop, opacity, 204)
+            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, state.espBoxGradientBottom, opacity, 204)
+            for i = 1, 12 do
+                local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / 12)
+                edge("left_" .. i, r.x, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, opacity, 204)
+                edge("right_" .. i, r.x + r.w - 1, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, opacity, 204)
+            end
+        else
+            local color = colorFor(ctx, "box")
+            edge("top", r.x, r.y, r.w, 1, color, opacity, 204)
+            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, color, opacity, 204)
+            edge("left", r.x, r.y, 1, r.h, color, opacity, 204)
+            edge("right", r.x + r.w - 1, r.y, 1, r.h, color, opacity, 204)
+        end
     end)
     register("name", "Name", function(ctx, settings)
-        if settings.names then local p = ctx.entity.Player; local value = p and (state.espRealName and p.Name or p.DisplayName) or ctx.entity.DisplayName; text(ctx, "name", value, ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y - 19) end
+        local p, r = ctx.entity.Player, ctx.bounds
+        local account = p and p.Name or ctx.entity.Model.Name
+        local display = p and p.DisplayName or ctx.entity.DisplayName
+        if settings.names then text(ctx, "name", state.espRealName and account or display, r.x + r.w / 2, r.y - 19) end
+        if state.espBothNames and (not settings.names or account ~= display) then
+            text(ctx, "secondaryName", state.espRealName and display or account, r.x + r.w / 2, r.y - (settings.names and 37 or 19))
+        end
     end)
     register("distance", "Distance", function(ctx, settings)
         if settings.distance then text(ctx, "distance", state.formatEspDistance and state.formatEspDistance(300) or "100m", ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y + ctx.bounds.h + 2) end
@@ -11856,7 +11922,22 @@ end
     register("health", "Health", function(ctx, settings)
         local human, r = ctx.entity.Humanoid, ctx.bounds
         local ratio = math.clamp(human.Health / math.max(human.MaxHealth, 1), 0, 1)
-        if settings.espHealthBar then local bar = ctx.object("bar", "Frame"); bar.BorderSizePixel, bar.Position, bar.Size = 0, UDim2.fromOffset(r.x - 6, r.y + r.h * (1 - ratio)), UDim2.fromOffset(3, r.h * ratio); bar.BackgroundColor3, bar.Visible = Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0), true end
+        local health = state.healthOptions
+        if health and health.ratio and ctx.memory then ratio = health.ratio(ctx.memory, ctx.entity.Model, ratio, ctx.now) end
+        if settings.espHealthBar then
+            local thickness = state.espHealthThickness or 2
+            if health and health.background then
+                local background = ctx.object("background", "Frame")
+                background.BorderSizePixel, background.Position, background.Size = 0, UDim2.fromOffset(r.x - 6, r.y), UDim2.fromOffset(thickness + 2, r.h)
+                background.BackgroundColor3, background.ZIndex, background.Visible = health.backgroundColor, 203, true
+            end
+            local bar = ctx.object("bar", "Frame")
+            bar.BorderSizePixel, bar.Position, bar.Size = 0, UDim2.fromOffset(r.x - 5, r.y + r.h * (1 - ratio)), UDim2.fromOffset(thickness, r.h * ratio)
+            local styles = state.espStyles
+            local color = state.espSeparateColors and styles.healthBottom.color:Lerp(styles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
+            if state.espHealthGradient and health and health.color and styles then color = health.color(styles.healthBottom.color, styles.healthTop.color, ratio) end
+            bar.BackgroundColor3, bar.Visible = color, true
+        end
         if settings.health and (not state.espHealthDamagedOnly or human.Health < human.MaxHealth) then text(ctx, "health", tostring(math.floor(human.Health)), r.x - 10, r.y + r.h * (1 - ratio)) end
     end)
     register("weapon", "Weapon", function(ctx, settings)
@@ -11864,6 +11945,20 @@ end
         local holding = ctx.entity.Model:FindFirstChild("Holding")
         local weapon = holding and holding:IsA("ObjectValue") and holding.Value or tool
         if settings.weapon and weapon then text(ctx, "weapon", weapon.Name, ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y + ctx.bounds.h + (settings.distance and 20 or 2)) end
+    end)
+    register("chams", "Chams", function(ctx, settings)
+        if not settings.espChams then preview.restoreTint(); return end
+        -- ViewportFrame Highlight support differs by client; tint only the
+        -- clone's parts and reuse the live chams color/effect calculation.
+        local style = {FillColor = colorFor(ctx, "chamsFill"), OutlineColor = colorFor(ctx, "chamsOutline"), FillTransparency = state.espChamsAlpha, OutlineTransparency = state.espChamsOutlineAlpha}
+        local humanoid = ctx.entity.Humanoid
+        local team = ctx.entity.Player and ctx.entity.Player.TeamColor
+        if state.chamsEffects then state.chamsEffects.apply(style, humanoid.Health, humanoid.MaxHealth, ctx.now, true, team and team.Color) end
+        local strength = math.clamp(1 - (style.FillTransparency or 0), 0, 1)
+        for _, entry in ipairs(preview.tintParts or {}) do
+            if entry.part.Parent then entry.part.Color = entry.color:Lerp(style.FillColor, strength) end
+        end
+        preview.tintActive = true
     end)
     register("skeleton", "Skeleton", function(ctx, settings)
         if not settings.espSkeleton then return end
@@ -11913,11 +12008,13 @@ end
         if not bounds then notice.Text, notice.Visible = "Character is outside preview camera", true; return end
         notice.Visible = false
         local cfg, botColor, master = preview.settings(entity)
+        if not master or not preview.features.chams or not cfg.espChams then preview.restoreTint() end
         if not master then return end
         for _, id in ipairs(preview.order) do
             local def = preview.features[id]
             if def and def.supports[entity.EntityType] then
-                local context = {entity = entity, clone = preview.clone, bounds = bounds, settings = cfg, botColor = botColor, project = preview.project, object = function(key, class) return preview.object(id, key, class) end}
+                preview.featureState[id] = preview.featureState[id] or {}
+                local context = {entity = entity, clone = preview.clone, bounds = bounds, settings = cfg, botColor = botColor, now = os.clock(), memory = preview.featureState[id], project = preview.project, object = function(key, class) return preview.object(id, key, class) end}
                 local ok, err = pcall(function() local settings = def.getSettings(context); if settings ~= nil then def.renderPreview(context, settings) end end)
                 if not ok and not def._previewError then def._previewError = true; warn("[OV-X] Preview " .. id .. ": " .. tostring(err)) end
             end

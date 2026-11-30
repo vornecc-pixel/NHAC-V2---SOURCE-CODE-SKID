@@ -1148,3 +1148,7 @@ The inventory grid now scrolls vertically and renders all collected rows instead
 
 ### Incremental registry-backed 3D ESP preview
 Replaced the old silhouette with a ViewportFrame/WorldModel preview and an explicit extensible registry. Six character preview adapters use live state, not a separate settings copy, but they approximate the live Drawing renderer and do not cover all settings/features or world ESP. Existing live ESP was not replaced. The registry only discovers features explicitly registered with it; arbitrary future code is not automatic. See `esp-preview-architecture.md` for the integration API, partial inventory, rig and fidelity limitations, and unverified Roblox behavior. This is not the full universal preview requested.
+
+
+### Preview color and fidelity follow-up
+The player/NPC preview now reads the live flat-color selection and NPC override, uses separately styled colors where enabled, and approximates box gradients/glow, second names, health animation/background and clone-tint chams. The live rendering comparison and remaining gaps are recorded in `docs/esp-preview-architecture.md`; this is not a complete three-source feature parity or an in-game validation. Existing version gating is unchanged.
