@@ -5651,6 +5651,7 @@ do -- Library
                 Name = "TabActive",
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 Size = UDim2.new(1, -2, 0, 64),
+                LayoutOrder = Tab.Index,
                 BorderSizePixel = 0,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 Parent = Holder
@@ -5725,7 +5726,7 @@ do -- Library
                 Image = Options.Icon,
                 BackgroundTransparency = 1,
                 AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.fromOffset(73, 63), ScaleType = Enum.ScaleType.Fit,
+                Size = UDim2.fromOffset(62, 62), ScaleType = Enum.ScaleType.Fit,
                 ImageColor3 = Color3.fromRGB(255, 255, 255),
                 BorderSizePixel = 0,
                 ZIndex = 3,
@@ -7770,12 +7771,12 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
         cursorGui:Destroy()
     end
 end)()
-local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://100854433587413"})
-local PlayerTab = Window:CreateTab({Name = "Player Exploits", Icon = "rbxassetid://105554644760301"})
-local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://124191426421505"})
-local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://135574822636005"})
-local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://126424837366182"})
-local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://77297696078570"})
+local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://98048636112372"})
+local PlayerTab = Window:CreateTab({Name = "Player Exploits", Icon = "rbxassetid://107700628806994"})
+local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://110282446055291"})
+local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://138293215990537"})
+local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://77904687373861"})
+local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://113550523940690"})
 Window:SetTab(3)
 -- Schedule the welcome as soon as the window exists, not after every feature.
 -- If later setup stalls or fails, the intro still clears and the message appears.
@@ -9237,12 +9238,13 @@ local targetBar = Instance.new("Frame")
 targetBar.Size, targetBar.Position, targetBar.BorderSizePixel = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1), 0
 targetBar.BackgroundColor3, targetBar.ZIndex, targetBar.Parent = Library.Theme.Default.Accent, 103, targetBarBg
 local targetHealth = targetLabel(89, 89, 150, Color3.fromRGB(220, 220, 220))
+state.hudDragEnabled = true
 local targetDrag, targetDragStart, targetDragOrigin = false, nil, nil
 Library:Connection(targetInfo.InputBegan, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin = true, input.Position, targetInfo.AbsolutePosition end
+    if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin = true, input.Position, targetInfo.AbsolutePosition end
 end, "target panel drag start")
 Library:Connection(UserInputService.InputChanged, function(input)
-    if targetDrag and input.UserInputType == Enum.UserInputType.MouseMovement then
+    if targetDrag and state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
         local delta = input.Position - targetDragStart
         targeting.infoX, targeting.infoY = math.max(0, targetDragOrigin.X + delta.X), math.max(0, targetDragOrigin.Y + delta.Y)
     end
@@ -14352,10 +14354,10 @@ local function createHudPanel(title, x, y, onMove)
     text.TextWrapped, text.RichText, text.Text, text.ZIndex, text.Parent = true, false, "", 103, scroll
     local dragging, start, origin, dragStart = false, nil, nil, 0
     Library:Connection(header.InputBegan, function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin, dragStart = true, input.Position, frame.AbsolutePosition, os.clock() end
+        if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin, dragStart = true, input.Position, frame.AbsolutePosition, os.clock() end
     end, title .. " drag start")
     Library:Connection(UserInputService.InputChanged, function(input)
-        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        if dragging and state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
             local delta = input.Position - start
             local x, y = math.max(0, math.floor(origin.X + delta.X)), math.max(0, math.floor(origin.Y + delta.Y))
             if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
@@ -14363,7 +14365,7 @@ local function createHudPanel(title, x, y, onMove)
     end, title .. " drag")
     Library:Connection(UserInputService.InputEnded, function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if dragging and state.hudSnap and os.clock() - dragStart >= 0.75 and Workspace.CurrentCamera then
+            if dragging and state.hudDragEnabled and state.hudSnap and os.clock() - dragStart >= 0.75 and Workspace.CurrentCamera then
                 local size, position, viewport = frame.AbsoluteSize, frame.AbsolutePosition, Workspace.CurrentCamera.ViewportSize
                 local x, y = state.snapHudPosition(position.X, position.Y, size.X, size.Y, viewport.X, viewport.Y, 12)
                 if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
@@ -14755,6 +14757,7 @@ end
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
+style:Toggle({Name = "Allow HUD dragging", Flag = "hud_drag_enabled", Default = true, Callback = function(v) state.hudDragEnabled = v end})
 style:Toggle({Name = "Snap shared HUDs on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
@@ -15179,7 +15182,7 @@ end)()
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
     local v3 = {"target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)
         local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""

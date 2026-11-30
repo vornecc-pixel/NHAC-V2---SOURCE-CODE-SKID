@@ -2261,15 +2261,15 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom')
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle}}
+local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); manipulation:Set(true); assert(uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and hudDrag.value and not hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible)
 Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 ''')
 
@@ -2306,4 +2306,24 @@ now+=1; pos={X=500,Y=500}; Library.handler({UserInputType='left'}); assert(creat
 pos={X=20,Y=20}; Library.UI.Faded=true; Library.handler({UserInputType='left'}); assert(created[1].plays==1)
 Library.UI.Faded=false; callbacks.ui_sound_volume(2); Library.handler({UserInputType='left'}); assert(created[1].plays==2 and created[1].Volume==2)
 callbacks.ui_sound_enabled(false); Library.handler({UserInputType='left'}); assert(created[1].plays==2)
+''')
+
+run('HUD drag management stops movement when disabled and snaps on release', '''
+local clock=0; local os={clock=function() return clock end}; local state={hudDragEnabled=true,hudSnap=true}
+local camera={ViewportSize={X=1000,Y=800}}; local Workspace={CurrentCamera=camera}
+local created={}; local function signal() return {} end
+local Instance={new=function(kind) local o={kind=kind,InputBegan=signal(),AbsolutePosition={X=6,Y=350},AbsoluteSize={X=200,Y=100}}; table.insert(created,o); return o end}
+local UDim2={fromOffset=function(x,y) return {x=x,y=y} end,new=function(...) return {...} end}
+local Vector2={}; local Color3={fromRGB=function(...) return {...} end}; local Enum={TextXAlignment={Left=1},TextYAlignment={Top=1},AutomaticSize={Y=1},UserInputType={MouseButton1='down',MouseMovement='move'}}
+local UserInputService={InputChanged=signal(),InputEnded=signal()}
+local Library={UI={ScreenGUI={},NewFont='font'},Theme={Default={Accent='purple'}}}
+function Library:AddTheme() end
+function Library:Connection(signal,fn) signal.fn=fn end
+local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('local function createHudPanel(title, x, y, onMove)', "-- Backtrack's look indicator uses a horizontal dot product"), '''
+local moved={}; local frame,header=createHudPanel('Test',0,0,function(x,y) table.insert(moved,{x,y}) end)
+header.InputBegan.fn({UserInputType='down',Position=vec(0,0)})
+UserInputService.InputChanged.fn({UserInputType='move',Position=vec(10,0)}); assert(#moved==1 and moved[1][1]==16)
+state.hudDragEnabled=false; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); clock=1; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==1)
+state.hudDragEnabled=true; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=2; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==2 and moved[2][1]==0 and moved[2][2]==350)
 ''')

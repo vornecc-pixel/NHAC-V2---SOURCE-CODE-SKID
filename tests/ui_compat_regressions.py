@@ -171,7 +171,7 @@ assert 'SectionScrolling.AbsoluteCanvasSize.Y + 4' not in source
 assert 'Name = "FeatureTooltip"' in source and 'cursorGui.DisplayOrder' in source
 assert 'local hitFeedback = Settings:Section' in source
 assert 'PlayerTab:Section({Name = "Movement", Side = "Right"' in source
-for asset in ('100854433587413', '124191426421505', '135574822636005', '105554644760301', '126424837366182', '77297696078570'):
+for asset in ('98048636112372', '110282446055291', '138293215990537', '107700628806994', '77904687373861', '113550523940690'):
     assert 'rbxassetid://' + asset in source
 print('PASS requested icons, section fitting, columns and tooltip source checks')
 
@@ -328,7 +328,7 @@ finally:
     os.unlink(path)
 assert 'Initialization stopped in ' in source and 'OVXStartupError' in source
 assert 'OVXLogoHolder' in source and 'Size = UDim2.fromScale(2.1, 2.1)' in source
-assert 'Name = "TabIconBacking"' not in source and 'Size = UDim2.fromOffset(73, 63)' in source
+assert 'Name = "TabIconBacking"' not in source and 'Size = UDim2.fromOffset(62, 62)' in source
 
 # Core grouping and section pages must be ready even when executor config APIs
 # or optional search/watermark initialization fail later in startup.
@@ -339,3 +339,10 @@ assert 'or control.OVXName' in source
 for kind in ('MultiBox', 'Dropdown', 'TextBox', 'Button'):
     assert kind + '.OVXName = Options.Name' in source
 print('PASS core organization precedes optional startup and searchable control names')
+
+# Supplied square assets use the same centered dimensions and stable ordering.
+assert 'LayoutOrder = Tab.Index' in source
+assert 'AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5)' in source
+for asset in ('98048636112372','113550523940690','110282446055291','138293215990537','107700628806994','77904687373861'):
+    assert 'rbxassetid://' + asset in source
+print('PASS supplied sidebar icons share centered square layout')

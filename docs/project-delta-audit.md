@@ -1121,3 +1121,6 @@ Added opt-in, V2 shared-HUD edge/center snap on release after a 0.75-second drag
 
 ### Pin.Reta target panel colors
 Added optional target-panel background, border, accent and glow color/size controls based on Pin.Reta, assigned to V3 and grouped under Target info. Default theme and existing transparency are preserved; health gradients retain priority when enabled. The glow is an approximation using a UIStroke instead of the source's six Drawing outlines. Focused mocks cover opt-in application, theme restoration and tier gating; live Roblox rendering and full source comparison remain unverified.
+
+### Sidebar assets and HUD drag management
+Replaced the six tab IDs with the latest supplied `rbxassetid://` values and standardized all icons to a centered 62×62 square in 64px rows, with explicit tab ordering and no extra backing. Asset-internal padding, permissions, and actual appearance need in-game verification. Added a V2 opt-out for dragging shared HUDs and the target panel, preserving enabled-by-default behavior and respecting the separate inventory-drag setting. This is a subset of Backtrack UI Management, not a complete source port.
