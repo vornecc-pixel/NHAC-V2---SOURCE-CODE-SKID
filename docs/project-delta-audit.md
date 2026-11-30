@@ -951,3 +951,21 @@ unchanged. Tracers are not evidence of server damage. Focused mocks cover
 argument shape, visibility, competing shooters, cancellation and muzzle origin;
 real Project Delta/Real 3.2.2 testing is still required. This is one additional
 mechanic and a tracer fidelity improvement, not twenty mechanics or full parity.
+
+## Backtrack inventory colors and manipulation freshness
+
+Added Backtrack's distinct stack-count and item-amount colors to the inventory
+viewer. They color the count/amount portions independently of the item name;
+section and attachment colors remain separate. RichText now escapes replicated
+item names and callsigns before rendering, including for section and attachment
+rows. These controls change display only and cannot expose unreplicated items.
+
+Manipulated-origin checks for triggerbot, projectile hooks, status indicators,
+and the short desync shot window now require the same live target and an origin
+scanned within 0.2 seconds. Module auto shoot also keeps manipulation target
+scanning active when it is the only enabled shooter. This reduces use of stale
+positions; it does not establish that shots or manipulation work in-game.
+The colors and freshness logic have focused mocks, and both standalone builds
+compile and pass regression checks. Rendering, behavior and server acceptance
+are unverified in Roblox/Real. These are two appearance options plus safety
+and fidelity fixes, not twenty independent source features or full parity.

@@ -7844,6 +7844,10 @@ local function installPositionHook()
 end
 local positionHook
 local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false, method = "Tomboy", cursor = 1}
+function manipulation.usable(part, now)
+    return not not (manipulation.enabled and part and part.Parent and manipulation.origin and manipulation.lastTarget == part
+        and manipulation.lastScan and now >= manipulation.lastScan and now - manipulation.lastScan <= 0.2)
+end
 local desync = {root = nil, humanoid = nil, real = nil, spoofed = false, frozen = nil, lastFreeze = 0, autoRotate = nil}
 local function restoreRealPosition()
     local root = desync.root
@@ -8072,7 +8076,8 @@ end
 Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics restore")
 Library:Connection(RunService.RenderStepped, restoreRealPosition, "desync visual restore")
 Library:Connection(RunService.Heartbeat, function(dt)
-    local manipShot = manipulation.enabled and manipulation.origin and os.clock() - manipulation.fireTime < 0.05
+    local now = os.clock()
+    local manipShot = manipulation.usable(manipulation.lastTarget, now) and now - manipulation.fireTime >= 0 and now - manipulation.fireTime < 0.05
     if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation and not manipShot then
         if desync.root then stopDesync() end
         return
@@ -9656,7 +9661,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target) or (state.packetAuto and state.packetAuto.enabled and manipulation.enabled)) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target) or (state.packetAuto and state.packetAuto.enabled and manipulation.enabled) or (state.moduleAuto and state.moduleAuto.enabled and manipulation.enabled)) and findAimTarget(camera) or nil
     targeting.currentTarget = part
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
@@ -9666,6 +9671,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         manipulation.lastTarget, manipulation.lastScan = part, os.clock()
         manipulation.origin = part and findManipulatedOrigin(camera, part, cached) or nil
     end
+    local usableOrigin = manipulation.usable(part, os.clock()) and manipulation.origin or nil
     -- The two status displays share one ray before camera aim runs. Shooting
     -- checks remain independent because camera position can change later.
     local frameVisibility
@@ -9680,17 +9686,17 @@ Library:Connection(RunService.RenderStepped, function(dt)
             local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
             statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
             statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
-            statusFill.Color = frameVisible() and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.lastTarget == part and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
+            statusFill.Color = frameVisible() and Color3.new(0, 1, 0) or (usableOrigin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
         end
     end
     if targeting.textStatus.enabled then
         local isVisible = frameVisible()
-        targeting.textStatus.update(camera, part, isVisible, manipulation.enabled and manipulation.lastTarget == part and manipulation.origin ~= nil)
+        targeting.textStatus.update(camera, part, isVisible, usableOrigin ~= nil)
     else targeting.textStatus.hide() end
-    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil; bulletHook.aimOriginMode = manipulation.method end
+    if bulletHook then bulletHook.origin = targeting.silent and usableOrigin or nil; bulletHook.aimOriginMode = manipulation.method end
     if instantHitHook then
         instantHitHook.target = targeting.silent and part or nil
-        instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
+        instantHitHook.origin = targeting.silent and usableOrigin or nil
         if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
     end
     if cameraAim and part and Library.UI.Faded then
@@ -9700,7 +9706,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
             Library.Flags.aim_enabled:Set(false)
         end
     end
-    local manualShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
+    local manualShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.trigger and usableOrigin ~= nil))))
     local auto = targeting.autoShoot
     local autoAllowed = auto.enabled and targeting.silent and not focused and Library.UI.Faded and not manualShoot and part and part.Parent and visibleTarget(camera, part.Parent, part)
     local autoShoot = auto.update(os.clock(), part, autoAllowed)
@@ -13357,7 +13363,7 @@ end
 local inventorySection = Visuals:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection = state.organizeSection(Visuals, inventorySection, {
     {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
-    {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color"}},
+    {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color", "item name color", "section title color", "stack color", "amount color"}},
 })
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
@@ -13366,7 +13372,8 @@ inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Call
 -- Backtrack inventory sections classified by replicated Slot attributes.
 do
     local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false, grouped = false, callsigns = false, stacks = false,
-        itemColor = Color3.fromRGB(220, 220, 220), attachmentColor = Color3.fromRGB(220, 220, 220), sectionColor = Color3.fromRGB(153, 196, 39)}
+        itemColor = Color3.fromRGB(220, 220, 220), attachmentColor = Color3.fromRGB(220, 220, 220), sectionColor = Color3.fromRGB(153, 196, 39),
+        stackColor = Color3.fromRGB(220, 220, 220), amountColor = Color3.fromRGB(220, 220, 220)}
     state.inventoryFilters = filters
     local armor = {ClothingHeadware=true, ClothingChestRig=true, ClothingGloves=true, ClothingMask=true, ClothingBackpack=true, ClothingLegArmor=true, ClothingPants=true, ClothingShirt=true}
     local misc = {EquipmentGPS=true, EquipmentCompass=true, EquipmentLighter=true, EquipmentMap=true}
@@ -13406,6 +13413,24 @@ do
                 end
             else table.insert(result, row) end
         end
+        return result
+    end
+    -- Escape replicated names before using RichText. Color only the distinct
+    -- source roles; never interpret a player's item/callsign as markup.
+    function filters.escapeText(value)
+        return (tostring(value or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"):gsub("'", "&apos;"))
+    end
+    function filters.colorText(value, color)
+        local function byte(v) return math.floor(math.clamp(v or 0, 0, 1) * 255 + 0.5) end
+        return string.format('<font color="#%02X%02X%02X">%s</font>', byte(color.R), byte(color.G), byte(color.B), filters.escapeText(value))
+    end
+    function filters.renderText(row)
+        if row.role ~= "item" or not row.displayName then return filters.escapeText(row.text) end
+        local result = filters.escapeText(string.rep("  ", row.depth or 0))
+        if row.stackCount and row.stackCount > 1 then result ..= filters.colorText("[" .. row.stackCount .. "x] ", filters.stackColor) end
+        result ..= filters.colorText(row.displayName, filters.itemColor)
+        local amount = row.totalAmount or row.amount or 1
+        if amount > 1 then result ..= filters.colorText(" x" .. tostring(amount), filters.amountColor) end
         return result
     end
     function filters.displayName(name, properties)
@@ -13449,7 +13474,7 @@ do
     inventorySection:Toggle({Name = "Group inventory sections", Flag = "inventory_group_sections", Callback = function(v) filters.grouped = v end})
     inventorySection:Toggle({Name = "Stack matching inventory items", Flag = "inventory_stacks", Callback = function(v) filters.stacks = v end})
     inventorySection:Toggle({Name = "Use item call signs", Flag = "inventory_callsigns", Callback = function(v) filters.callsigns = v end})
-    for _, spec in ipairs({{"Item name", "itemColor"}, {"Attachment", "attachmentColor"}, {"Section title", "sectionColor"}}) do
+    for _, spec in ipairs({{"Item name", "itemColor"}, {"Attachment", "attachmentColor"}, {"Section title", "sectionColor"}, {"Stack", "stackColor"}, {"Amount", "amountColor"}}) do
         local key = spec[2]
         inventorySection:Label({Message = spec[1] .. " color"}):ColorPicker({Flag = "inventory_text_" .. key, Default = filters[key], Callback = function(v) filters[key] = v end})
     end
@@ -13608,12 +13633,13 @@ local function renderInventoryRows(items, message)
             label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(40, 0), UDim2.new(1, -44, 1, 0), 1
             label.FontFace, label.TextSize, label.TextColor3 = Library.UI.NewFont, 13, Color3.fromRGB(220, 220, 220)
             label.TextXAlignment, label.TextTruncate, label.ZIndex, label.Parent = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 104, frame
+            label.RichText = true
             row = {frame = frame, icon = icon, label = label}
             inventoryRows[index] = row
         end
         row.frame.LayoutOrder, row.frame.Visible = index, true
-        row.label.Text, row.icon.Image = item.text, item.icon or ""
         local colors = state.inventoryFilters
+        row.label.Text, row.icon.Image = colors.renderText(item), item.icon or ""
         row.label.TextColor3 = item.role == "section" and colors.sectionColor or (item.role == "attachment" and colors.attachmentColor or colors.itemColor)
     end
     for index = #items + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end

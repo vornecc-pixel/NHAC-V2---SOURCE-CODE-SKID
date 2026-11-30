@@ -1512,6 +1512,10 @@ controls.inventory_group_sections(true); local rows=f.groupRows({{text='B',categ
 controls.inventory_text_itemColor('red'); controls.inventory_text_attachmentColor('green'); controls.inventory_text_sectionColor('blue'); assert(f.itemColor=='red' and f.attachmentColor=='green' and f.sectionColor=='blue')
 controls.inventory_stacks(true); local scope1,scope2={},{}; local function row(scope,amount,stackable) return {scope=scope,category='Hotbar',rawName='Ammo',depth=0,amount=amount,displayName='Ammo',text='Ammo',stackable=stackable} end
 local stacked=f.stackRows({row(scope1,5,true),row(scope1,10,true),row(scope2,3,true),row(scope1,1,false)}); assert(#stacked==3 and stacked[1].text=='[2x] Ammo (15x)' and stacked[2].text=='Ammo')
+controls.inventory_text_itemColor({R=1,G=1,B=1}); controls.inventory_text_stackColor({R=1,G=0,B=0}); controls.inventory_text_amountColor({R=0,G=1,B=0})
+local rich=f.renderText({role='item',depth=1,stackCount=2,totalAmount=15,displayName='<tag>&"'})
+assert(rich:find('#FF0000',1,true) and rich:find('#00FF00',1,true) and rich:find('&lt;tag&gt;&amp;&quot;',1,true) and not rich:find('<tag>',1,true))
+assert(f.renderText({role='attachment',text='<sight>'})=='&lt;sight&gt;')
 controls.inventory_callsigns(true); assert(f.displayName('raw',{GetAttribute=function() return 'Call Sign' end})=='Call Sign'); controls.inventory_callsigns(false); assert(f.displayName('raw',{})=='raw')
 local function attachment(name,nested) return {Name=name,Value={Name=name},IsA=function(_,c) return c=='ObjectValue' end,FindFirstChild=function(_,n) if n=='Attachments' then return nested end end} end
 local function folder(children) return {GetChildren=function() return children end} end
@@ -1993,4 +1997,10 @@ controls.module_autoshoot(true); visible=false; a.update(1); assert(times==0); v
 targeting.trigger=true; a.update(3); assert(times==1); targeting.trigger=false; state.packetAuto={enabled=true}; a.update(4); assert(times==1); state.packetAuto.enabled=false
 yieldRequire=true; a.update(5); assert(a.busy); controls.module_autoshoot(false); assert(coroutine.resume(thread)); assert(times==1 and not a.busy)
 controls.module_autoshoot(true); ammo.Parent=nil; a.update(6); assert(times==1); ammo.Parent=loaded; a.update(7); assert(times==2)
+''')
+
+run('manipulated origin freshness and target checks', "", fragment('local manipulation = {enabled = false', 'local desync = {root = nil'), '''
+local a={Parent=true}; local b={Parent=true}; manipulation.enabled=true; manipulation.origin={}; manipulation.lastTarget=a; manipulation.lastScan=10
+assert(manipulation.usable(a,10.1)); assert(not manipulation.usable(b,10.1)); assert(not manipulation.usable(a,10.21)); assert(not manipulation.usable(a,9.9))
+a.Parent=nil; assert(not manipulation.usable(a,10.1)); a.Parent=true; manipulation.enabled=false; assert(not manipulation.usable(a,10.1))
 ''')
