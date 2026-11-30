@@ -11821,6 +11821,17 @@ do
         visual:Dropdown({Name = "NPC " .. label .. " font", Flag = "npc_font_" .. key, Content = {"Shared", "UI", "System", "Plex", "Monospace"}, Default = "Shared", Callback = function(v) bot.componentFonts[key] = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
     end
     visual:Label({Message = "NPC fonts require separate NPC settings; Shared follows player text settings."})
+    -- Backtrack's player and bot health flags each have their own visibility and position.
+    bot.healthOverride, bot.healthDamagedOnly, bot.healthPosition = false, false, "Left"
+    function bot.healthPresentation(isNpc)
+        if isNpc and bot.separate and bot.healthOverride then return bot.healthDamagedOnly, bot.healthPosition end
+        return state.espHealthDamagedOnly, (state.healthOptions and state.healthOptions.position) or "Left"
+    end
+    visual:Toggle({Name = "Separate NPC health number options", Flag = "npc_health_options_enabled", Callback = function(v) bot.healthOverride = v end})
+    visual:Toggle({Name = "NPC health number when damaged only", Flag = "npc_health_options_damaged", Callback = function(v) bot.healthDamagedOnly = v end})
+    visual:Dropdown({Name = "NPC health number position", Flag = "npc_health_options_position", Content = {"Left", "Center"}, Default = "Left", Callback = function(v) bot.healthPosition = v end})
+    visual:Label({Message = "NPC health options require separate NPC settings; otherwise player settings apply."})
+
 
 end
 -- Share the replicated equipped-item and icon lookup with the preview and live ESP.
@@ -12027,11 +12038,12 @@ end
         if ctx.botColor and state.botEsp and state.botEsp.opacityFor then return state.botEsp.opacityFor(key, fallback) end
         return fallback
     end
-    local function text(ctx, key, value, x, y)
+    local function text(ctx, key, value, x, y, alignment)
         local label = ctx.object(key, "TextLabel")
         local styleKey = key
         local style = state.espStyles and state.espStyles[styleKey]
-        label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - 80, y)
+        label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - (alignment == "Right" and 160 or 80), y)
+        label.TextXAlignment = alignment == "Right" and Enum.TextXAlignment.Right or Enum.TextXAlignment.Center
         label.Text = state.formatEspCase and state.formatEspCase(value) or value
         label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, styleKey), 1 - opacityFor(ctx, styleKey, style and style.opacity or 1), state.fontSize
         local font = style and style.font or state.espFont or 0
@@ -12126,7 +12138,10 @@ end
             if state.espHealthGradient and health and health.color and styles then color = health.color(styles.healthBottom.color, styles.healthTop.color, ratio) end
             bar.BackgroundColor3, bar.Visible = color, true
         end
-        if settings.health and (not state.espHealthDamagedOnly or human.Health < human.MaxHealth) then text(ctx, "health", tostring(math.floor(human.Health)), r.x - 10, r.y + r.h * (1 - ratio)) end
+        local damagedOnly, position = state.botEsp.healthPresentation(ctx.entity.EntityType == "NPC")
+        if settings.health and (not damagedOnly or human.Health < human.MaxHealth) then
+            text(ctx, "health", tostring(math.floor(human.Health)), r.x - (position == "Center" and 5 or 8), r.y + r.h * (1 - ratio) - (state.fontSize or 14) / 2, position == "Center" and "Center" or "Right")
+        end
     end)
     register("weapon", "Weapon", function(ctx, settings)
         local weaponName = state.espWeaponName(ctx.entity.Model, ctx.entity.Player, ctx.entity.EntityType == "NPC")
@@ -15970,6 +15985,7 @@ end)()
         npc_opacity_boxFill = "npc_style_espBoxFill", npc_opacity_skeleton = "npc_style_espSkeleton",
         npc_font_name = "npc_style_names", npc_font_secondaryName = "npc_style_names",
         npc_font_distance = "npc_style_distance", npc_font_weapon = "npc_style_weapon", npc_font_health = "npc_style_health",
+        npc_health_options_enabled = "npc_style_health", npc_health_options_damaged = "npc_style_health", npc_health_options_position = "npc_style_health",
     }
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
@@ -16207,7 +16223,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"npc_font_", "npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"npc_health_options_", "npc_font_", "npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
@@ -16382,6 +16398,7 @@ Library:Init()
         ["Requires separate NPC settings; gradients and effects use their own colors."] = "npc_component_enabled",
         ["NPC opacity needs separate settings; gradients and effects keep shared opacity."] = "npc_opacity_enabled",
         ["NPC fonts require separate NPC settings; Shared follows player text settings."] = "npc_font_enabled",
+        ["NPC health options require separate NPC settings; otherwise player settings apply."] = "npc_health_options_enabled",
         ["Hold Space by default while enabled. Use a different feature hotkey to toggle the master."] = "bunnyhop",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
@@ -16695,7 +16712,8 @@ Library:Connection(RunService.RenderStepped, function()
                     local status = dataPlayer and dataPlayer:FindFirstChild("Status")
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", cfg.weapon and weaponName ~= nil
                     objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), cfg.distance
-                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
+                    local healthDamagedOnly, healthPosition = state.botEsp.healthPresentation(isNpc)
+                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not healthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
                     if (state.espVisibleOutline or state.espStyles.flagVisible.enabled or (cfg.espChams and state.chamsEffects.split)) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
                         local targetPart = character:FindFirstChild("Head") or root
                         local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
@@ -16751,8 +16769,8 @@ Library:Connection(RunService.RenderStepped, function()
                     objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
                     objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (cfg.distance and (state.fontSize + 1) or 0))
                     state.updateWeaponIcon(shapes, weaponName, boxValid, boxPos.X + boxSize.X / 2, boxPos.Y + height + 3 + (cfg.distance and (state.fontSize + 1) or 0) + (objects.weapon.Visible and (state.fontSize + 1) or 0))
-                    objects.health.Center = not not (state.healthOptions and state.healthOptions.position == "Center")
-                    objects.health.Position = state.healthOptions and state.healthOptions.position == "Center" and Vector2.new(boxPos.X - 5, boxPos.Y + height * (1 - ratio) - state.fontSize / 2) or Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
+                    objects.health.Center = healthPosition == "Center"
+                    objects.health.Position = healthPosition == "Center" and Vector2.new(boxPos.X - 5, boxPos.Y + height * (1 - ratio) - state.fontSize / 2) or Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
                     local flagOffset = 0
                     for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do
                         local flag = objects[key]
