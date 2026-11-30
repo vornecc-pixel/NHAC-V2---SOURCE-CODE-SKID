@@ -65,6 +65,8 @@ assert(Library:GetConfig()=='encoded' and captured.config_name==nil and captured
 Library:LoadConfig('encoded')
 assert(#events==5 and events[1]=='bad:bad' and events[2]=='setting:42' and events[3]=='textbox:hello')
 assert(events[4]=='a:true' and events[5]=='z:true' and warnings==1)
+events={}; Library.OVXRestrictedFlags={a_toggle=true,setting=true}; Library:LoadConfig('encoded')
+assert(#events==3 and events[1]=='bad:bad' and events[2]=='textbox:hello' and events[3]=='z:true')
 ''')
 
 run('wallbang scope', '''
@@ -131,6 +133,18 @@ function Toggle:ToggleGUI(value) self.State=value; calls+=1 end
 Toggle:Set(false); assert(calls==0)
 Toggle:Set(true); Toggle:Set(true); assert(Toggle.State and calls==1)
 Toggle:Set(false); assert(not Toggle.State and calls==2)
+''')
+
+run('restricted toggle rejects UI and hotkey activation but permits disabling', '''
+local calls=0; local Toggle={State=false, OVXVersionRestricted=true}; local ToggleMain={}
+local Library={UI={TweenSpeed=0},Objects={},Flags={}}
+function Library:TweenObject() end
+local TweenInfo={new=function() return {} end}; local Enum={EasingStyle={Exponential=1},EasingDirection={Out=1}}
+local Options={Flag='feature',Callback=function() calls+=1 end}
+''', fragment('            function Toggle:ToggleGUI(Bool)', '            function Toggle:GetName()'), '''
+Toggle:ToggleGUI(true); Toggle:ToggleGUI(); assert(not Toggle.State and calls==0)
+Toggle.OVXVersionRestricted=false; Toggle:ToggleGUI(true); assert(Toggle.State and calls==1)
+Toggle.OVXVersionRestricted=true; Toggle:ToggleGUI(false); assert(not Toggle.State and calls==2)
 ''')
 
 run("potato restore and NPC exclusion", 'local flags={}; local world={}; function world:Toggle(o) flags[o.Flag]=o.Callback end\nlocal worldState={potato=false}; local applyCalls=0; local function applyWorldSettings() applyCalls+=1 end\nlocal task={spawn=function(fn) fn() end,wait=function() end}\nlocal Enum={Material={SmoothPlastic="smooth"}}\nlocal terrain={WaterWaveSize=2,WaterWaveSpeed=3,WaterReflectance=4,WaterTransparency=0.5}\nlocal part={Name="rock",Parent=true,Material="rock",Reflectance=0.5,CastShadow=true}\nfunction part:IsA(class) return class=="BasePart" end\nfunction part:IsDescendantOf(_) return false end; function part:FindFirstAncestor(_) return nil end\nlocal decal={Name="decal",Parent=true,Transparency=0.3}\nfunction decal:IsA(class) return class=="Decal" end\nfunction decal:IsDescendantOf(_) return false end; function decal:FindFirstAncestor(_) return nil end\nlocal effect={Parent=true,Enabled=true}; function effect:IsA(c) return c=="PostEffect" end\nlocal Lighting={GetChildren=function() return {effect} end}\nlocal Workspace={Terrain=terrain,DescendantAdded={},GetDescendants=function() return {part,decal} end}\nlocal Players={GetPlayers=function() return {} end}\nlocal Library={}; function Library:Connection(signal,cb) signal.fn=cb end\n\nlocal npc={Name="body",Parent=true,Material="npc",Reflectance=0.1,CastShadow=true}\nfunction npc:IsA(c) return c=="BasePart" end\nfunction npc:IsDescendantOf(_) return false end\nfunction npc:FindFirstAncestor(name) if name=="AiZones" then return true end end\nfunction Workspace:GetDescendants() return {part,decal,npc} end\n', fragment("-- Pin.Reta potato mode", "local foliageTick = 0"), 'flags.world_potato(true); assert(worldState.potato and part.Material=="smooth" and decal.Transparency==1 and effect.Enabled==false and terrain.WaterWaveSize==0)\nflags.world_potato(false); assert(not worldState.potato and part.Material=="rock" and decal.Transparency==0.3 and effect.Enabled==true and terrain.WaterWaveSize==2)\nprint("potato map mock restoration passed")\n\nassert(npc.Material=="npc" and npc.CastShadow==true)\n')
@@ -2179,13 +2193,21 @@ name.Hiding=false; box.Hiding=false; espInfo.selectPage(2); assert(esp.OVXRow.Vi
 espInfo.selectPage(1); assert(name.OVXRow.Visible and not box.OVXRow.Visible and not Library:OVXPageAllows(box))
 ''')
 
-run('version profiles filter pages and preserve values', '''
-local function c(flag) return {OVXFlag=flag, OVXRow={Visible=true}, value=true} end
+run('version tiers gate controls and preserve unrelated defaults', '''
+local function c(flag, default)
+ local o={OVXFlag=flag, OVXRow={Visible=true}, ConfigType='toggle', OVXDefault=default or false, value=true}
+ function o:Get() return self.value end
+ function o:Set(v) if v and self.OVXVersionRestricted then return end; self.value=v end
+ return o
+end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
 local Library={OVXControls={esp,silent,manipulation,packet,unflagged}}
+local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
-''', fragment('-- Curated menu views, not separate payloads or a security boundary.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value)
+assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
+silent:Set(true); assert(not silent.value)
+Library:OVXSelectVersion('V2'); silent:Set(true); manipulation:Set(true); assert(silent.value and not manipulation.value and not packet.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); assert(silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 ''')

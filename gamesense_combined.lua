@@ -88,14 +88,14 @@ do
             intro.choosing = true
             intro.stage("Choose your version", 1)
             title.Text = "SELECT YOUR VERSION"
-            status.Text = "Curated feature views · V3 shows all integrated features"
+            status.Text = "Choose your feature set · V3 includes all integrated features"
             status.TextSize = 13
             track.Visible = false
             card.Size = UDim2.fromOffset(460, 268)
             for index, spec in ipairs({
-                {"V1", "ESSENTIAL", "Core features"},
-                {"V2", "EXPANDED", "Core + advanced"},
-                {"V3", "COMPLETE", "All integrated"},
+                {"V1", "INITIAL", "Core features"},
+                {"V2", "EXPANDED", "More features"},
+                {"V3", "PERFECT", "All integrated"},
             }) do
                 local button = Instance.new("TextButton")
                 button.Size = UDim2.fromOffset(132, 62)
@@ -359,7 +359,7 @@ do -- Library
         local keys, toggles, errors = {}, {}, {}
         for index in pairs(Config) do
             local control = Library.Flags[index]
-            if control and control.Set and index ~= "config_name" and index ~= "config_selection" and index ~= "tpkill" then
+            if control and control.Set and not (Library.OVXRestrictedFlags and Library.OVXRestrictedFlags[index]) and index ~= "config_name" and index ~= "config_selection" and index ~= "tpkill" then
                 table.insert(control.ConfigType == "toggle" and toggles or keys, index)
             end
         end
@@ -3831,6 +3831,7 @@ do -- Library
         Toggle.OVXRow = PreviewToggle
         Toggle.OVXFlag = Options.Flag
         Toggle.OVXName = Options.Name
+        Toggle.OVXDefault = Options.Default == true
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Toggle)
         --
@@ -3940,6 +3941,7 @@ do -- Library
         --
         do -- Functions
             function Toggle:ToggleGUI(Bool)
+                if Toggle.OVXVersionRestricted and (Bool == true or (Bool == nil and not Toggle.State)) then return end
                 if Bool == nil then
                     Toggle.State = not Toggle.State
                 else
@@ -5112,7 +5114,7 @@ do -- Library
             Library:Connection(Button_6.MouseButton1Down, function()
                 if Library.UI.Faded then return end
                 --
-                if Button.Hiding then return end
+                if Button.Hiding or Button.OVXVersionHidden then return end
                 --
                 Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(180, 180, 180)})
                 --
@@ -14981,14 +14983,18 @@ end)()
     end
 end)()
 
--- Curated menu views, not separate payloads or a security boundary. Hidden
--- features are still present in this integrated build and saved configs.
+-- Feature tiers share the integrated payload. Restricted controls cannot be
+-- activated through the normal toggle, hotkey, or config paths.
 ;(function()
     local v3 = {"manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)
         local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""
+        local info = control.OVXRow and Library.OVXSections and Library.OVXSections[control.OVXRow.Parent]
+        local section = info and info.name or ""
+        if section == "Landmine utility" or section == "Inventory sorting" then return 3 end
+        if section == "Vehicle utility" or section == "Traders (local only)" then return 2 end
         if flag == "" or basic[flag] then return 1 end
         for _, word in ipairs(v3) do if flag:find(word, 1, true) then return 3 end end
         for _, word in ipairs(v2) do if flag:find(word, 1, true) then return 2 end end
@@ -14997,10 +15003,21 @@ end)()
     function Library:OVXSelectVersion(version)
         local selected = ({V1=1, V2=2, V3=3})[version] or 3
         self.OVXVersion = "V" .. selected
+        self.OVXRestrictedFlags = {}
+        local masters = state.featureHotkeys and state.featureHotkeys.byFlag or {}
         for _, control in ipairs(self.OVXControls or {}) do
-            control.OVXVersionHidden = level(control) > selected
+            local restricted = level(control) > selected
+            control.OVXVersionHidden = restricted
+            if restricted and type(control.OVXFlag) == "string" then self.OVXRestrictedFlags[control.OVXFlag] = true end
+            if control.ConfigType == "toggle" then
+                -- Preserve default-on display/check options needed by core features;
+                -- masters and default-off feature switches are actively disabled.
+                local gate = restricted and (not control.OVXDefault or masters[control.OVXFlag] ~= nil)
+                control.OVXVersionRestricted = gate
+                if gate and control.Get and control.Set and control:Get() then control:Set(false) end
+            end
             if control.OVXRow then
-                control.OVXRow.Visible = not control.OVXVersionHidden and not control.Hiding and (not self.OVXPageAllows or self:OVXPageAllows(control))
+                control.OVXRow.Visible = not restricted and not control.Hiding and (not self.OVXPageAllows or self:OVXPageAllows(control))
             end
         end
     end
