@@ -1,5 +1,7 @@
 # Project Delta integration audit
 
+> **Current removal:** Character fly, bunnyhop, long jump, jump-height and gravity overrides have been removed from the active payload and generated UI in every tier. Earlier sections below are historical and may describe those former features. Camera-only freecam, speed, no-fall and other movement/desync features remain and are not claimed to be undetectable. Previously injected versions must be unloaded or the game rejoined.
+
 This is an implementation inventory, not a claim of runtime compatibility.
 The source references are the user's supplied `pin.reta.txt`,
 `backtrack_v1.7c.txt`, and Gamesense UI attachment. Roblox, Project Delta,
@@ -1238,3 +1240,6 @@ Compared Pin.Reta and Tomboy R15 skeleton links and Backtrack’s R6/R15 body-ch
 - Compared Backtrack separate NPC/player ESP settings with inspected Pin.Reta and Tomboy shared-renderer paths. Added opt-in V3 flat NPC component colors to the existing renderer and preview; prior single NPC color remains default. Colors are grouped under the corresponding NPC feature options. Gradients, effects and several other style properties remain shared; full NPC styling parity and live rendering are not established. Mocks exercise callbacks, fallback, renderer, preview, section grouping and tier gating.
 
 - Compared Backtrack category-specific ESP alpha with Pin.Reta transparency and Tomboy colorpicker alpha. Added V3 opt-in NPC flat component opacity for text, box/fill and skeleton to the existing live and preview renderers; shared behavior remains default. Gradient, outline, icon, chams and effect opacity remain shared. Mocks exercise zero, fallback, player isolation, preview and grouping; live rendering is unverified.
+
+- Removed active character fly, bunnyhop, long jump, jump-height and gravity overrides across all tiers, including controls, callbacks, runtime, hotkeys, UI routing and tier metadata. Existing configs skip unknown flags. Camera-only freecam and other potentially detectable movement/desync features remain; no undetectability claim. Unload prior injections or rejoin to stop old copies. Mocks and source assertions cover removal and retained movement; live Roblox remains unverified.
+- Compared Backtrack's independent NPC text fonts against shared Pin.Reta/Tomboy fonts; added opt-in V3 NPC per-component fonts using shared live/preview settings, with Shared fallback and unchanged defaults. GUI preview font mapping remains approximate; tests cover tier and lifecycle, not live rendering.

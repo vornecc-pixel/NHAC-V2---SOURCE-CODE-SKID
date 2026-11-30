@@ -8010,14 +8010,14 @@ local state = {
     espBoxFill = false, espBoxOutline = false, espBoxAlpha = 1, espFillAlpha = 0.5,
     espHealthBar = false, espHealthThickness = 2, espChamsVisible = false, espChamsAlpha = 0.6, espRealName = false,
     inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5, inventoryScale = 1, inventorySpacing = 1,
-    speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
-    fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
+    speedEnabled = false, walkSpeed = 18.2, fovEnabled = false,
+    noFall = false, walkWater = false,
     inventoryFull = false, inventoryValue = false, inventoryTarget = "Auto target", screenEffects = false,
     viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
     customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
     aaEnabled = false, aaMode = "Reverse", aaYaw = 0, aaPitch = 0, aaOffset = false, aaOffsetRadius = 5,
     ghostEnabled = false, ghostColor = Color3.fromRGB(153, 196, 39), ghostTransparency = 0.4,
-    bunnyPower = 22, fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
+    fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
 }
 -- Organize controls without changing their flags, callbacks or saved configs.
 -- Label controls are routed by their visible name; other controls use flags.
@@ -8648,7 +8648,6 @@ Library:Connection(RunService.Heartbeat, function(dt)
         if desync.root then stopDesync() end
         return
     end
-    if state.fly then stopDesync(); return end
     local character = Client.Character
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -8709,7 +8708,7 @@ Library:Connection(RunService.Heartbeat, function(dt)
 end, "experimental desync")
 local lastTilt = 0
 Library:Connection(RunService.Heartbeat, function()
-    if not state.aaEnabled or state.fly or os.clock() - lastTilt < 0.1 then return end
+    if not state.aaEnabled or os.clock() - lastTilt < 0.1 then return end
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     local remote = remotes and remotes:FindFirstChild("UpdateTilt")
     if remote and remote:IsA("RemoteEvent") then
@@ -10818,8 +10817,8 @@ tpSection:Toggle({Name = "TP kill (5 seconds)", Flag = "tpkill", Callback = func
     local character, camera = Client.Character, Workspace.CurrentCamera
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or (state.peek and state.peek.active) then
-        warn("[gamesense] Disable fly, anti-aim, transform spoofers, fake lag, manipulation and peeking before TP kill")
+    if state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or (state.peek and state.peek.active) then
+        warn("[gamesense] Disable anti-aim, transform spoofers, fake lag, manipulation and peeking before TP kill")
         Library.Flags.tpkill:Set(false); return
     end
     if os.clock() - tpKill.lastUsed < 5 or not root or not humanoid or humanoid.Health <= 0 or not camera then
@@ -10852,7 +10851,7 @@ Library:Connection(RunService.Heartbeat, function()
     if tpKill.active then
         local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
         local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
-        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled then
+        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled then
             Library.Flags.tpkill:Set(false)
             return
         end
@@ -10878,7 +10877,7 @@ end, "timed teleport aiming")
 if Library then Library.OVXStage = "movement" end
 local movement = PlayerTab:Section({Name = "Movement", Side = "Right", Fill = true})
 movement = state.organizeSection(PlayerTab, movement, {
-    {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
+    {name = "Movement: water and safety", side = "Left", patterns = {"water", "drown", "fall damage", "no_fall"}},
     {name = "Combat peeks", side = "Right", tab = Combat, patterns = {"peek"}},
     {name = "Movement: resolver", side = "Right", patterns = {"ug_", "underground"}},
     {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
@@ -10896,11 +10895,9 @@ movement:Toggle({Name = "Speed", Flag = "move_speed", Callback = function(v)
     if not v then restoreWalkSpeed() end
 end})
 movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
-movement:Toggle({Name = "Bunnyhop (hold Space)", Flag = "bunnyhop", Callback = function(v) state.bunnyhop = v end})
-movement:Slider({Name = "Bunnyhop jump power", Flag = "bunnyhop_power", Min = 1, Max = 28, Default = 22, Callback = function(v) state.bunnyPower = v end})
 -- Backtrack movement properties: capture and restore the most recent outside value.
 do
-    local runtime = {jump = false, jumpHeight = 3, slope = false, slopeAngle = 89, gravity = false, gravityValue = Workspace.Gravity, saved = setmetatable({}, {__mode = "k"})}
+    local runtime = {slope = false, slopeAngle = 89, saved = setmetatable({}, {__mode = "k"})}
     state.extraMovement = runtime
     function runtime.property(object, property, enabled, value)
         if not object then return end
@@ -10926,60 +10923,18 @@ do
             end
         end
         if humanoid then
-            runtime.property(humanoid, "JumpHeight", runtime.jump, runtime.jumpHeight)
             runtime.property(humanoid, "MaxSlopeAngle", runtime.slope, runtime.slopeAngle)
         end
-        runtime.property(Workspace, "Gravity", runtime.gravity, runtime.gravityValue)
     end
     function runtime.clear()
         for object, bucket in pairs(runtime.saved) do
             for property in pairs(bucket) do pcall(runtime.property, object, property, false) end
         end
     end
-    movement:Toggle({Name = "Jump height override", Flag = "move_jump_height", Callback = function(v) runtime.jump = v; runtime.update() end})
-    movement:Slider({Name = "Jump height", Flag = "move_jump_value", Min = 0.1, Max = 20, Decimal = 0.1, Default = 3, Callback = function(v) runtime.jumpHeight = v; runtime.update() end})
-    movement:Toggle({Name = "Gravity override", Flag = "move_gravity", Callback = function(v) runtime.gravity = v; runtime.update() end})
-    movement:Slider({Name = "Gravity", Flag = "move_gravity_value", Min = 1, Max = 300, Default = math.clamp(Workspace.Gravity, 1, 300), Callback = function(v) runtime.gravityValue = v; runtime.update() end})
     movement:Toggle({Name = "Max slope override", Flag = "move_slope", Callback = function(v) runtime.slope = v; runtime.update() end})
     movement:Slider({Name = "Max slope angle", Flag = "move_slope_value", Min = 1, Max = 89, Default = 89, Callback = function(v) runtime.slopeAngle = v; runtime.update() end})
     Library:Connection(RunService.Heartbeat, function() runtime.update() end, "extra movement properties")
 end
--- Backtrack long jump uses a mass-scaled impulse and an independent cooldown.
-do
-    local jump = {enabled = false, forward = 8, upward = 1.5, cooldown = 1, last = -math.huge, key = Enum.KeyCode.J}
-    state.longJump = jump
-    function jump.fire(now)
-        if not jump.enabled or now - jump.last < jump.cooldown then return false end
-        local character = Client.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not humanoid or humanoid.Health <= 0 or not root then return false end
-        local direction = humanoid.MoveDirection
-        if direction.Magnitude == 0 then direction = root.CFrame.LookVector end
-        if direction.Magnitude == 0 then return false end
-        local ok = pcall(function()
-            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-            root:ApplyImpulse(direction.Unit * jump.forward * root.AssemblyMass * 5 + Vector3.new(0, jump.upward * root.AssemblyMass, 0))
-        end)
-        if ok then jump.last = now end
-        return ok
-    end
-    movement:Toggle({Name = "Long jump", Flag = "long_jump", Callback = function(v) jump.enabled = v end})
-    movement:Slider({Name = "Long jump forward force", Flag = "long_jump_forward", Min = 1, Max = 15, Decimal = 0.1, Default = 8, Callback = function(v) jump.forward = v end})
-    movement:Slider({Name = "Long jump upward force", Flag = "long_jump_up", Min = 0, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) jump.upward = v end})
-    movement:Slider({Name = "Long jump cooldown", Flag = "long_jump_cooldown", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) jump.cooldown = v end})
-    movement:Label({Message = "Long jump key (press)"}):Keybind({Default = Enum.KeyCode.J, UseMode = false, Flag = "long_jump_key", Callback = function(key) jump.key = key end})
-    Library:Connection(UserInputService.InputBegan, function(input, processed)
-        if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == jump.key then jump.fire(os.clock()) end
-    end, "long jump input")
-end
-movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
-movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
-movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
--- Backtrack's fly speed multiplier and downward LeftShift option, while
--- preserving Pin.Reta's default LeftControl input.
-movement:Slider({Name = "Fly speed multiplier", Flag = "fly_multiplier", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.flyMultiplier = v end})
-movement:Dropdown({Name = "Fly descend key", Flag = "fly_descend_key", Content = {"LeftControl", "LeftShift"}, Default = "LeftControl", Callback = function(v) state.flyDescendKey = v end})
 movement:Toggle({Name = "No fall damage", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
 do
@@ -11372,7 +11327,7 @@ movement:Slider({Name = "Underground hold timeout", Flag = "ug_limit_timeout", M
 Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
     local held = UserInputService:IsKeyDown(Enum.KeyCode.X)
-    local eligible = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox()
+    local eligible = underground.enabled and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox()
     local allowed = underground.holdAllowed(now, held, eligible)
     if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
     if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
@@ -11433,7 +11388,7 @@ do
     movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
     movement:Label({Message = "Peek moves your character; may be rejected or unsafe"})
     Library:Connection(RunService.Heartbeat, function()
-        local blocked = state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
+        local blocked = state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
         peek.update(os.clock(), UserInputService:IsKeyDown(peek.skyKey), UserInputService:IsKeyDown(peek.targetKey), blocked)
     end, "peek pulses")
 end
@@ -11515,7 +11470,7 @@ function thirdPerson.update()
     if thirdPerson.mouseSaved == nil then thirdPerson.mouseSaved = UserInputService.MouseBehavior end
     UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
     -- Avoid fighting transform-owning options and skip vertical look vectors.
-    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
+    if root and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
         local look = camera.CFrame.LookVector
         local horizontal = Vector3.new(look.X, 0, look.Z)
         if horizontal.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + horizontal) end
@@ -11670,17 +11625,6 @@ Library:Connection(RunService.Heartbeat, function()
     freecam.ensureFocus()
     if Library.Flags.freecam_stream and Library.Flags.freecam_stream:Get() and not freecam.stream then Library.Flags.freecam_stream:Set(false) end
 end, "free camera ghost and streaming")
-local lastBunnyHop = 0
-Library:Connection(RunService.Heartbeat, function()
-    if not state.bunnyhop or UserInputService:GetFocusedTextBox() or not UserInputService:IsKeyDown(Enum.KeyCode.Space) or os.clock() - lastBunnyHop < 0.5 then return end
-    local character = Client.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if root and humanoid and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
-        root.AssemblyLinearVelocity = Vector3.new(0, state.bunnyPower, 0)
-        lastBunnyHop = os.clock()
-    end
-end, "Pin.Reta bunnyhop")
 local waterPlatform
 local waterRayParams = RaycastParams.new()
 waterRayParams.FilterType = Enum.RaycastFilterType.Include
@@ -11693,25 +11637,6 @@ Library:Connection(RunService.Heartbeat, function(dt)
     local character = Client.Character
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    local camera = Workspace.CurrentCamera
-    if state.fly and root and humanoid and humanoid.Health > 0 and camera then
-        local look = camera.CFrame.LookVector
-        local forward = Vector3.new(look.X, 0, look.Z)
-        local direction = Vector3.zero
-        if not UserInputService:GetFocusedTextBox() then
-            if UserInputService:IsKeyDown(Enum.KeyCode.W) then direction += forward end
-            if UserInputService:IsKeyDown(Enum.KeyCode.S) then direction -= forward end
-            if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction += Vector3.new(-forward.Z, 0, forward.X) end
-            if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction += Vector3.new(forward.Z, 0, -forward.X) end
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
-            if UserInputService:IsKeyDown(Enum.KeyCode[state.flyDescendKey or "LeftControl"]) then direction -= Vector3.yAxis end
-        end
-        if direction.Magnitude > 0 then direction = direction.Unit end
-        root.CFrame += Vector3.new(direction.X * state.flySpeed, direction.Y * state.flyVerticalSpeed, direction.Z * state.flySpeed) * (state.flyMultiplier or 1) * dt
-        for _, part in ipairs(character:GetDescendants()) do
-            if part:IsA("BasePart") then part.AssemblyLinearVelocity = Vector3.zero end
-        end
-    end
     if state.noFall and root and humanoid and humanoid:GetState() == Enum.HumanoidStateType.Freefall and root.AssemblyLinearVelocity.Y < -12.5 then
         humanoid:ChangeState(Enum.HumanoidStateType.Landed)
     end
@@ -11861,6 +11786,18 @@ do
         visual:Slider({Name = "NPC " .. label .. " opacity", Flag = "npc_opacity_" .. key, Min = 0, Max = 100, Default = default, Ending = "%", Callback = function(v) bot.componentOpacity[key] = v / 100 end})
     end
     visual:Label({Message = "NPC opacity needs separate settings; gradients and effects keep shared opacity."})
+    bot.componentFonts, bot.useComponentFonts = {}, false
+    function bot.fontFor(key, fallback)
+        local value = bot.separate and bot.useComponentFonts and bot.componentFonts[key]
+        if value == nil or value == false then return fallback end
+        return value
+    end
+    visual:Toggle({Name = "Separate NPC component fonts", Flag = "npc_font_enabled", Callback = function(v) bot.useComponentFonts = v end})
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Dropdown({Name = "NPC " .. label .. " font", Flag = "npc_font_" .. key, Content = {"Shared", "UI", "System", "Plex", "Monospace"}, Default = "Shared", Callback = function(v) bot.componentFonts[key] = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
+    end
+    visual:Label({Message = "NPC fonts require separate NPC settings; Shared follows player text settings."})
 
 end
 -- Share the replicated equipped-item and icon lookup with the preview and live ESP.
@@ -12075,6 +12012,7 @@ end
         label.Text = state.formatEspCase and state.formatEspCase(value) or value
         label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, styleKey), 1 - opacityFor(ctx, styleKey, style and style.opacity or 1), state.fontSize
         local font = style and style.font or state.espFont or 0
+        if ctx.botColor and state.botEsp and state.botEsp.fontFor then font = state.botEsp.fontFor(styleKey, font) end
         label.Font = ({[0] = Enum.Font.SourceSans, [1] = Enum.Font.Arial, [2] = Enum.Font.Code, [3] = Enum.Font.Code})[font] or Enum.Font.SourceSans
         label.TextStrokeTransparency, label.TextStrokeColor3 = ctx.settings.outline and style and style.outline and 0 or 1, style and style.outlineColor or Color3.new()
         label.Visible = true
@@ -15756,7 +15694,7 @@ if Library then Library.OVXStage = "interface organization" end
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
     section = state.organizeSection(Settings, section, {
         {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
-        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_fly", "feature_key_mode_fly", "feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
+        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_move_", "feature_key_mode_move_", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
     })
     local binds = {entries = {}, held = {}, pressed = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
@@ -15765,17 +15703,17 @@ if Library then Library.OVXStage = "interface organization" end
         {"Camera aim", "aim_enabled"}, {"Silent aim", "silent_aim"}, {"Auto shoot", "auto_shoot"}, {"Triggerbot", "triggerbot"},
         {"Manipulation", "aim_manipulation"}, {"Anti-aim", "aa_enabled"}, {"Fake lag", "fake_lag"},
         {"Position spoofer", "transform_position"}, {"Rotation spoofer", "transform_rotation"}, {"Speed", "move_speed"},
-        {"Fly", "fly"}, {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
+        {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
         {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
         {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
         {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
-        {"Bunnyhop", "bunnyhop"}, {"Jump height", "move_jump_height"}, {"Gravity", "move_gravity"}, {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
+        {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
         {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
         {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
         {"Module auto shoot", "module_autoshoot"}, {"Packet auto shoot", "packet_autoshoot"}, {"TP kill", "tpkill"},
-        {"Long jump", "long_jump"}, {"Multi use", "multi_use"}, {"Underground resolver", "ug_resolver"},
+        {"Multi use", "multi_use"}, {"Underground resolver", "ug_resolver"},
         {"Sky peek", "sky_peek"}, {"Target peek", "target_peek"}, {"Custom pitch", "custom_pitch"},
         {"Custom animation", "custom_animation"}, {"Viewmodel offset", "vm_enabled"}, {"Viewmodel highlight", "vm_highlight"},
         {"Self chams", "self_chams"}, {"Interface removals", "ui_removals_enabled"}, {"Hit sound", "hitsound_enabled"},
@@ -16007,6 +15945,8 @@ end)()
         npc_opacity_distance = "npc_style_distance", npc_opacity_weapon = "npc_style_weapon",
         npc_opacity_health = "npc_style_health", npc_opacity_box = "npc_style_espBox",
         npc_opacity_boxFill = "npc_style_espBoxFill", npc_opacity_skeleton = "npc_style_espSkeleton",
+        npc_font_name = "npc_style_names", npc_font_secondaryName = "npc_style_names",
+        npc_font_distance = "npc_style_distance", npc_font_weapon = "npc_style_weapon", npc_font_health = "npc_style_health",
     }
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
@@ -16083,14 +16023,14 @@ end)()
         target_info = {"target_info_", "target_health_"}, target_status = {"target_status_"},
         target_line = {"target_line_"}, inventory_view = {"inventory_"}, finder_enabled = {"finder_"},
         bullet_tracer = {"tracer_", "bullet_tracer_"}, packet_tracer = {"packet_tracer_"}, shot_impact = {"shot_impact_"},
-        bunnyhop = {"bunnyhop_"}, move_jump_height = {"move_jump_value"}, move_gravity = {"move_gravity_"}, move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
+        move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
         transform_position = {"transform_x", "transform_y", "transform_z"}, transform_rotation = {"transform_pitch", "transform_yaw", "transform_roll", "transform_spin_"},
-        freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_", "walk_speed"},
+        freecam = {"freecam_"}, third_person = {"third_person_"}, move_speed = {"move_speed_", "walk_speed"},
         aim_manipulation = {"manipulation_", "aim_manipulation_", "trigger_manipulation"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
         aa_enabled = {"aa_"}, auto_shoot = {"auto_shoot_"}, triggerbot = {"triggerbot_"},
         module_autoshoot = {"module_"}, packet_autoshoot = {"packet_"}, tpkill = {"tpkill_"},
         gun_double_tap = {"gun_double_tap_"}, pickup_aura = {"pickup_aura_"},
-        long_jump = {"long_jump_"}, multi_use = {"multi_use_"}, ug_resolver = {"ug_"},
+        multi_use = {"multi_use_"}, ug_resolver = {"ug_"},
         sky_peek = {"sky_peek_"}, target_peek = {"target_peek_"}, custom_pitch = {"custom_pitch_"},
         custom_animation = {"custom_animation_"}, vm_enabled = {"vm_x", "vm_y", "vm_z"},
         vm_highlight = {"vm_highlight_"}, self_chams = {"self_"}, ui_removals_enabled = {"ui_removals_"},
@@ -16138,7 +16078,6 @@ end)()
     local pages = {
         ["Targeting (hold right mouse)"] = {"Aim", "Silent aim", "Trigger", "TP kill", "Auto shoot", "Visuals"},
         ["Player ESP"] = {"General", "Style"},
-        ["Movement"] = {"Movement", "Jump"},
         ["Weapon settings"] = {"Weapons", "Springs"},
         ["Inventory viewer"] = {"Contents", "Appearance", "Finder"},
         ["World ESP"] = {"General", "Corpses", "Items", "Vehicles", "Exits", "Helicopters"},
@@ -16155,8 +16094,6 @@ end)()
         elseif section == "Player ESP" then
             if flag == "esp" then return 0 end -- master is available on both pages
             if flag:match("^esp_box") or flag:match("^esp_fill") or flag:match("^esp_gradient") or flag:match("^esp_chams") or flag:match("^esp_health_") or flag:match("^esp_body_") or flag:match("^esp_material_chams") then return 2 end
-        elseif section == "Movement" then
-            if flag:match("^bunnyhop") or flag:match("^long_jump") or flag:match("^move_jump") then return 2 end
         elseif section == "Weapon settings" then
             if flag:match("^gun_spring") or flag == "gun_no_recoil" or flag == "gun_no_bob" or flag == "gun_no_obstruction" then return 2 end
         elseif section == "World ESP" then
@@ -16247,8 +16184,8 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v3 = {"npc_font_", "npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
     local basic = {
@@ -16261,7 +16198,7 @@ end)()
         npc_esp=true, npc_separate=true, npc_style_names=true, npc_style_distance=true, npc_style_health=true,
         npc_style_weapon=true, npc_style_outline=true, npc_style_espbox=true, npc_style_espboxoutline=true,
         npc_style_esphealthbar=true, npc_style_espskeleton=true, npc_style_color=true,
-        move_speed=true, walk_speed=true, bunnyhop=true, bunnyhop_power=true,
+        move_speed=true, walk_speed=true,
         crosshair=true, crosshair_color=true, crosshair_outline=true, crosshair_dot=true,
         crosshair_gap=true, crosshair_radius=true, crosshair_thickness=true,
         watermark=true, watermark_text=true, watermark_fields=true, theme_accent=true, animation_speed=true,
@@ -16421,6 +16358,7 @@ Library:Init()
         ["Separate NPC range overrides infinite range for NPCs only."] = "npc_range_enabled",
         ["Requires separate NPC settings; gradients and effects use their own colors."] = "npc_component_enabled",
         ["NPC opacity needs separate settings; gradients and effects keep shared opacity."] = "npc_opacity_enabled",
+        ["NPC fonts require separate NPC settings; Shared follows player text settings."] = "npc_font_enabled",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
     local tip = Library:CreateObject("TextLabel", {
@@ -16761,7 +16699,9 @@ Library:Connection(RunService.RenderStepped, function()
                         if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
                         local style = state.espStyles[key]
                         obj.Color, obj.Transparency = botColor and state.botEsp.colorFor(key, botColor) or state.espColor(key), botColor and state.botEsp.opacityFor(key, style.opacity) or style.opacity
-                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, style.font ~= nil and style.font or state.espFont
+                        local font = style.font ~= nil and style.font or state.espFont
+                        if botColor then font = state.botEsp.fontFor(key, font) end
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, font
                         -- Some Drawing implementations do not expose OutlineColor.
                         pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
                     end

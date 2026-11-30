@@ -52,7 +52,7 @@ run('config ordering and failures', '''
 local events, captured = {}, nil
 local HttpService = {}
 function HttpService:JSONEncode(config) captured=config; return 'encoded' end
-function HttpService:JSONDecode(_) return {z_toggle=true, a_toggle=true, setting=42, textbox='hello', bad='bad', config_name='wrong', tpkill=true} end
+function HttpService:JSONDecode(_) return {z_toggle=true, a_toggle=true, setting=42, textbox='hello', bad='bad', config_name='wrong', tpkill=true, fly=true, bunnyhop=true, long_jump=true, move_gravity=true, move_jump_height=true} end
 local function control(name, toggle, throws)
     return {ConfigType=toggle and 'toggle' or nil, Get=function() return name end,
         Set=function(_, value) table.insert(events, name .. ':' .. tostring(value)); if throws then error('test error') end end}
@@ -597,7 +597,7 @@ children={bot}; r.update(); state.npcs=false; r.update(); assert(#added==2 and #
 
 run('independent NPC ESP controls', '''
 local Color3={fromRGB=function(...) return {...} end}; local state={botEsp={}}; local controls={}
-local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 ''', fragment('do\n    local bot = state.botEsp\n    bot.settings =', '\n-- A local, illustrative preview:'), '''
 assert(state.botEsp.settings.names and not state.botEsp.settings.espBox)
 controls.npc_separate(true); controls.npc_style_espBox(true); assert(state.botEsp.separate and state.botEsp.settings.espBox)
@@ -610,6 +610,7 @@ assert(bot.colorFor('name','base')=='npcName' and bot.colorFor('box','base')=='n
 controls.npc_separate(false); assert(bot.colorFor('name','base')=='base'); controls.npc_separate(true); controls.npc_component_enabled(false); assert(bot.colorFor('name','base')=='base')
 assert(bot.opacityFor('name',0.7)==0.7); controls.npc_opacity_name(0); controls.npc_opacity_boxFill(20); controls.npc_opacity_enabled(true); assert(bot.opacityFor('name',0.7)==0 and bot.opacityFor('boxFill',0.5)==0.2 and bot.opacityFor('unknown',0.6)==0.6)
 controls.npc_separate(false); assert(bot.opacityFor('name',0.7)==0.7); controls.npc_separate(true); controls.npc_opacity_enabled(false); assert(bot.opacityFor('name',0.7)==0.7)
+assert(bot.fontFor('name',2)==2); controls.npc_font_name('UI'); controls.npc_font_enabled(true); assert(bot.fontFor('name',2)==0 and bot.fontFor('weapon',2)==2); controls.npc_font_name('Plex'); assert(bot.fontFor('name',0)==2); controls.npc_separate(false); assert(bot.fontFor('name',3)==3); controls.npc_separate(true); controls.npc_font_name('Shared'); assert(bot.fontFor('name',3)==3)
 ''')
 
 run('ESP weapon icon visibility and source lookup', '''
@@ -631,32 +632,15 @@ state.espWeaponIconPixelated=true; state.updateWeaponIcon(shapes,'Rifle',true,10
 state.updateWeaponIcon(shapes,'Missing',true,0,0); assert(not shapes.weaponIcon.Visible)
 ''')
 
-run('movement property restoration and respawn', '''
-local state={}; local Workspace={Gravity=196}; local hum={JumpHeight=7,MaxSlopeAngle=45}; local character={FindFirstChildOfClass=function() return hum end}; local Client={Character=character}
+run('remaining slope override restores external values and respawns', """
+local state={}; local Workspace={}; local hum={MaxSlopeAngle=45}; local character={FindFirstChildOfClass=function() return hum end}; local Client={Character=character}
 local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end}
 local Library={Connection=function() end}; local RunService={Heartbeat={}}
-''', fragment('-- Backtrack movement properties:', '\n-- Backtrack long jump'), '''
-local r=state.extraMovement; controls.move_jump_height(true); controls.move_slope(true); controls.move_gravity(true)
-assert(hum.JumpHeight==3 and hum.MaxSlopeAngle==89 and Workspace.Gravity==196)
-controls.move_gravity_value(80); hum.JumpHeight=9; r.update(); assert(hum.JumpHeight==3)
-local old=hum; hum={JumpHeight=4,MaxSlopeAngle=40}; r.update(); assert(old.JumpHeight==9 and old.MaxSlopeAngle==45 and hum.JumpHeight==3)
-hum.MaxSlopeAngle=12; controls.move_slope(false); assert(hum.MaxSlopeAngle==12)
-r.clear(); assert(hum.JumpHeight==4 and Workspace.Gravity==196 and next(r.saved)==nil)
-''')
-
-run('Backtrack long jump impulse and cooldown', '''
-local state={}; local Enum={KeyCode={J='J'},HumanoidStateType={Jumping='jump'}}
-local mt={}; mt.__index=function(a,k) if k=='Magnitude' then return math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z) elseif k=='Unit' then local m=a.Magnitude; return setmetatable({x=a.x/m,y=a.y/m,z=a.z/m},mt) end end
-mt.__mul=function(a,b) return setmetatable({x=a.x*b,y=a.y*b,z=a.z*b},mt) end; mt.__add=function(a,b) return setmetatable({x=a.x+b.x,y=a.y+b.y,z=a.z+b.z},mt) end
-local Vector3={new=function(x,y,z) return setmetatable({x=x,y=y,z=z},mt) end}
-local h={Health=100,MoveDirection=Vector3.new(0,0,0),ChangeState=function(self,s) self.last=s end}; local root={CFrame={LookVector=Vector3.new(0,0,1)},AssemblyMass=2,ApplyImpulse=function(self,v) self.impulse=v end}
-local Client={Character={FindFirstChildOfClass=function() return h end,FindFirstChild=function() return root end}}
-local controls={}; local movement={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {Keybind=function() end} end}
-local Library={Connection=function() end}; local UserInputService={InputBegan={}}
-''', fragment('-- Backtrack long jump', '\nmovement:Toggle({Name = "Fly"'), '''
-local j=state.longJump; assert(not j.fire(0)); controls.long_jump(true); assert(j.fire(0)); assert(root.impulse.z==80 and root.impulse.y==3 and h.last=='jump')
-assert(not j.fire(0.5)); assert(j.fire(1)); h.Health=0; assert(not j.fire(3))
-''')
+""", fragment('-- Backtrack movement properties:', '\nmovement:Toggle({Name = "No fall damage"'), """
+local r=state.extraMovement; controls.move_slope(true); assert(hum.MaxSlopeAngle==89)
+hum.MaxSlopeAngle=12; r.update(); local old=hum; hum={MaxSlopeAngle=40}; r.update(); assert(old.MaxSlopeAngle==12 and hum.MaxSlopeAngle==89)
+controls.move_slope(false); assert(hum.MaxSlopeAngle==40); r.clear(); assert(next(r.saved)==nil)
+""")
 
 run('water physics state restoration', '''
 local state={}; local Enum={HumanoidStateType={Swimming='swim'}}
@@ -723,10 +707,11 @@ state.botEsp.rangeEnabled=true; state.botEsp.range=5; state.infiniteRange=true; 
 state.botEsp.range=10; renderCallback(); assert(npcObjects.name.Visible and a.name.Visible)
 state.botEsp.rangeEnabled=false; state.infiniteRange=false; state.maxDistance=5; renderCallback(); assert(not npcObjects.name.Visible and not a.name.Visible)
 state.infiniteRange=true; renderCallback(); assert(npcObjects.name.Visible and a.name.Visible)
-state.botEsp.separate=true; state.botEsp.settings=state; state.botEsp.color='baseNpc'; state.botEsp.opacityFor=function(_,fallback) return fallback end; state.botEsp.colorFor=function(key,fallback) return ({name='npcName',box='npcBox',skeleton='npcSkeleton'})[key] or fallback end
+state.botEsp.separate=true; state.botEsp.settings=state; state.botEsp.color='baseNpc'; state.botEsp.opacityFor=function(_,fallback) return fallback end; state.botEsp.fontFor=function(_,fallback) return fallback end; state.botEsp.colorFor=function(key,fallback) return ({name='npcName',box='npcBox',skeleton='npcSkeleton'})[key] or fallback end
 state.espSkeleton=true; renderCallback(); assert(npcObjects.name.Color=='npcName' and playerShapes[npc].box.Color=='npcBox' and playerShapes[npc].lines[1].Color=='npcSkeleton' and a.name.Color=='color')
 state.botEsp.opacityFor=function(key,fallback) return ({name=0,box=0.3,boxFill=0.2,skeleton=0.4})[key] or fallback end; renderCallback(); assert(npcObjects.name.Transparency==0 and playerShapes[npc].box.Transparency==0.3 and playerShapes[npc].boxFill.Transparency==0.2 and playerShapes[npc].lines[1].Transparency==0.4 and a.name.Transparency==1)
 state.botEsp.opacityFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Transparency==1 and playerShapes[npc].box.Transparency==1)
+state.botEsp.fontFor=function(key,fallback) return key=='name' and 2 or fallback end; renderCallback(); assert(npcObjects.name.Font==2 and a.name.Font==0); state.botEsp.fontFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Font==0)
 state.botEsp.colorFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Color=='baseNpc' and playerShapes[npc].box.Color=='baseNpc')
 overlay[npc]=nil; playerShapes[npc]=nil
 local cleaned=0; state.boxChams={clear=function() cleaned+=1 end}; Workspace.CurrentCamera=nil; renderCallback(); assert(cleaned==2)
@@ -1758,7 +1743,7 @@ local function flag(initial)
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
-local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==63); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
 controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false)
@@ -1829,19 +1814,6 @@ local packs={FindFirstChild=function(_,n) return n=='Rifle' and weapon or nil en
 local ReplicatedStorage={FindFirstChild=function(_,n) return n=='SkinPacks' and packs or nil end}
 ''', fragment('local function findSkinDefinition(', 'local function applySelectedSkin('), '''
 assert(findSkinDefinition('Rifle','Blue')==skin and findSkinDefinition('Rifle','Missing')==nil)
-''')
-
-run('fly multiplier and alternate descend input', '''
-local mt={}; mt.__index=function(v,k) if k=='Magnitude' then return math.sqrt(v.X*v.X+v.Y*v.Y+v.Z*v.Z) elseif k=='Unit' then local n=math.sqrt(v.X*v.X+v.Y*v.Y+v.Z*v.Z); return setmetatable({X=v.X/n,Y=v.Y/n,Z=v.Z/n},mt) end end
-mt.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y,Z=a.Z+b.Z},mt) end; mt.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Z=a.Z-b.Z},mt) end; mt.__mul=function(a,n) return setmetatable({X=a.X*n,Y=a.Y*n,Z=a.Z*n},mt) end
-local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},mt) end}; Vector3.zero=Vector3.new(0,0,0); Vector3.yAxis=Vector3.new(0,1,0)
-local Enum={KeyCode={W='W',S='S',D='D',A='A',Space='Space',LeftControl='Ctrl',LeftShift='Shift'}}; local pressed={Shift=true}
-local UserInputService={GetFocusedTextBox=function() end,IsKeyDown=function(_,key) return pressed[key] end}; local root={CFrame=Vector3.zero}; local humanoid={Health=100}
-local char={FindFirstChild=function() return root end,FindFirstChildOfClass=function() return humanoid end,GetDescendants=function() return {} end}; local Client={Character=char}
-local Workspace={CurrentCamera={CFrame={LookVector=Vector3.new(0,0,-1)}}}; local state={fly=true,flySpeed=10,flyVerticalSpeed=5,flyMultiplier=2,flyDescendKey='LeftShift'}
-local callback; local Library={Connection=function(_,_,fn) callback=fn end}; local RunService={Heartbeat={}}; local function clearWaterPlatform() end
-''', fragment('Library:Connection(RunService.Heartbeat, function(dt)\n    local character = Client.Character\n    local root = character and character:FindFirstChild("HumanoidRootPart")', '\n-- Pin.Reta streaming and detector checks'), '''
-callback(0.5); assert(root.CFrame.Y==-5); state.flyDescendKey='LeftControl'; callback(0.5); assert(root.CFrame.Y==-5); pressed.Ctrl=true; state.flyMultiplier=1; callback(1); assert(root.CFrame.Y==-10)
 ''')
 
 run('skin population scans Tomboy SkinPacks', '''
@@ -1934,7 +1906,7 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 68 and len(set(actions)) == 68
+assert len(actions) == 63 and len(set(actions)) == 63
 assert set(actions) - toggles == {'transform_position', 'transform_rotation', 'world_esp_item', 'world_esp_vehicle', 'world_esp_heli', 'world_esp_exit'}
 print('PASS hotkey actions reference registered toggles')
 
@@ -2369,18 +2341,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local npcOpacity=c('npc_opacity_enabled'); local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
+local npcFonts=c('npc_font_enabled'); local npcOpacity=c('npc_opacity_enabled'); local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,npcOpacity,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,npcFonts,npcOpacity,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not npcOpacity.value and not npcOpacity.OVXRow.Visible and not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not npcFonts.value and not npcFonts.OVXRow.Visible and not npcOpacity.value and not npcOpacity.OVXRow.Visible and not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
 Library:OVXSelectVersion('V2'); assert(npcRange.OVXRow.Visible); npcRange:Set(true); assert(npcRange.value); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(npcOpacity.OVXRow.Visible and npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcOpacity:Set(true); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(npcRange.value and not npcOpacity.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V3'); assert(npcFonts.OVXRow.Visible and npcOpacity.OVXRow.Visible and npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcFonts:Set(true); npcOpacity:Set(true); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(npcRange.value and not npcFonts.value and not npcOpacity.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
@@ -2534,6 +2506,7 @@ registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(obje
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
 ctx.botColor='npcColor'; registered.name.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcColor'); registered.box.renderPreview(ctx,settings); assert(objects.top.BackgroundColor3=='npcColor')
 state.botEsp={colorFor=function(key,fallback) return ({name='npcName',box='npcBox'})[key] or fallback end}; registered.name.renderPreview(ctx,settings); registered.box.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcName' and objects.top.BackgroundColor3=='npcBox')
+state.botEsp.fontFor=function(key,fallback) return key=='name' and 2 or fallback end; registered.name.renderPreview(ctx,settings); assert(objects.name.Font=='code'); state.botEsp.fontFor=function(_,fallback) return fallback end; registered.name.renderPreview(ctx,settings); assert(objects.name.Font=='font')
 state.botEsp.opacityFor=function(key,fallback) return ({name=0,box=0.3,boxFill=0.2})[key] or fallback end; registered.name.renderPreview(ctx,settings); registered.box.renderPreview(ctx,settings); assert(objects.name.TextTransparency==1 and math.abs(objects.top.BackgroundTransparency-0.7)<0.001)
 settings.espBoxFill=true; registered.box.renderPreview(ctx,settings); assert(math.abs(objects.fill.BackgroundTransparency-0.8)<0.001); settings.espBoxFill=false; objects.fill=nil
 state.botEsp=nil; ctx.botColor=nil
@@ -2580,14 +2553,14 @@ local secondary=control('esp_component_secondaryName',holder); local boxColor=co
 local fill=control('esp_box_fill',holder,true); local gBox=control('esp_box_gradient_opacity_enabled',holder,true); local gBoxTop=control('esp_box_gradient_opacity_top',holder); local gFill=control('esp_fill_gradient_opacity_enabled',holder,true); local gFillTop=control('esp_fill_gradient_opacity_top',holder)
 local chams=control('esp_chams',holder,true); local chamsPulse=control('esp_chams_pulse',holder,true); local healthbar=control('esp_health_bar',holder,true); local healthGlow=control('esp_health_glow',holder,true); local weaponIcon=control('esp_weapon_icon',holder,true); local iconColor=control('esp_weapon_icon_color',holder)
 local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
-local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcOpacity=control('npc_opacity_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection)
+local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcOpacity=control('npc_opacity_name',npcSection); local npcFont=control('npc_font_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection)
 ''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
 assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
 assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
 assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
 assert(gBox.OVXOwner=='esp_boxes' and gBoxTop.OVXOwner=='esp_boxes' and gFill.OVXOwner=='esp_box_fill' and gFillTop.OVXOwner=='esp_box_fill')
 assert(chamsPulse.OVXOwner=='esp_chams' and chamsPulse.Hiding and healthGlow.OVXOwner=='esp_health_bar' and healthGlow.Hiding and iconColor.OVXOwner=='esp_weapon_icon' and iconColor.Hiding)
-assert(npcOpacity.OVXOwner=='npc_style_names' and npcOpacity.Hiding); assert(npcColor.OVXOwner=='npc_style_names' and npcColor.Hiding and npcName.OVXGear and npcBoxColor.OVXOwner=='npc_style_espBox' and npcBox.OVXGear)
+assert(npcOpacity.OVXOwner=='npc_style_names' and npcOpacity.Hiding and npcFont.OVXOwner=='npc_style_names' and npcFont.Hiding); assert(npcColor.OVXOwner=='npc_style_names' and npcColor.Hiding and npcName.OVXGear and npcBoxColor.OVXOwner=='npc_style_espBox' and npcBox.OVXGear)
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
 
@@ -2680,7 +2653,7 @@ local function c(flag, initial, default)
     function o:Set(v) if v and self.OVXVersionRestricted then return end; self.value=v end
     return o
 end
-local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','bunnyhop','hud_drag_enabled'}
+local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','hud_drag_enabled'}
 local controls={}; local byFlag={}; for _,flag in ipairs(flags) do local item=c(flag,false); controls[#controls+1]=item; byFlag[flag]=item end
 local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true); local cursor=c('menu_custom_cursor',true,true); local notifyTest=c('notify_test',false)
 for _,item in ipairs({advanced,unclassified,silent,espCurve,cursor,notifyTest}) do table.insert(controls,item) end
@@ -2867,3 +2840,9 @@ local state={botEsp={entries={[model]={}}}}
 local entity=preview.entity(); assert(entity.RootPart==torso and entity.EntityType=='NPC' and entity.RigType=='R6')
 preview.kind='Custom'; preview.customModel=model; preview.customType='Player'; entity=preview.entity(); assert(entity.RootPart==torso and entity.EntityType=='Player')
 """)
+
+# Removal is across every tier and includes hidden hotkeys/runtime paths.
+for token in ('Flag = "fly"', 'Flag = "bunnyhop"', 'Flag = "long_jump"', 'Flag = "move_jump_height"', 'Flag = "move_gravity"', 'state.fly', 'state.bunnyhop', 'state.longJump', 'feature_key_fly', 'feature_key_bunnyhop', 'runtime.property(humanoid, "JumpHeight"', 'runtime.property(Workspace, "Gravity"'):
+    assert token not in SOURCE, token
+assert 'Flag = "freecam"' in SOURCE and 'Flag = "move_speed"' in SOURCE
+print('PASS jump, gravity and character fly paths removed; unrelated controls retained')

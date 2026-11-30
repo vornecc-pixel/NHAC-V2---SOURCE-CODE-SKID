@@ -179,7 +179,7 @@ return function(native, legacy)
             return adapter.nativeTabs[name]
         end
         local routes = {
-            ["Movement"] = "Player Exploits", ["Movement: flight and water"] = "Player Exploits",
+            ["Movement"] = "Player Exploits", ["Movement: water and safety"] = "Player Exploits",
             ["Movement: resolver and peeks"] = "Player Exploits", ["Free camera and third person"] = "Player Exploits",
             ["Inventory sorting"] = "Misc", ["Inventory viewer"] = "ESP", ["Inventory appearance"] = "ESP",
             ["Item finder"] = "ESP", ["Look indicator"] = "ESP", ["Self chams and pitch"] = "ESP",
@@ -190,7 +190,7 @@ return function(native, legacy)
             local key = flag:match("^feature_key_mode_(.+)$") or flag:match("^feature_key_(.+)$")
             if not key then return nil end
             if key == "esp" or key == "npc_esp" or key == "corpse_esp" or key == "crosshair" or key == "target_info" or key == "target_line" or key == "inventory_view" then return "ESP" end
-            if key == "move_speed" or key == "fly" or key == "third_person" or key == "freecam" or key == "bunnyhop" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
+            if key == "move_speed" or key == "third_person" or key == "freecam" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
             if key == "pickup_aura" then return "Misc" end
             return "Combat"
         end

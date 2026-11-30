@@ -81,3 +81,5 @@ NPC-specific live render distance is available as an opt-in V2/V3 control; the p
 V3 NPC flat component colors use the same settings for live ESP and registered preview adapters (name, distance, weapon, health number, box/fill, skeleton and chams clone tint). They require separate NPC settings and the component-color switch. Gradient/effect paths and other styling remain shared, and clone tint is not a Highlight outline; live Roblox and custom rigs remain unverified.
 
 V3 NPC flat component opacity is shared between the live renderer and registered preview adapters when separate NPC settings and its opacity switch are enabled. It covers text, flat box/fill and skeleton, not gradient, glow, icon, outline, health bar or chams opacity; preview still approximates live rendering.
+
+V3 NPC component fonts may independently override shared player fonts for supported text adapters when separate NPC settings and the font switch are enabled. The preview maps Drawing font IDs to approximate Roblox GUI fonts; other NPC styles and live executor rendering are not guaranteed to match.
