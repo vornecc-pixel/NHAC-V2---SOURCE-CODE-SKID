@@ -7532,6 +7532,56 @@ function state.createAmmoRecoil(weaponMods)
         if ammo.enabled and os.clock() - ammo.lastScan >= 1 then ammo.lastScan = os.clock(); ammo.update() end
     end, "ammo recoil override")
 end
+-- Tomboy force render: request streaming around missing nearby player characters.
+-- Streaming is advisory and can affect client bandwidth/memory; it cannot be cancelled.
+function state.createStreamRequests(section)
+    local stream = {enabled = false, busy = false, nextAt = 0, cursor = 1, cooldown = {}, range = 12000}
+    state.streamRequests = stream
+    function stream.setEnabled(value)
+        stream.enabled = not not value
+        stream.nextAt, stream.cursor, stream.cooldown = 0, 1, {}
+    end
+    function stream.update(now)
+        if not stream.enabled or stream.busy or now < stream.nextAt then return end
+        stream.nextAt = now + 0.5
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or not root:IsA("BasePart") then return end
+        local replicated = ReplicatedStorage:FindFirstChild("Players")
+        if not replicated then return end
+        local players = Players:GetPlayers()
+        local present = {}
+        for _, player in ipairs(players) do present[player] = true end
+        for player in pairs(stream.cooldown) do if not present[player] then stream.cooldown[player] = nil end end
+        local count = #players
+        for offset = 0, count - 1 do
+            local index = ((stream.cursor + offset - 1) % count) + 1
+            local player = players[index]
+            local other = player.Character
+            if player ~= Client and (not other or not other:FindFirstChild("HumanoidRootPart")) and now >= (stream.cooldown[player] or 0) then
+                local data = replicated:FindFirstChild(player.Name)
+                local status = data and data:FindFirstChild("Status")
+                local uac = status and status:FindFirstChild("UAC")
+                local position = uac and uac:GetAttribute("LastVerifiedPos")
+                if typeof(position) == "Vector3" and position.X == position.X and position.Y == position.Y and position.Z == position.Z and (position - root.Position).Magnitude <= stream.range then
+                    stream.cursor = index % count + 1
+                    stream.cooldown[player] = now + 1.5
+                    stream.busy = true
+                    task.spawn(function()
+                        local ok, err = pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end)
+                        stream.busy = false
+                        if not ok then warn("[Overtonight] Streaming request failed: " .. tostring(err)) end
+                    end)
+                    return
+                end
+            end
+        end
+    end
+    section:Toggle({Name = "Force render nearby players (experimental)", Flag = "esp_force_stream", Callback = stream.setEnabled})
+    section:Slider({Name = "Force render range", Flag = "esp_force_stream_range", Min = 100, Max = 12000, Default = 12000, Callback = function(v) stream.range = v end})
+    section:Label({Message = "Requests streaming for missing characters; may increase bandwidth and memory."})
+    Library:Connection(RunService.Heartbeat, function() stream.update(os.clock()) end, "player streaming requests")
+end
 -- Tomboy packet autoshoot: explicit opt-in, one in-flight request at a time.
 -- It sends real remotes and is not proof of server-authorized damage.
 function state.createPacketAuto(section, targeting, manipulation, selectTarget, canSee)
@@ -10614,6 +10664,7 @@ do
         visual:Label({Message = label .. " gradient"}):ColorPicker({Flag = "esp_gradient_" .. key, Default = state[key], Callback = function(v) state[key] = v end})
     end
 end
+state.createStreamRequests(visual)
 visual:Toggle({Name = "Health bar", Flag = "esp_health_bar", Callback = function(v) state.espHealthBar = v end})
 visual:Slider({Name = "Health bar thickness", Flag = "esp_health_thickness", Min = 1, Max = 10, Default = 2, Callback = function(v) state.espHealthThickness = v end})
 visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) state.espSkeleton = v end})
@@ -10622,7 +10673,7 @@ visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback
 visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
 -- Tomboy-inspired optional animated/health-reactive Highlight chams.
 do
-    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, strobe = false, split = false, occludedColor = Color3.fromRGB(255, 50, 50), speed = 2, saturation = 1}
+    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, strobe = false, strobeOutline = false, rainbowOutline = false, intensity = 0.5, split = false, occludedColor = Color3.fromRGB(255, 50, 50), speed = 2, saturation = 1}
     state.chamsEffects = effects
     function effects.apply(highlight, health, maxHealth, now, visible, teamColor)
         if effects.colorMode == "Rainbow" then highlight.FillColor = Color3.fromHSV((now * 0.15) % 1, effects.saturation, 1)
@@ -10632,15 +10683,23 @@ do
         elseif effects.split and not visible then highlight.FillColor = effects.occludedColor
         elseif effects.colorMode == "Team" and teamColor then highlight.FillColor = teamColor end
         local phase = (math.sin(now * effects.speed) + 1) / 2
-        if effects.pulse then highlight.FillTransparency = math.clamp(state.espChamsAlpha + (1 - state.espChamsAlpha) * phase * 0.8, 0, 0.99) end
-        if effects.strobe and math.floor(now * effects.speed * 2) % 2 == 1 then highlight.FillTransparency = 1 end
-        if effects.outlinePulse then highlight.OutlineTransparency = math.clamp(state.espChamsOutlineAlpha + (1 - state.espChamsOutlineAlpha) * phase * 0.8, 0, 0.99) end
+        local offset = (effects.intensity - 0.5) * 2
+        if effects.rainbowOutline then highlight.OutlineColor = Color3.fromHSV((now * 0.25) % 1, effects.saturation, 1) end
+        if effects.pulse then highlight.FillTransparency = math.clamp(state.espChamsAlpha + (1 - state.espChamsAlpha) * phase * 0.8 + offset, 0, 0.99) end
+        if effects.outlinePulse then highlight.OutlineTransparency = math.clamp(state.espChamsOutlineAlpha + (1 - state.espChamsOutlineAlpha) * phase * 0.8 + offset, 0, 0.99) end
+        if math.floor(now * effects.speed * 2) % 2 == 1 then
+            if effects.strobe then highlight.FillTransparency = 1 end
+            if effects.strobeOutline then highlight.OutlineTransparency = 1 end
+        end
         if effects.split then highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end
     end
     visual:Dropdown({Name = "Chams color effect", Flag = "esp_chams_effect", Content = {"Static", "Rainbow", "Health", "Team"}, Default = "Static", Callback = function(v) effects.colorMode = v end})
     visual:Toggle({Name = "Chams visibility split", Flag = "esp_chams_split", Callback = function(v) effects.split = v end})
     visual:Label({Message = "Occluded chams color"}):ColorPicker({Flag = "esp_chams_occluded_color", Default = effects.occludedColor, Callback = function(v) effects.occludedColor = v end})
     visual:Toggle({Name = "Strobe chams fill", Flag = "esp_chams_strobe", Callback = function(v) effects.strobe = v end})
+    visual:Toggle({Name = "Strobe chams outline", Flag = "esp_chams_strobe_outline", Callback = function(v) effects.strobeOutline = v end})
+    visual:Toggle({Name = "Rainbow chams outline", Flag = "esp_chams_rainbow_outline", Callback = function(v) effects.rainbowOutline = v end})
+    visual:Slider({Name = "Chams pulse intensity", Flag = "esp_chams_intensity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) effects.intensity = v / 100 end})
     visual:Toggle({Name = "Pulse chams fill", Flag = "esp_chams_pulse", Callback = function(v) effects.pulse = v end})
     visual:Toggle({Name = "Pulse chams outline", Flag = "esp_chams_outline_pulse", Callback = function(v) effects.outlinePulse = v end})
     visual:Slider({Name = "Chams pulse speed", Flag = "esp_chams_pulse_speed", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) effects.speed = v end})
@@ -13723,6 +13782,7 @@ Library.Unload = function(self)
     cleanupGunFrameworks()
     if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end
     if state.packetAuto then state.packetAuto.setEnabled(false) end
+    if state.streamRequests then state.streamRequests.setEnabled(false) end
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end
     if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end

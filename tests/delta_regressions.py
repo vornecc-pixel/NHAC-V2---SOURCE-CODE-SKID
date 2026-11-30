@@ -1439,7 +1439,8 @@ controls.esp_chams_effect('Health'); controls.esp_chams_saturation(40); effects.
 controls.esp_chams_effect('Rainbow'); controls.esp_chams_pulse(true); controls.esp_chams_outline_pulse(true); effects.apply(h,20,100,0); assert(h.FillColor.h==0 and h.FillTransparency>0.6 and h.OutlineTransparency>0.2)
 controls.esp_chams_effect('Static'); controls.esp_chams_split(true); controls.esp_chams_occluded_color('hidden'); h.FillColor='base'; effects.apply(h,20,100,0,false); assert(h.FillColor=='hidden' and h.DepthMode=='top')
 h.FillColor='base'; controls.esp_chams_effect('Team'); effects.apply(h,20,100,0,true,'team'); assert(h.FillColor=='team')
-controls.esp_chams_strobe(true); effects.apply(h,20,100,0.3,true,'team'); assert(h.FillTransparency==1)
+controls.esp_chams_strobe(true); controls.esp_chams_strobe_outline(true); controls.esp_chams_rainbow_outline(true); effects.apply(h,20,100,0.3,true,'team'); assert(h.FillTransparency==1 and h.OutlineTransparency==1 and h.OutlineColor.h>0)
+controls.esp_chams_strobe(false); controls.esp_chams_strobe_outline(false); controls.esp_chams_intensity(0); effects.apply(h,20,100,0,true,'team'); assert(h.FillTransparency==0 and h.OutlineTransparency==0)
 ''')
 
 run('instant equip scans camera models and restores only owned speeds', '''
@@ -1886,4 +1887,23 @@ local Workspace={CurrentCamera={}}; local drawingSupported=true; local Library={
 ''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end', '    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
 end)
 assert(removed==1 and next(worldOverlay)==nil and cleared[model] and cleared[iconOnly] and next(state.worldEsp.icons)==nil)
+''')
+
+run('Tomboy force streaming is bounded and round robin', '''
+local state={}; local callbacks={}; local section={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() end}
+local vm={}; vm.__index=function(v,k) if k=='Magnitude' then return math.abs(v.X) end end; vm.__sub=function(a,b) return setmetatable({X=a.X-b.X},vm) end
+local function v(x) return setmetatable({X=x,Y=0,Z=0,tag='Vector3'},vm) end; local function typeof(x) return type(x)=='table' and x.tag or type(x) end
+local root={Position=v(0),IsA=function(_,name) return name=='BasePart' end}; local Client={Name='Me',Character={FindFirstChild=function() return root end}}
+local a={Name='A'}; local b={Name='B'}; local list={Client,a,b}; local Players={GetPlayers=function() return list end}
+local positions={A=v(50),B=v(100)}; local data={FindFirstChild=function(_,n) if positions[n] then return {FindFirstChild=function() return {FindFirstChild=function() return {GetAttribute=function() return positions[n] end} end} end} end end}
+local ReplicatedStorage={FindFirstChild=function() return data end}; local pending, requests; requests={}; local task={spawn=function(f) pending=coroutine.create(f); assert(coroutine.resume(pending)) end}; function Client:RequestStreamAroundAsync(pos,timeout) table.insert(requests,{pos,timeout}); coroutine.yield() end
+local Library={Connection=function() end}; local RunService={Heartbeat={}}; local function warn() end
+''', fragment('-- Tomboy force render:', '-- Tomboy packet autoshoot:'), '''
+state.createStreamRequests(section); local stream=state.streamRequests; stream.update(1); assert(#requests==0)
+callbacks.esp_force_stream(true); stream.update(1); assert(#requests==1 and requests[1][1]==positions.A and stream.busy); stream.update(2); assert(#requests==1)
+assert(coroutine.resume(pending)); stream.update(2); assert(#requests==2 and requests[2][1]==positions.B)
+callbacks.esp_force_stream(false); assert(coroutine.resume(pending)); stream.update(4); assert(#requests==2)
+callbacks.esp_force_stream(true); callbacks.esp_force_stream_range(25); stream.update(5); assert(#requests==2)
+callbacks.esp_force_stream_range(12000); a.Character={FindFirstChild=function() return root end}; positions.B=v(0/0); stream.update(6); assert(#requests==2)
+positions.B=v(100); stream.update(7); assert(#requests==3); callbacks.esp_force_stream(false); callbacks.esp_force_stream(true); stream.update(8); assert(#requests==3); assert(coroutine.resume(pending)); list={Client}; stream.update(10); assert(next(stream.cooldown)==nil)
 ''')

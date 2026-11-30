@@ -772,3 +772,25 @@ A default-on world ESP master toggle clears drawings/icons and skips background
 world rendering when disabled. Mock tests and compilation do not measure FPS or
 verify live rendering. This follow-up is not 20 independent features and does not
 complete source parity.
+
+## Tomboy streaming and chams follow-up
+
+Added opt-in force streaming for players whose character root is not currently
+available, using the source's replicated `Status.UAC.LastVerifiedPos` and
+`RequestStreamAroundAsync`. The integration checks range and vector validity,
+rotates between candidates, limits starts to one per half-second with a
+per-player cooldown, and allows only one outstanding request. Disable/unload
+prevents new requests but cannot cancel an already-yielding Roblox request; if
+it never returns the feature stays busy. Streaming is advisory, may increase
+bandwidth and memory, and does not guarantee a character will load. This is not
+an FPS optimization or a promise of seeing every player.
+
+Added optional outline strobe and rainbow outline, plus source-inspired pulse
+intensity for existing Highlight chams. Intensity affects animated transparency;
+the existing base transparency and rendering system remain unchanged. These
+are adaptations rather than exact Tomboy chams material/rendering parity.
+Compiler and regression mocks cover streaming eligibility, throttling,
+round-robin, cancellation boundaries, cleanup and chams settings; live
+streaming, visual behavior, executor compatibility and performance are not
+verified. This follow-up does not add 20 independent mechanics or complete
+source parity.
