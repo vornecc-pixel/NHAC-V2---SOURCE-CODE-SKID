@@ -3,6 +3,7 @@
 return function(native, legacy)
     local bridge = {}
     local sequence = 0
+    local featureBindings = {}
     local function nextFlag(o)
         if o.Flag then return o.Flag end
         sequence += 1
@@ -39,7 +40,7 @@ return function(native, legacy)
                 if not ok or not key then ok, key = pcall(function() return Enum.UserInputType[name] end) end
                 if ok and key then callback(o, key) end
             end
-            group:Keybind(name, value, {Flag = flag, Hidden = true, NoMode = true, Callback = changed})
+            group:Keybind(name, value, {Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed})
             function control:Get() return value end
             function control:Set(v)
                 local name = type(v) == "string" and v or (v and v.Name)
@@ -100,23 +101,41 @@ return function(native, legacy)
             return control
         end
         function section:Dropdown(o)
-            -- Keep the existing feature-key flags/config format and hotkey engine,
-            -- but capture a keyboard key directly instead of showing a dropdown.
-            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" and o.Flag:sub(1, 17) ~= "feature_key_mode_" then
+            if type(o.Flag) == "string" and o.Flag:sub(1, 17) == "feature_key_mode_" then
+                local suffix = o.Flag:sub(18)
+                local binding = featureBindings[suffix]
+                if not binding then return dropdown(o, false) end
+                local control = register(o.Flag, {})
+                binding.onMode = function(mode)
+                    binding.mode = mode == "Always" and "Always on" or mode
+                    callback(o, binding.mode)
+                end
+                function control:Get() return binding.mode end
+                function control:Set(value)
+                    if value == "Always on" then value = "Always" end
+                    if value == "Always" or value == "Hold" or value == "Toggle" then binding.widget:SetMode(value) end
+                end
+                control:Set(o.Default or "Toggle")
+                return control
+            end
+            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" then
                 local flag = nextFlag(o)
                 local value = o.Default or "None"
                 local control = register(flag, {})
+                local binding = {mode = "Toggle"}
+                featureBindings[flag:sub(13)] = binding
                 local function changed(name)
                     value = name == "" and "None" or name
                     callback(o, value)
                 end
-                group:Keybind(o.Name or "Key", value == "None" and "" or value, {
-                    Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed,
+                binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, {
+                    Flag = flag, Hidden = true, NoMode = false, Callback = changed,
+                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end,
                 })
                 function control:Get() return value end
                 function control:Set(v)
                     if type(v) ~= "string" then return end
-                    if v ~= "None" and v ~= "" then
+                    if v ~= "None" and v ~= "" and not v:match("^MB[1-5]$") then
                         local ok, key = pcall(function() return Enum.KeyCode[v] end)
                         if not ok or not key or v == "Unknown" or v == "Escape" then return end
                     end
@@ -146,12 +165,58 @@ return function(native, legacy)
         return section
     end
     function bridge.window(window)
-        local adapter = {tabs = {}}
+        local adapter = {tabs = {}, nativeTabs = {}, hotkeyGroups = {}}
+        local names = {Combat = "Combat", Players = "Player Exploits", Visuals = "ESP", Misc = "Misc", Settings = "Settings", Configs = "Settings"}
+        local function getTab(name)
+            if not adapter.nativeTabs[name] then adapter.nativeTabs[name] = window:Tab(name) end
+            return adapter.nativeTabs[name]
+        end
+        local routes = {
+            ["Movement"] = "Player Exploits", ["Movement: flight and water"] = "Player Exploits",
+            ["Movement: resolver and peeks"] = "Player Exploits", ["Free camera and third person"] = "Player Exploits",
+            ["Inventory sorting"] = "Misc", ["Inventory viewer"] = "ESP", ["Inventory appearance"] = "ESP",
+            ["Item finder"] = "ESP", ["Look indicator"] = "ESP", ["Self chams and pitch"] = "ESP",
+            ["Crosshair and camera"] = "Misc", ["Camera and FOV"] = "Misc", ["World"] = "Misc",
+            ["Atmosphere and bloom"] = "Misc", ["Terrain and foliage"] = "Misc", ["Item actions"] = "Misc",
+        }
+        local function hotkeyTab(flag)
+            local key = flag:match("^feature_key_mode_(.+)$") or flag:match("^feature_key_(.+)$")
+            if not key then return nil end
+            if key == "esp" or key == "npc_esp" or key == "corpse_esp" or key == "crosshair" or key == "target_info" or key == "target_line" or key == "inventory_view" then return "ESP" end
+            if key == "move_speed" or key == "fly" or key == "third_person" or key == "freecam" or key == "bunnyhop" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
+            if key == "pickup_aura" then return "Misc" end
+            return "Combat"
+        end
         function adapter:CreateTab(o)
-            local tab = window:Tab(o.Name)
+            local sourceName = o.Name
+            local defaultTab = names[sourceName] or sourceName
+            getTab(defaultTab)
             local wrapper = {}
             function wrapper:Section(sectionOptions)
-                return bridge.section(tab:Group(sectionOptions.Name or "Section", sectionOptions.Side == "Right" and 2 or 1))
+                local title = sectionOptions.Name or "Section"
+                local side = sectionOptions.Side == "Right" and 2 or 1
+                local destination = routes[title] or defaultTab
+                if sourceName == "Settings" and (title == "Feature hotkeys" or title == "Combat hotkeys" or title == "Movement hotkeys") then
+                    local original
+                    local proxy = {}
+                    for _, method in ipairs({"Toggle", "Slider", "Dropdown", "MultiBox", "TextBox", "Label", "Button", "List"}) do
+                        local methodName = method
+                        proxy[methodName] = function(_, options)
+                            local dest = options and type(options.Flag) == "string" and hotkeyTab(options.Flag)
+                            local target
+                            if dest then
+                                if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
+                                target = adapter.hotkeyGroups[dest]
+                            else
+                                if not original then original = bridge.section(getTab("Settings"):Group("Hotkey HUD", side)) end
+                                target = original
+                            end
+                            return target[methodName](target, options)
+                        end
+                    end
+                    return proxy
+                end
+                return bridge.section(getTab(destination):Group(title, side))
             end
             table.insert(adapter.tabs, wrapper)
             return wrapper

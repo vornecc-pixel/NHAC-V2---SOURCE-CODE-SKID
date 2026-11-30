@@ -825,11 +825,9 @@ to the gameplay input guard, and the menu key and unload are bridged as well.
 The adapter maps existing flags, controls, callbacks, dynamic lists and the old
 config format. Dropdown popups are height-bounded and scrollable; popup placement
 is constrained to the viewport; search is debounced; executor UI parenting uses
-`gethui` when available. Animation and glow are off by default, and disabled
-animations skip Tween creation. Menu scale, compact layout, animation and glow
-are exposed in Settings. These changes are not measured FPS improvements. Menu
-tween style, direction and speed controls belong to the legacy core and do not
-control the new library's animation; its Animated menu toggle controls that.
+`gethui` when available. Animation is enabled by default and glow is off; disabling animations skips
+Tween creation. Menu scale, compact layout, animation, glow, easing, direction
+and speed are exposed in Settings. These changes are not measured FPS improvements.
 
 Luau compilation, adapter mocks, static literal-flag comparison and the existing
 regressions against both builds pass. They do not instantiate the real Roblox UI
@@ -845,11 +843,36 @@ claim of complete organization, full parity, or performance targets.
 
 In the experimental new-UI build, all existing feature hotkey key selectors
 now use the same click-to-bind key style as the menu key instead of a list.
-Escape clears a feature key; mouse inputs are ignored for these keyboard-only
-bindings. Toggle/Hold mode remains a separate selector. Existing feature-key
+Escape clears a feature key; mouse bindings and right-click mode selection
+are supported as described in the follow-up below. Existing feature-key
 flags, config values, hotkey ordering and release behavior are retained. The
 new UI allows additional keyboard keys, while duplicate bindings still use the
 first action. Starting another capture cancels the prior capture, and unload
 cancels a pending capture. The original Gamesense fallback is unchanged.
 Mock tests cover capture, replacement, clearing and saved flag setters, but
 input behavior and config round trips still require live executor testing.
+
+### Mouse bindings, animation and tab organization
+
+The experimental UI now starts with its smooth transitions enabled; Settings
+controls animation, easing, direction and speed. Initial control creation avoids
+startup tweens and decorative effects update at most 30 times per second while
+the menu is open. No Roblox FPS or animation measurements are available.
+
+Feature key controls support right-click selection of Always on, Hold or Toggle.
+Always on enables the feature and re-enables it if disabled; a rejected enable
+is not repeatedly retried until the mode is changed. Hold releases on input end,
+focus loss or menu opening. Mouse buttons 1–5 can be bound when the client
+reports them; side buttons navigate back/forward while the menu is open, except
+during key capture. Roblox/executor support for buttons 4 and 5 is not guaranteed
+and cannot be emulated when no input event is exposed. Menu/other legacy keybinds
+remain keyboard-only. Flags and serialized feature key/mode values are retained.
+
+The experimental menu groups combat, ESP, player exploits, game misc and
+settings/configs into their respective tabs; existing hotkey controls are routed
+by action. Some categories have subjective boundaries: camera, crosshair,
+world, viewmodel and game utility controls are under Misc; inventory viewing
+and local self chams are under ESP. Legacy HUD and notifications still use the
+old style. Mock tests cover routing, key capture and the feature binding engine;
+actual input delivery, popup placement, animations, GUI layout, config round
+trips, and compatibility with Real 3.2.2 remain unverified in Roblox.

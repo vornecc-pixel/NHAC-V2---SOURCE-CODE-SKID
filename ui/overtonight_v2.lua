@@ -15,7 +15,7 @@ local Lib = {
 	Order = {"OverTonight", "Magenta Pulse", "Descendant", "Neon Violet", "Frost", "Crimson", "Emerald"},
 	Fonts = {"SourceSans", "Gotham", "Ubuntu", "Code", "Arial"},
 	_lines = {}, _logoGlows = {}, _winGlow = {},
-	GlowOn = false, GlowStrength = 1, Animated = false,
+	GlowOn = false, GlowStrength = 1, Animated = true,
 	_search = {}, _keys = {}, _places = {}, _lists = {}, Compact = false, RecentColors = {},
 	Sounds = false, SoundVolume = 0.5, EscClose = false, LockPos = false, BlurOn = false,
 	PanicKey = "Delete", PanicUnload = false,
@@ -43,7 +43,7 @@ local function tw(o, t, p)
 		for key, value in pairs(p) do o[key] = value end
 		return
 	end
-	local x = TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), p)
+	local x = TweenService:Create(o, TweenInfo.new(t * (Lib.TweenScale or 1), Lib.TweenStyle or Enum.EasingStyle.Quad, Lib.TweenDirection or Enum.EasingDirection.Out), p)
 	x:Play()
 	return x
 end
@@ -301,6 +301,9 @@ function Lib:_fx()
 			return
 		end
 		self._fxCleared = false
+		self._fxAccum = (self._fxAccum or 0) + dt
+		if self._fxAccum < 1 / 30 then return end
+		dt, self._fxAccum = self._fxAccum, 0
 		local t = os.clock() - t0
 		local anim, glowOn = self.Animated ~= false, self.GlowOn ~= false
 		local str = self.GlowStrength or 1
@@ -346,7 +349,7 @@ function Lib:_popup(anchor, size, build, onClose)
 		closed = true
 		if onClose then pcall(onClose) end
 		tw(p, 0.12, {Size = UDim2.fromOffset(size.X.Offset, 0)})
-		task.delay(0.13, function() catch:Destroy() p:Destroy() end)
+		task.delay((self.Animated == false and 0 or 0.12 * (self.TweenScale or 1)) + 0.01, function() catch:Destroy() p:Destroy() end)
 	end
 	catch.MouseButton1Click:Connect(close)
 	build(p, close)
@@ -495,6 +498,16 @@ end
 Lib.Modes = {"Toggle", "Hold", "Always"}
 -- ctx: {name, obj (a Toggle to drive), hidden (not in the list / no key logic), noMode}
 -- Left-click = rebind, right-click = cycle mode (Toggle / Hold / Always).
+-- Side-button events depend on the client/executor exposing these names.
+function Lib.InputName(input)
+	local t, key = input.UserInputType, input.KeyCode
+	local tn = t and t.Name or ""
+	local kn = key and key.Name or ""
+	local aliases = {MouseButton1="MB1", MouseButton2="MB2", MouseButton3="MB3", MouseButton4="MB4", MouseButton5="MB5", XButton1="MB4", XButton2="MB5", Button4="MB4", Button5="MB5"}
+	if aliases[tn] then return aliases[tn] end
+	if aliases[kn] then return aliases[kn] end
+	if t == Enum.UserInputType.Keyboard and kn ~= "Unknown" then return kn end
+end
 function Lib._keybind(parent, default, flag, cb, ctx)
 	ctx = ctx or {}
 	local cur, mode = default, "Toggle"
@@ -511,6 +524,7 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 	local function setMode(m)
 		mode = m show()
 		if flag then Lib.Flags[flag .. "_mode"] = m end
+		if ctx.onMode then ctx.onMode(m) end
 		if entry then
 			entry.state = (m == "Always")
 			if entry.obj and m == "Always" then entry.obj:Set(true) end
@@ -533,15 +547,9 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		end}
 		Lib._capture = capture
 		c = UIS.InputBegan:Connect(function(i)
-			local n
-			if i.UserInputType == Enum.UserInputType.Keyboard then
-				if i.KeyCode == Enum.KeyCode.Unknown then return end
-				n = (i.KeyCode == Enum.KeyCode.Escape) and "" or i.KeyCode.Name
-			elseif not ctx.keyboardOnly then
-				if i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
-				elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
-				elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
-			end
+			local n = Lib.InputName(i)
+			if n == "Escape" then n = "" end
+			if ctx.keyboardOnly and n and n:match("^MB[1-5]$") then return end
 			if n == nil then return end
 			c:Disconnect(); c = nil
 			Lib._capture = nil
@@ -552,10 +560,18 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		end)
 	end)
 	k.MouseButton2Click:Connect(function()
-		if ctx.hidden or ctx.noMode then return end
-		setMode(Lib.Modes[(table.find(Lib.Modes, mode) or 1) % #Lib.Modes + 1])
+		if ctx.noMode or Lib._binding then return end
+		Lib:_popup(k, UDim2.fromOffset(110, 60), function(p, close)
+			for index, choice in ipairs({"Always", "Hold", "Toggle"}) do
+				local item = new("TextButton", {Text = choice == "Always" and "Always on" or choice, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, (index - 1) * 20), BackgroundTransparency = 1, TextSize = 13, ZIndex = 53, Parent = p})
+				style(item, choice == mode and "Accent" or "Text")
+				item.MouseButton1Click:Connect(function() setMode(choice); close() end)
+			end
+		end)
 	end)
-	tip(k, (ctx.hidden or ctx.noMode) and "Click to rebind" or "Click: rebind | Right-click: mode")
+	tip(k, ctx.noMode and "Click to rebind" or "Click: rebind | Right-click: choose mode")
+	return {SetMode = function(_, value) if table.find(Lib.Modes, value) then setMode(value) end end, GetMode = function() return mode end}
+
 end
 
 local function pushRecent(c)
@@ -769,7 +785,9 @@ function Lib._group(colFrame, title, tabRec, order0)
 		local function enabled() return not o.Parent or o.Parent.Value end
 		function obj:Set(v, silent)
 			obj.Value = v
-			tw(fill, 0.15, {Size = v and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 0), BackgroundTransparency = v and 0 or 1})
+			local targetSize, transparency = v and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 0), v and 0 or 1
+			if silent then fill.Size, fill.BackgroundTransparency = targetSize, transparency
+			else tw(fill, 0.15, {Size = targetSize, BackgroundTransparency = transparency}) end
 			bs.Color = v and T().Accent2 or T().Line2
 			if o.Flag then Lib.Flags[o.Flag] = v end
 			if o.Callback and not silent then o.Callback(v) end
@@ -809,7 +827,8 @@ function Lib._group(colFrame, title, tabRec, order0)
 		function obj:Set(v, silent)
 			v = math.clamp(math.floor(v / step + 0.5) * step, min, max)
 			obj.Value = v
-			tw(fillf, 0.08, {Size = UDim2.fromScale((v - min) / (max - min), 1)})
+			local targetSize = UDim2.fromScale((v - min) / (max - min), 1)
+			if silent then fillf.Size = targetSize else tw(fillf, 0.08, {Size = targetSize}) end
 			val.Text = tostring(v) .. (o.Suffix or "")
 			if o.Flag then Lib.Flags[o.Flag] = v end
 			if o.Callback and not silent then o.Callback(v) end
@@ -936,7 +955,7 @@ function Lib._group(colFrame, title, tabRec, order0)
 		reg(r, text)
 		label({Text = text, Size = UDim2.new(1, -60, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
 		local holder = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
-		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly})
+		return Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly, onMode = o.OnMode})
 	end
 
 	function G:Label(text)
@@ -1167,7 +1186,7 @@ function Lib:Window(o)
 			tw(root, 0.18, {GroupTransparency = alpha}) tw(scale, 0.18, {Scale = base})
 		else
 			tw(root, 0.18, {GroupTransparency = 1}) tw(scale, 0.18, {Scale = base * 0.97})
-			task.delay(0.19, function() if not open then shell.Visible = false end end)
+			task.delay((Lib.Animated == false and 0 or 0.18 * (Lib.TweenScale or 1)) + 0.01, function() if not open then shell.Visible = false end end)
 		end
 	end
 	function win:SetOpacity(v) alpha = 1 - v if open then root.GroupTransparency = alpha end end
@@ -1176,10 +1195,10 @@ function Lib:Window(o)
 	-- mouse side buttons: 4 = back, 5 = forward (Alt+Left / Alt+Right as keyboard fallback).
 	-- Matched by name because Roblox itself does not list MouseButton4/5; this works wherever the client reports them.
 	table.insert(Lib._conns, UIS.InputBegan:Connect(function(i)
-		if not open or UIS:GetFocusedTextBox() then return end
+		if not open or Lib._binding or UIS:GetFocusedTextBox() then return end
 		if Lib.EscClose and i.KeyCode == Enum.KeyCode.Escape then win:Toggle() return end
-		local n = i.UserInputType.Name
-		if n == "MouseButton4" then win:Back() elseif n == "MouseButton5" then win:Forward()
+		local n = Lib.InputName(i)
+		if n == "MB4" then win:Back() elseif n == "MB5" then win:Forward()
 		elseif i.UserInputType == Enum.UserInputType.Keyboard and (UIS:IsKeyDown(Enum.KeyCode.LeftAlt) or UIS:IsKeyDown(Enum.KeyCode.RightAlt)) then
 			if i.KeyCode == Enum.KeyCode.Left then win:Back() elseif i.KeyCode == Enum.KeyCode.Right then win:Forward() end
 		end

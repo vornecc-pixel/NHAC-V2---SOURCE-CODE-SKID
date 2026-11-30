@@ -7345,7 +7345,7 @@ local Lib = {
 	Order = {"OverTonight", "Magenta Pulse", "Descendant", "Neon Violet", "Frost", "Crimson", "Emerald"},
 	Fonts = {"SourceSans", "Gotham", "Ubuntu", "Code", "Arial"},
 	_lines = {}, _logoGlows = {}, _winGlow = {},
-	GlowOn = false, GlowStrength = 1, Animated = false,
+	GlowOn = false, GlowStrength = 1, Animated = true,
 	_search = {}, _keys = {}, _places = {}, _lists = {}, Compact = false, RecentColors = {},
 	Sounds = false, SoundVolume = 0.5, EscClose = false, LockPos = false, BlurOn = false,
 	PanicKey = "Delete", PanicUnload = false,
@@ -7373,7 +7373,7 @@ local function tw(o, t, p)
 		for key, value in pairs(p) do o[key] = value end
 		return
 	end
-	local x = TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), p)
+	local x = TweenService:Create(o, TweenInfo.new(t * (Lib.TweenScale or 1), Lib.TweenStyle or Enum.EasingStyle.Quad, Lib.TweenDirection or Enum.EasingDirection.Out), p)
 	x:Play()
 	return x
 end
@@ -7631,6 +7631,9 @@ function Lib:_fx()
 			return
 		end
 		self._fxCleared = false
+		self._fxAccum = (self._fxAccum or 0) + dt
+		if self._fxAccum < 1 / 30 then return end
+		dt, self._fxAccum = self._fxAccum, 0
 		local t = os.clock() - t0
 		local anim, glowOn = self.Animated ~= false, self.GlowOn ~= false
 		local str = self.GlowStrength or 1
@@ -7676,7 +7679,7 @@ function Lib:_popup(anchor, size, build, onClose)
 		closed = true
 		if onClose then pcall(onClose) end
 		tw(p, 0.12, {Size = UDim2.fromOffset(size.X.Offset, 0)})
-		task.delay(0.13, function() catch:Destroy() p:Destroy() end)
+		task.delay((self.Animated == false and 0 or 0.12 * (self.TweenScale or 1)) + 0.01, function() catch:Destroy() p:Destroy() end)
 	end
 	catch.MouseButton1Click:Connect(close)
 	build(p, close)
@@ -7825,6 +7828,16 @@ end
 Lib.Modes = {"Toggle", "Hold", "Always"}
 -- ctx: {name, obj (a Toggle to drive), hidden (not in the list / no key logic), noMode}
 -- Left-click = rebind, right-click = cycle mode (Toggle / Hold / Always).
+-- Side-button events depend on the client/executor exposing these names.
+function Lib.InputName(input)
+	local t, key = input.UserInputType, input.KeyCode
+	local tn = t and t.Name or ""
+	local kn = key and key.Name or ""
+	local aliases = {MouseButton1="MB1", MouseButton2="MB2", MouseButton3="MB3", MouseButton4="MB4", MouseButton5="MB5", XButton1="MB4", XButton2="MB5", Button4="MB4", Button5="MB5"}
+	if aliases[tn] then return aliases[tn] end
+	if aliases[kn] then return aliases[kn] end
+	if t == Enum.UserInputType.Keyboard and kn ~= "Unknown" then return kn end
+end
 function Lib._keybind(parent, default, flag, cb, ctx)
 	ctx = ctx or {}
 	local cur, mode = default, "Toggle"
@@ -7841,6 +7854,7 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 	local function setMode(m)
 		mode = m show()
 		if flag then Lib.Flags[flag .. "_mode"] = m end
+		if ctx.onMode then ctx.onMode(m) end
 		if entry then
 			entry.state = (m == "Always")
 			if entry.obj and m == "Always" then entry.obj:Set(true) end
@@ -7863,15 +7877,9 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		end}
 		Lib._capture = capture
 		c = UIS.InputBegan:Connect(function(i)
-			local n
-			if i.UserInputType == Enum.UserInputType.Keyboard then
-				if i.KeyCode == Enum.KeyCode.Unknown then return end
-				n = (i.KeyCode == Enum.KeyCode.Escape) and "" or i.KeyCode.Name
-			elseif not ctx.keyboardOnly then
-				if i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
-				elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
-				elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
-			end
+			local n = Lib.InputName(i)
+			if n == "Escape" then n = "" end
+			if ctx.keyboardOnly and n and n:match("^MB[1-5]$") then return end
 			if n == nil then return end
 			c:Disconnect(); c = nil
 			Lib._capture = nil
@@ -7882,10 +7890,18 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		end)
 	end)
 	k.MouseButton2Click:Connect(function()
-		if ctx.hidden or ctx.noMode then return end
-		setMode(Lib.Modes[(table.find(Lib.Modes, mode) or 1) % #Lib.Modes + 1])
+		if ctx.noMode or Lib._binding then return end
+		Lib:_popup(k, UDim2.fromOffset(110, 60), function(p, close)
+			for index, choice in ipairs({"Always", "Hold", "Toggle"}) do
+				local item = new("TextButton", {Text = choice == "Always" and "Always on" or choice, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, (index - 1) * 20), BackgroundTransparency = 1, TextSize = 13, ZIndex = 53, Parent = p})
+				style(item, choice == mode and "Accent" or "Text")
+				item.MouseButton1Click:Connect(function() setMode(choice); close() end)
+			end
+		end)
 	end)
-	tip(k, (ctx.hidden or ctx.noMode) and "Click to rebind" or "Click: rebind | Right-click: mode")
+	tip(k, ctx.noMode and "Click to rebind" or "Click: rebind | Right-click: choose mode")
+	return {SetMode = function(_, value) if table.find(Lib.Modes, value) then setMode(value) end end, GetMode = function() return mode end}
+
 end
 
 local function pushRecent(c)
@@ -8099,7 +8115,9 @@ function Lib._group(colFrame, title, tabRec, order0)
 		local function enabled() return not o.Parent or o.Parent.Value end
 		function obj:Set(v, silent)
 			obj.Value = v
-			tw(fill, 0.15, {Size = v and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 0), BackgroundTransparency = v and 0 or 1})
+			local targetSize, transparency = v and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 0), v and 0 or 1
+			if silent then fill.Size, fill.BackgroundTransparency = targetSize, transparency
+			else tw(fill, 0.15, {Size = targetSize, BackgroundTransparency = transparency}) end
 			bs.Color = v and T().Accent2 or T().Line2
 			if o.Flag then Lib.Flags[o.Flag] = v end
 			if o.Callback and not silent then o.Callback(v) end
@@ -8139,7 +8157,8 @@ function Lib._group(colFrame, title, tabRec, order0)
 		function obj:Set(v, silent)
 			v = math.clamp(math.floor(v / step + 0.5) * step, min, max)
 			obj.Value = v
-			tw(fillf, 0.08, {Size = UDim2.fromScale((v - min) / (max - min), 1)})
+			local targetSize = UDim2.fromScale((v - min) / (max - min), 1)
+			if silent then fillf.Size = targetSize else tw(fillf, 0.08, {Size = targetSize}) end
 			val.Text = tostring(v) .. (o.Suffix or "")
 			if o.Flag then Lib.Flags[o.Flag] = v end
 			if o.Callback and not silent then o.Callback(v) end
@@ -8266,7 +8285,7 @@ function Lib._group(colFrame, title, tabRec, order0)
 		reg(r, text)
 		label({Text = text, Size = UDim2.new(1, -60, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
 		local holder = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
-		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly})
+		return Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly, onMode = o.OnMode})
 	end
 
 	function G:Label(text)
@@ -8497,7 +8516,7 @@ function Lib:Window(o)
 			tw(root, 0.18, {GroupTransparency = alpha}) tw(scale, 0.18, {Scale = base})
 		else
 			tw(root, 0.18, {GroupTransparency = 1}) tw(scale, 0.18, {Scale = base * 0.97})
-			task.delay(0.19, function() if not open then shell.Visible = false end end)
+			task.delay((Lib.Animated == false and 0 or 0.18 * (Lib.TweenScale or 1)) + 0.01, function() if not open then shell.Visible = false end end)
 		end
 	end
 	function win:SetOpacity(v) alpha = 1 - v if open then root.GroupTransparency = alpha end end
@@ -8506,10 +8525,10 @@ function Lib:Window(o)
 	-- mouse side buttons: 4 = back, 5 = forward (Alt+Left / Alt+Right as keyboard fallback).
 	-- Matched by name because Roblox itself does not list MouseButton4/5; this works wherever the client reports them.
 	table.insert(Lib._conns, UIS.InputBegan:Connect(function(i)
-		if not open or UIS:GetFocusedTextBox() then return end
+		if not open or Lib._binding or UIS:GetFocusedTextBox() then return end
 		if Lib.EscClose and i.KeyCode == Enum.KeyCode.Escape then win:Toggle() return end
-		local n = i.UserInputType.Name
-		if n == "MouseButton4" then win:Back() elseif n == "MouseButton5" then win:Forward()
+		local n = Lib.InputName(i)
+		if n == "MB4" then win:Back() elseif n == "MB5" then win:Forward()
 		elseif i.UserInputType == Enum.UserInputType.Keyboard and (UIS:IsKeyDown(Enum.KeyCode.LeftAlt) or UIS:IsKeyDown(Enum.KeyCode.RightAlt)) then
 			if i.KeyCode == Enum.KeyCode.Left then win:Back() elseif i.KeyCode == Enum.KeyCode.Right then win:Forward() end
 		end
@@ -8806,6 +8825,7 @@ end)()
 return function(native, legacy)
     local bridge = {}
     local sequence = 0
+    local featureBindings = {}
     local function nextFlag(o)
         if o.Flag then return o.Flag end
         sequence += 1
@@ -8842,7 +8862,7 @@ return function(native, legacy)
                 if not ok or not key then ok, key = pcall(function() return Enum.UserInputType[name] end) end
                 if ok and key then callback(o, key) end
             end
-            group:Keybind(name, value, {Flag = flag, Hidden = true, NoMode = true, Callback = changed})
+            group:Keybind(name, value, {Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed})
             function control:Get() return value end
             function control:Set(v)
                 local name = type(v) == "string" and v or (v and v.Name)
@@ -8903,23 +8923,41 @@ return function(native, legacy)
             return control
         end
         function section:Dropdown(o)
-            -- Keep the existing feature-key flags/config format and hotkey engine,
-            -- but capture a keyboard key directly instead of showing a dropdown.
-            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" and o.Flag:sub(1, 17) ~= "feature_key_mode_" then
+            if type(o.Flag) == "string" and o.Flag:sub(1, 17) == "feature_key_mode_" then
+                local suffix = o.Flag:sub(18)
+                local binding = featureBindings[suffix]
+                if not binding then return dropdown(o, false) end
+                local control = register(o.Flag, {})
+                binding.onMode = function(mode)
+                    binding.mode = mode == "Always" and "Always on" or mode
+                    callback(o, binding.mode)
+                end
+                function control:Get() return binding.mode end
+                function control:Set(value)
+                    if value == "Always on" then value = "Always" end
+                    if value == "Always" or value == "Hold" or value == "Toggle" then binding.widget:SetMode(value) end
+                end
+                control:Set(o.Default or "Toggle")
+                return control
+            end
+            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" then
                 local flag = nextFlag(o)
                 local value = o.Default or "None"
                 local control = register(flag, {})
+                local binding = {mode = "Toggle"}
+                featureBindings[flag:sub(13)] = binding
                 local function changed(name)
                     value = name == "" and "None" or name
                     callback(o, value)
                 end
-                group:Keybind(o.Name or "Key", value == "None" and "" or value, {
-                    Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed,
+                binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, {
+                    Flag = flag, Hidden = true, NoMode = false, Callback = changed,
+                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end,
                 })
                 function control:Get() return value end
                 function control:Set(v)
                     if type(v) ~= "string" then return end
-                    if v ~= "None" and v ~= "" then
+                    if v ~= "None" and v ~= "" and not v:match("^MB[1-5]$") then
                         local ok, key = pcall(function() return Enum.KeyCode[v] end)
                         if not ok or not key or v == "Unknown" or v == "Escape" then return end
                     end
@@ -8949,12 +8987,58 @@ return function(native, legacy)
         return section
     end
     function bridge.window(window)
-        local adapter = {tabs = {}}
+        local adapter = {tabs = {}, nativeTabs = {}, hotkeyGroups = {}}
+        local names = {Combat = "Combat", Players = "Player Exploits", Visuals = "ESP", Misc = "Misc", Settings = "Settings", Configs = "Settings"}
+        local function getTab(name)
+            if not adapter.nativeTabs[name] then adapter.nativeTabs[name] = window:Tab(name) end
+            return adapter.nativeTabs[name]
+        end
+        local routes = {
+            ["Movement"] = "Player Exploits", ["Movement: flight and water"] = "Player Exploits",
+            ["Movement: resolver and peeks"] = "Player Exploits", ["Free camera and third person"] = "Player Exploits",
+            ["Inventory sorting"] = "Misc", ["Inventory viewer"] = "ESP", ["Inventory appearance"] = "ESP",
+            ["Item finder"] = "ESP", ["Look indicator"] = "ESP", ["Self chams and pitch"] = "ESP",
+            ["Crosshair and camera"] = "Misc", ["Camera and FOV"] = "Misc", ["World"] = "Misc",
+            ["Atmosphere and bloom"] = "Misc", ["Terrain and foliage"] = "Misc", ["Item actions"] = "Misc",
+        }
+        local function hotkeyTab(flag)
+            local key = flag:match("^feature_key_mode_(.+)$") or flag:match("^feature_key_(.+)$")
+            if not key then return nil end
+            if key == "esp" or key == "npc_esp" or key == "corpse_esp" or key == "crosshair" or key == "target_info" or key == "target_line" or key == "inventory_view" then return "ESP" end
+            if key == "move_speed" or key == "fly" or key == "third_person" or key == "freecam" or key == "bunnyhop" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
+            if key == "pickup_aura" then return "Misc" end
+            return "Combat"
+        end
         function adapter:CreateTab(o)
-            local tab = window:Tab(o.Name)
+            local sourceName = o.Name
+            local defaultTab = names[sourceName] or sourceName
+            getTab(defaultTab)
             local wrapper = {}
             function wrapper:Section(sectionOptions)
-                return bridge.section(tab:Group(sectionOptions.Name or "Section", sectionOptions.Side == "Right" and 2 or 1))
+                local title = sectionOptions.Name or "Section"
+                local side = sectionOptions.Side == "Right" and 2 or 1
+                local destination = routes[title] or defaultTab
+                if sourceName == "Settings" and (title == "Feature hotkeys" or title == "Combat hotkeys" or title == "Movement hotkeys") then
+                    local original
+                    local proxy = {}
+                    for _, method in ipairs({"Toggle", "Slider", "Dropdown", "MultiBox", "TextBox", "Label", "Button", "List"}) do
+                        local methodName = method
+                        proxy[methodName] = function(_, options)
+                            local dest = options and type(options.Flag) == "string" and hotkeyTab(options.Flag)
+                            local target
+                            if dest then
+                                if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
+                                target = adapter.hotkeyGroups[dest]
+                            else
+                                if not original then original = bridge.section(getTab("Settings"):Group("Hotkey HUD", side)) end
+                                target = original
+                            end
+                            return target[methodName](target, options)
+                        end
+                    end
+                    return proxy
+                end
+                return bridge.section(getTab(destination):Group(title, side))
             end
             table.insert(adapter.tabs, wrapper)
             return wrapper
@@ -8969,6 +9053,7 @@ end)()
     Library.NewUI = native
     native.PanicKey = "" -- avoid hiding the GUI without updating game input state
     local window = native:Window({Title = "OverTonight"})
+    native.WindowControl = window
     window.SetSize(760, 600)
     local oldToggle = window.Toggle
     function window:Toggle()
@@ -15318,10 +15403,10 @@ Library:Connection(RunService.Heartbeat, function()
 end, "replicated inventory finder")
 
 local style = Settings:Section({Name = "Style", Fill = true})
-style:Toggle({Name = "Animated menu", Flag = "ui_v2_animated", Callback = function(v) Library.NewUI.Animated = v end})
+style:Toggle({Name = "Animated menu", Flag = "ui_v2_animated", Default = true, Callback = function(v) Library.NewUI.Animated = v end})
 style:Toggle({Name = "Menu glow", Flag = "ui_v2_glow", Callback = function(v) Library.NewUI.GlowOn = v end})
 style:Toggle({Name = "Compact menu", Flag = "ui_v2_compact", Callback = function(v) Library.NewUI:SetCompact(v) end})
-style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI._uiScale.Scale = v / 100 end})
+style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI.WindowControl:SetScale(v / 100) end})
 -- Backtrack-style optional menu-only blur and tween customization.
 do
     local appearance = {blurEnabled = false, blurSize = 20, blur = nil}
@@ -15344,13 +15429,13 @@ do
     end
     style:Toggle({Name = "Blur while menu open", Flag = "menu_blur", Callback = function(v) appearance.blurEnabled = v; appearance.update() end})
     style:Slider({Name = "Menu blur size", Flag = "menu_blur_size", Min = 0, Max = 56, Default = 20, Callback = function(v) appearance.blurSize = v; appearance.update() end})
-    style:Dropdown({Name = "Menu tween style", Flag = "menu_tween_style", Content = {"Original", "Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Original", Callback = function(v) Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})
-    style:Dropdown({Name = "Menu tween direction", Flag = "menu_tween_direction", Content = {"Original", "In", "Out", "InOut"}, Default = "Original", Callback = function(v) Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil end})
+    style:Dropdown({Name = "Menu tween style", Flag = "menu_tween_style", Content = {"Original", "Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Original", Callback = function(v) Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil; if Library.NewUI then Library.NewUI.TweenStyle = Library.UI.TweenStyle end end})
+    style:Dropdown({Name = "Menu tween direction", Flag = "menu_tween_direction", Content = {"Original", "In", "Out", "InOut"}, Default = "Original", Callback = function(v) Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil; if Library.NewUI then Library.NewUI.TweenDirection = Library.UI.TweenDirection end end})
     Library:Connection(RunService.RenderStepped, appearance.update, "menu blur")
 end
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
-style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
+style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149; if Library.NewUI then Library.NewUI.TweenScale = Library.UI.TweenSpeed / (0.8 - 99 * 0.7 / 149) end end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
@@ -15427,12 +15512,40 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         local keys = {}; for key in pairs(binds.held) do table.insert(keys, key) end
         for _, key in ipairs(keys) do binds.release(key) end
     end
+    binds.mouseAliases = {MouseButton1 = "MB1", MouseButton2 = "MB2", MouseButton3 = "MB3", MouseButton4 = "MB4", MouseButton5 = "MB5", XButton1 = "MB4", XButton2 = "MB5", Button4 = "MB4", Button5 = "MB5"}
+    function binds.inputKey(input)
+        local name = input.KeyCode and input.KeyCode.Name
+        if name and binds.mouseAliases[name] then return binds.mouseAliases[name] end
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            return input.KeyCode
+        end
+        local kind = input.UserInputType
+        local name = type(kind) == "string" and kind or (kind and kind.Name)
+        return binds.mouseAliases[name]
+    end
+    function binds.ensureAlways(entry)
+        if entry.mode ~= "Always on" or entry.alwaysFailed then return end
+        local flag = Library.Flags[entry.flag]
+        if not flag or not flag.Get or not flag.Set then return end
+        local ok, current = pcall(function() return flag:Get() end)
+        if not ok or type(current) ~= "boolean" then return end
+        if not current then
+            local changed = pcall(function() flag:Set(true) end)
+            local checked, result = pcall(function() return flag:Get() end)
+            if not changed or not checked or result ~= true then entry.alwaysFailed = true end
+        end
+    end
     function binds.begin(input, processed)
-        if processed or input.UserInputType ~= Enum.UserInputType.Keyboard or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
-        local key = input.KeyCode
-        if key == Library.UI.CloseBind or binds.held[key] then return end
+        if processed or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        local key = binds.inputKey(input)
+        if not key or key == Library.UI.CloseBind or binds.held[key] then return end
         for _, entry in ipairs(binds.entries) do
-            if entry.key ~= "None" and Enum.KeyCode[entry.key] == key then
+            local match = false
+            if entry.key ~= "None" then
+                if type(key) == "string" and key:match("^MB[1-5]$") then match = entry.key == key
+                else local ok, bound = pcall(function() return Enum.KeyCode[entry.key] end); match = ok and bound == key end
+            end
+            if match and entry.mode ~= "Always on" then
                 local flag = Library.Flags[entry.flag]
                 if not flag or not flag.Get or not flag.Set then return end
                 local ok, current = pcall(function() return flag:Get() end)
@@ -15442,14 +15555,14 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
                     if not current then pcall(function() flag:Set(true) end) end
                 else pcall(function() flag:Set(not current) end) end
                 return -- deterministic first match if a key is assigned twice
-            end
+            elseif match then return end
         end
     end
     for _, spec in ipairs(actions) do
         local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
         table.insert(binds.entries, entry)
         section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
-        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode = v end})
+        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
     end
     -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
     local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
@@ -15457,11 +15570,11 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     function binds.panelText()
         local lines = {}
         for _, entry in ipairs(binds.entries) do
-            if entry.key ~= "None" then
+            if entry.key ~= "None" or entry.mode == "Always on" then
                 local flag, active = Library.Flags[entry.flag], false
                 if flag and flag.Get then local ok, value = pcall(function() return flag:Get() end); active = ok and value == true end
                 if not binds.activeOnly or active then
-                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key, entry.label, entry.mode, active and "on" or "off"))
+                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key ~= "None" and entry.key or "always", entry.label, entry.mode, active and "on" or "off"))
                 end
             end
         end
@@ -15479,13 +15592,18 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     section:Toggle({Name = "Show feature hotkey HUD", Flag = "feature_hotkeys_hud", Callback = function(v) binds.showPanel = v; binds.lastUpdate = 0; if not v then panel.Visible = false end end})
     section:Toggle({Name = "Only show active hotkeys", Flag = "feature_hotkeys_active_only", Callback = function(v) binds.activeOnly = v; binds.lastUpdate = 0 end})
     section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
-    section:Label({Message = "Click a key to bind; Escape clears it. Duplicate keys use the first action."})
+    section:Label({Message = "Click a key to bind; right-click to select mode; Escape clears. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
-    Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
+    Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.release(key) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
     Library:Connection(RunService.Heartbeat, function()
         if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
-        binds.updatePanel(os.clock())
+        local now = os.clock()
+        if now - (binds.lastAlways or 0) >= 0.5 then
+            binds.lastAlways = now
+            for _, entry in ipairs(binds.entries) do binds.ensureAlways(entry) end
+        end
+        binds.updatePanel(now)
     end, "feature hotkey menu release and HUD")
 end)()
 

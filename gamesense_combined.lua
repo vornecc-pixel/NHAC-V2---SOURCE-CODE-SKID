@@ -13761,12 +13761,40 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         local keys = {}; for key in pairs(binds.held) do table.insert(keys, key) end
         for _, key in ipairs(keys) do binds.release(key) end
     end
+    binds.mouseAliases = {MouseButton1 = "MB1", MouseButton2 = "MB2", MouseButton3 = "MB3", MouseButton4 = "MB4", MouseButton5 = "MB5", XButton1 = "MB4", XButton2 = "MB5", Button4 = "MB4", Button5 = "MB5"}
+    function binds.inputKey(input)
+        local name = input.KeyCode and input.KeyCode.Name
+        if name and binds.mouseAliases[name] then return binds.mouseAliases[name] end
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            return input.KeyCode
+        end
+        local kind = input.UserInputType
+        local name = type(kind) == "string" and kind or (kind and kind.Name)
+        return binds.mouseAliases[name]
+    end
+    function binds.ensureAlways(entry)
+        if entry.mode ~= "Always on" or entry.alwaysFailed then return end
+        local flag = Library.Flags[entry.flag]
+        if not flag or not flag.Get or not flag.Set then return end
+        local ok, current = pcall(function() return flag:Get() end)
+        if not ok or type(current) ~= "boolean" then return end
+        if not current then
+            local changed = pcall(function() flag:Set(true) end)
+            local checked, result = pcall(function() return flag:Get() end)
+            if not changed or not checked or result ~= true then entry.alwaysFailed = true end
+        end
+    end
     function binds.begin(input, processed)
-        if processed or input.UserInputType ~= Enum.UserInputType.Keyboard or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
-        local key = input.KeyCode
-        if key == Library.UI.CloseBind or binds.held[key] then return end
+        if processed or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        local key = binds.inputKey(input)
+        if not key or key == Library.UI.CloseBind or binds.held[key] then return end
         for _, entry in ipairs(binds.entries) do
-            if entry.key ~= "None" and Enum.KeyCode[entry.key] == key then
+            local match = false
+            if entry.key ~= "None" then
+                if type(key) == "string" and key:match("^MB[1-5]$") then match = entry.key == key
+                else local ok, bound = pcall(function() return Enum.KeyCode[entry.key] end); match = ok and bound == key end
+            end
+            if match and entry.mode ~= "Always on" then
                 local flag = Library.Flags[entry.flag]
                 if not flag or not flag.Get or not flag.Set then return end
                 local ok, current = pcall(function() return flag:Get() end)
@@ -13776,14 +13804,14 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
                     if not current then pcall(function() flag:Set(true) end) end
                 else pcall(function() flag:Set(not current) end) end
                 return -- deterministic first match if a key is assigned twice
-            end
+            elseif match then return end
         end
     end
     for _, spec in ipairs(actions) do
         local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
         table.insert(binds.entries, entry)
         section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
-        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode = v end})
+        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
     end
     -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
     local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
@@ -13791,11 +13819,11 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     function binds.panelText()
         local lines = {}
         for _, entry in ipairs(binds.entries) do
-            if entry.key ~= "None" then
+            if entry.key ~= "None" or entry.mode == "Always on" then
                 local flag, active = Library.Flags[entry.flag], false
                 if flag and flag.Get then local ok, value = pcall(function() return flag:Get() end); active = ok and value == true end
                 if not binds.activeOnly or active then
-                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key, entry.label, entry.mode, active and "on" or "off"))
+                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key ~= "None" and entry.key or "always", entry.label, entry.mode, active and "on" or "off"))
                 end
             end
         end
@@ -13815,11 +13843,16 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
     section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
-    Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
+    Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.release(key) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
     Library:Connection(RunService.Heartbeat, function()
         if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
-        binds.updatePanel(os.clock())
+        local now = os.clock()
+        if now - (binds.lastAlways or 0) >= 0.5 then
+            binds.lastAlways = now
+            for _, entry in ipairs(binds.entries) do binds.ensureAlways(entry) end
+        end
+        binds.updatePanel(now)
     end, "feature hotkey menu release and HUD")
 end)()
 

@@ -25,6 +25,7 @@ do
     Library.NewUI = native
     native.PanicKey = "" -- avoid hiding the GUI without updating game input state
     local window = native:Window({Title = "OverTonight"})
+    native.WindowControl = window
     window.SetSize(760, 600)
     local oldToggle = window.Toggle
     function window:Toggle()
@@ -42,14 +43,20 @@ do
 end'''
 once('local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})',setup)
 once('Unbound by default. Duplicate keys use the first action.',
-     'Click a key to bind; Escape clears it. Duplicate keys use the first action.')
+     'Click a key to bind; right-click to select mode; Escape clears. Duplicate keys use the first action.')
 once('Callback = function(key) Library.UI.CloseBind = key end})',
      'Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})')
+once('Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})',
+     'Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil; if Library.NewUI then Library.NewUI.TweenStyle = Library.UI.TweenStyle end end})')
+once('Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil end})',
+     'Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil; if Library.NewUI then Library.NewUI.TweenDirection = Library.UI.TweenDirection end end})')
+once('Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})',
+     'Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149; if Library.NewUI then Library.NewUI.TweenScale = Library.UI.TweenSpeed / (0.8 - 99 * 0.7 / 149) end end})')
 controls='''local style = Settings:Section({Name = "Style", Fill = true})
-style:Toggle({Name = "Animated menu", Flag = "ui_v2_animated", Callback = function(v) Library.NewUI.Animated = v end})
+style:Toggle({Name = "Animated menu", Flag = "ui_v2_animated", Default = true, Callback = function(v) Library.NewUI.Animated = v end})
 style:Toggle({Name = "Menu glow", Flag = "ui_v2_glow", Callback = function(v) Library.NewUI.GlowOn = v end})
 style:Toggle({Name = "Compact menu", Flag = "ui_v2_compact", Callback = function(v) Library.NewUI:SetCompact(v) end})
-style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI._uiScale.Scale = v / 100 end})'''
+style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI.WindowControl:SetScale(v / 100) end})'''
 once('local style = Settings:Section({Name = "Style", Fill = true})', controls)
 once('    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan',
      '    if self.NewUI then self.NewUI:Destroy(); self.NewUI = nil end\n    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan')

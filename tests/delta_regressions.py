@@ -1601,6 +1601,9 @@ controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode=
 controls.feature_key_mode_aim_enabled('Hold'); h.begin({UserInputType='keyboard',KeyCode='A'},false); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
 controls.feature_key_esp('B'); controls.feature_key_mode_esp('Hold'); h.begin({UserInputType='keyboard',KeyCode='B'},false); callbacks.focus(); assert(Library.Flags.esp:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},false); Library.UI.Faded=false; callbacks.heartbeat(); assert(not Library.Flags.aim_enabled:Get())
+Library.UI.Faded=true; controls.feature_key_aim_enabled('MB4'); h.begin({UserInputType={Name='MouseButton4'}},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType={Name='MouseButton4'}}); assert(not Library.Flags.aim_enabled:Get())
+controls.feature_key_mode_aim_enabled('Always on'); assert(Library.Flags.aim_enabled:Get()); Library.Flags.aim_enabled:Set(false); h.ensureAlways(h.entries[1]); assert(Library.Flags.aim_enabled:Get()); controls.feature_key_mode_aim_enabled('Toggle'); Library.Flags.aim_enabled:Set(false)
+local rejected=Library.Flags.silent_aim; function rejected:Set(v) self.changes+=1; self.value=false end; controls.feature_key_mode_silent_aim('Always on'); local attempts=rejected.changes; h.ensureAlways(h.entries[2]); assert(rejected.changes==attempts and h.entries[2].alwaysFailed); controls.feature_key_mode_silent_aim('Toggle')
 controls.feature_hotkeys_hud(true); h.updatePanel(5); assert(panel.Visible and text.Text:find('Camera aim')); controls.feature_hotkeys_active_only(true); h.updatePanel(6); assert(not text.Text:find('Camera aim') and text.Text:find('Player ESP')); controls.feature_hotkeys_hud(false); assert(not panel.Visible)
 ''')
 
