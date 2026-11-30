@@ -1,6 +1,9 @@
 if Library and Library.Unload then
     Library:Unload()
 end
+-- Bind this run to its own library. An older run can still be yielding during
+-- UI construction when getgenv().Library is replaced by a new execution.
+local Library
 --
 local Workspace = game:GetService("Workspace")
 local HttpService = game:GetService("HttpService")
@@ -210,7 +213,7 @@ do -- Folders
 end
 --
 do -- Library
-    getgenv().Library = {
+    Library = {
         Connections = {},
         Popups = {},
         Errors = {},
@@ -315,6 +318,7 @@ do -- Library
             }
         }
     }
+    getgenv().Library = Library
     --
     function Library:Validate(Defaults, Options)
         for Index, Value in Defaults do
@@ -2609,6 +2613,9 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(12, 12, 12),
             Parent = Library.UI.ScreenGUI
         })
+        -- Keep the original fade properties even if a yielding default
+        -- callback or another UI cleanup removes this record during setup.
+        local popupRecord = Library.Objects[MultiBoxMainOutline] or {MultiBoxMainOutline, {BackgroundTransparency = 0}, false}
         --
         local MultiBoxMain = Library:CreateObject("ScrollingFrame", {
             CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -2850,7 +2857,7 @@ do -- Library
                     for _, popup in ipairs(Library.Popups) do if popup ~= MultiBox and popup.Open then popup:Toggle(true) end end
                 end
                 MultiBox.Open = not MultiBox.Open
-                local record = Library.Objects[MultiBoxMainOutline]
+                local record = Library.Objects[MultiBoxMainOutline] or popupRecord
                 Library.Objects[MultiBoxMainOutline] = {MultiBoxMainOutline, record[2], not MultiBox.Open}
                 if MultiBox.Open then
                     local height = math.min(#Options.Content * 20 + 2, 202)
@@ -2976,8 +2983,8 @@ do -- Library
         --
         table.insert(Library.Popups, MultiBox)
         MultiBoxMainOutline.Visible = false
-        local popupRecord = Library.Objects[MultiBoxMainOutline]
-        Library.Objects[MultiBoxMainOutline] = {MultiBoxMainOutline, popupRecord[2], true}
+        local record = Library.Objects[MultiBoxMainOutline] or popupRecord
+        Library.Objects[MultiBoxMainOutline] = {MultiBoxMainOutline, record[2], true}
         if Options.Hiding then MultiBox:SetVisible(false) end
         --
         return MultiBox
@@ -3150,6 +3157,9 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(12, 12, 12),
             Parent = Library.UI.ScreenGUI
         })
+        -- Keep the original fade properties even if a yielding default
+        -- callback or another UI cleanup removes this record during setup.
+        local popupRecord = Library.Objects[DropdownMainOutline] or {DropdownMainOutline, {BackgroundTransparency = 0}, false}
         --
         local DropdownMain = Library:CreateObject("ScrollingFrame", {
             CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -3352,7 +3362,7 @@ do -- Library
                     for _, popup in ipairs(Library.Popups) do if popup ~= Dropdown and popup.Open then popup:Toggle(true) end end
                 end
                 Dropdown.Open = not Dropdown.Open
-                local record = Library.Objects[DropdownMainOutline]
+                local record = Library.Objects[DropdownMainOutline] or popupRecord
                 Library.Objects[DropdownMainOutline] = {DropdownMainOutline, record[2], not Dropdown.Open}
                 if Dropdown.Open then
                     local height = math.min(#Options.Content * 20 + 2, 202)
@@ -3476,8 +3486,8 @@ do -- Library
         --
         table.insert(Library.Popups, Dropdown)
         DropdownMainOutline.Visible = false
-        local popupRecord = Library.Objects[DropdownMainOutline]
-        Library.Objects[DropdownMainOutline] = {DropdownMainOutline, popupRecord[2], true}
+        local record = Library.Objects[DropdownMainOutline] or popupRecord
+        Library.Objects[DropdownMainOutline] = {DropdownMainOutline, record[2], true}
         if Options.Hiding then Dropdown:SetVisible(false) end
         --
         return Dropdown

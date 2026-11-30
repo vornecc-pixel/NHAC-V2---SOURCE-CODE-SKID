@@ -288,13 +288,15 @@ local Workspace={CurrentCamera={ViewportSize={X=800,Y=600}}}
 local Options={Content={'a','b','c','d','e','f','g','h','i','j','k'},Parent={}}
 local CONTROL={Open=false}; local ANCHOR={AbsoluteSize={X=180,Y=20},AbsolutePosition={X=100,Y=580}}
 local POPUP={AbsoluteSize={X=0,Y=0},Visible=false}
-local Library={Objects={[POPUP]={POPUP,{},true}},Popups={CONTROL}}
+local Library={Objects={[POPUP]={POPUP,{BackgroundTransparency=0},true}},Popups={CONTROL}}
+local popupRecord=Library.Objects[POPUP]
+Library.Objects[POPUP]=nil -- a missing record must not abort opening
 function Library:GetObjectsTable() return {} end
 function Library:Fade(_,_,popup) popup.Visible=true end
 function Library:ScrollingCheck(parent,anchor) assert(anchor==ANCHOR); return true end
 '''.replace('CONTROL', prefix).replace('ANCHOR',prefix+'Outline_5').replace('POPUP',prefix+'MainOutline'),
     fragment('            function '+prefix+':Toggle(Fast)', '            Library:Connection('+prefix+'Outline_5:GetPropertyChangedSignal'), '''
-CONTROL:Toggle(); assert(CONTROL.Open and POPUP.Visible)
+CONTROL:Toggle(); assert(CONTROL.Open and POPUP.Visible and Library.Objects[POPUP][2]==popupRecord[2])
 assert(POPUP.Size.Y.Offset==202 and POPUP.Size.X.Offset==180)
 assert(POPUP.Position.Y.Offset==398 and POPUP.Position.X.Offset==284)
 CONTROL:Toggle(); assert(not CONTROL.Open and not POPUP.Visible)
@@ -2513,3 +2515,14 @@ Library.OVXControls={owner,child}
 assert(Library.OVXEspGroupingFailed and #warnings==1 and not child.Hiding and not child.OVXOwner and not owner.OVXGroup and not owner.OVXGear)
 assert(owner.OVXRow.LayoutOrder==0 and child.OVXRow.LayoutOrder==0)
 ''')
+
+for prefix in ('MultiBox', 'Dropdown'):
+    run(prefix + ' missing popup record during initialization', '''
+local POPUP={Visible=true}; local properties={BackgroundTransparency=0}
+local Library={Objects={},Popups={}}; local CONTROL={}; local Options={Hiding=false}
+local popupRecord={POPUP,properties,false}
+'''.replace('POPUP', prefix+'MainOutline').replace('CONTROL',prefix),
+        fragment('        table.insert(Library.Popups, '+prefix+')', '        return '+prefix), '''
+assert(not POPUP.Visible and Library.Objects[POPUP][2]==properties and Library.Objects[POPUP][3])
+assert(Library.Popups[1]==CONTROL)
+'''.replace('POPUP',prefix+'MainOutline').replace('CONTROL',prefix))

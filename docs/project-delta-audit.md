@@ -1160,3 +1160,7 @@ Player ESP component color, opacity, font and outline rows are grouped under the
 
 ### ESP organization recovery
 The ESP appearance grouping is now isolated during initialization: on an error it restores affected rows and layout orders, skips generic ESP regrouping, and logs the failure instead of aborting the remaining script. Explicit ESP groups alone inherit their owner page; other groups keep their existing page assignments. This is a defensive fix, not confirmation of the reported Roblox failure.
+
+
+### Inventory initialization popup record failure
+A user reported `Initialization stopped in inventory: loadstring:2980: attempt to index nil with number`. The referenced line dereferenced a missing MultiBox popup fade record, aborting all remaining initialization. MultiBox and Dropdown now retain their original fade record as a fallback during initialization and subsequent open/close; mocks simulate the missing record. Each execution also captures its own library instead of having asynchronous callbacks resolve a replaced global library during a rerun. The precise reason the record went missing in the reported session is not established; these changes address the observed nil access and a possible cross-run race. Roblox validation is still required.
