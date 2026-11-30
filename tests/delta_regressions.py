@@ -1828,6 +1828,7 @@ local game={GetDescendants=function() return descendants end}; local Library={Co
 for i=1,250 do descendants[i]={Name='FireSound',SoundId='original',Volume=1,PlaybackSpeed=1,Parent=true,IsA=function(_,c) return c=='Sound' end} end
 ''', fragment('local gunAudio = {enabled', '\n-- Pin.Reta client-only skin inventory'), '''
 controls.gunsound_enabled(true); assert(#workers==1 and state.audioScan.running and descendants[100].SoundId==gunAudioIds.oof and descendants[101].SoundId=='original')
+controls.gunsound_name('Backtrack AWP'); assert(descendants[1].SoundId=='rbxassetid://2753888131'); controls.gunsound_name('oof'); assert(descendants[1].SoundId==gunAudioIds.oof)
 controls.gunsound_volume(50); assert(#workers==1); controls.gunsound_custom_pitch(0.5); assert(descendants[1].PlaybackSpeed==0.5)
 assert(coroutine.resume(workers[1])); assert(descendants[200].PlaybackSpeed==0.5 and descendants[201].SoundId=='original')
 controls.gunsound_enabled(false); controls.gunsound_volume(100); assert(not state.audioScan.running and descendants[1].SoundId=='original')
@@ -2055,4 +2056,17 @@ assert(s.gui.fill.Transparency[1][2]==0.5 and s.gui.fill.Transparency[2][2]==0.9
 s.update(line,v(1,2),v(11,2)); assert(count==1 and s.gui.frame.Position[1]==1 and s.gui.frame.Rotation==0)
 callbacks.target_line_toOpacity(50); s.update(line,v(1,2),v(11,2)); assert(count==2 and s.gui.fill.Transparency[2][2]==0.75)
 s.hide(); assert(not s.gui.frame.Visible); local frame=s.gui.frame; s.clear(); assert(frame.destroyed and not s.gui)
+''')
+
+run('Backtrack weapon audio presets preserve local replacement lifecycle', '''
+local state={customHitsound=false}; local modifiedSounds={}; local function sound(name) return {Name=name,SoundId='original',Volume=.4,PlaybackSpeed=1.2,Parent=true,IsA=function(_,kind) return kind=='Sound' end} end
+''', fragment('local gunAudio = {enabled', 'local function refreshAudio(scan)'), '''
+local expected={['AWP']='2753888131',Bonk='140110603417819',Bow='135482046225041',Deagle='18302188791',G3SG1='18512294165',['M4A1 Suppressed']='8922741062',['MK23-S']='6117082165',MSR='2546411325',['R8 Revolver']='18302097184',['SCAR 20']='91510933153450',['SPAS-12']='6163224960',Scout='2476571739'}
+local shot=sound('FireSound'); gunAudio.enabled=true; gunAudio.replacementVolume=.7; gunAudio.replacementPitch=.8
+for name,id in pairs(expected) do
+ local key='Backtrack '..name; assert(table.find(gunAudioNames,key) and gunAudioIds[key]=='rbxassetid://'..id)
+ gunAudio.name=key; applyAudio(shot); assert(shot.SoundId=='rbxassetid://'..id and shot.Volume==.7 and shot.PlaybackSpeed==.8)
+end
+local other=sound('Ambience'); applyAudio(other); assert(other.SoundId=='original')
+gunAudio.enabled=false; applyAudio(shot); assert(shot.SoundId=='original' and shot.Volume==.4 and shot.PlaybackSpeed==1.2)
 ''')

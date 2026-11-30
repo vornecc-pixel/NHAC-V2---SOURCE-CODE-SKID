@@ -1016,3 +1016,19 @@ still depends on the existing Drawing-enabled target-line path. Focused mocks
 cover endpoint opacity, geometry, reuse and teardown; Roblox rendering and Real
 compatibility remain unverified. This update is three appearance controls and
 one optional renderer, not twenty separate mechanics or full source parity.
+
+## Backtrack weapon-audio presets
+
+Integrated all 12 Roblox asset IDs from Backtrack's `custom_shoot_sound.sounds`
+into the existing Custom gun sound selector: AWP, Bonk, Bow, Deagle, G3SG1,
+M4A1 Suppressed, MK23-S, MSR, R8 Revolver, SCAR 20, SPAS-12 and Scout.
+They are prefixed `Backtrack` to preserve the existing Pin.Reta choices and
+saved config values. The existing local-only sound matching, volume/pitch,
+preview, batched scans, and ownership-aware restoration are reused. Roblox may
+block or remove audio assets, and names/templates may change with game updates.
+Mocks check the exact source IDs, dropdown selection, local replacement and
+restoration; playback and executor compatibility are not verified in Roblox.
+These are twelve presets for one existing audio feature, not twelve independent
+mechanics, and they do not complete the requested twenty-feature batch or full
+source parity. Backtrack's other hitsound assets are downloaded externally and
+were not available from the referenced GitHub location.

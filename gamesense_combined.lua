@@ -12482,6 +12482,18 @@ end})
 local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, replacementPitch = 1, gunVolume = 100, hitVolume = 100}
 local gunAudioIds = { ["minecraft bow"] = "rbxassetid://3442683707", ["oof"] = "rbxassetid://3060494212", ["fart"] = "rbxassetid://3068648094", ["hee hee"] = "rbxassetid://3048623108", ["this is sparta"] = "rbxassetid://130781067", ["godzilla"] = "rbxassetid://130783046", ["roger that"] = "rbxassetid://135308704", ["fallen pkm"] = "rbxassetid://4803858563" }
 local gunAudioNames = {"minecraft bow", "oof", "fart", "hee hee", "this is sparta", "godzilla", "roger that", "fallen pkm"}
+-- Backtrack's custom_shoot_sound table uses Roblox asset IDs directly. Names
+-- are prefixed to preserve existing Pin.Reta presets and saved configurations.
+for _, preset in ipairs({
+    {"AWP", "2753888131"}, {"Bonk", "140110603417819"}, {"Bow", "135482046225041"},
+    {"Deagle", "18302188791"}, {"G3SG1", "18512294165"}, {"M4A1 Suppressed", "8922741062"},
+    {"MK23-S", "6117082165"}, {"MSR", "2546411325"}, {"R8 Revolver", "18302097184"},
+    {"SCAR 20", "91510933153450"}, {"SPAS-12", "6163224960"}, {"Scout", "2476571739"},
+}) do
+    local name = "Backtrack " .. preset[1]
+    gunAudioIds[name] = "rbxassetid://" .. preset[2]
+    table.insert(gunAudioNames, name)
+end
 local gunSoundNames = {FireSound=true, FireFarSound=true, FireSoundSupressed=true}
 local markerAudioIds = { ["rbxassetid://4585382589"]=true, ["rbxassetid://4585351098"]=true, ["rbxassetid://4585382046"]=true, ["rbxassetid://4585364605"]=true, ["rbxassetid://9120454415"]=true, ["rbxassetid://4504226333"]=true, ["rbxassetid://6668102812"]=true, ["rbxassetid://9119166195"]=true, ["rbxassetid://4581728529"]=true }
 local audioOriginal = setmetatable({}, {__mode = "k"})
