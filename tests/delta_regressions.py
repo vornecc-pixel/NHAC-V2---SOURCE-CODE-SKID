@@ -1155,6 +1155,11 @@ targeting.targetPlayers=false; assert(findAimTarget(camera)==nil)
 targeting.targetPlayers=true; targeting.sorting='Screen center'; state.targetPolicy={refresh=function() end,rank=function(player) if player==pA then return nil else return 2 end end}
 assert(findAimTarget(camera)==p2); state.targetPolicy.rank=function(player) return player==pB and 1 or 2 end; assert(findAimTarget(camera)==p2)
 targeting.prioritize=true; assert(findAimTarget(camera)==p1)
+state.targetPolicy=nil; targeting.prioritize=false; targeting.sorting='Screen center'; targeting.part='HeadTopHitBox'
+c1.FindFirstChild=function(_,name) if name=='HeadTopHitbox' then return p1 end end; c2.FindFirstChild=function() end
+assert(findAimTarget(camera)==p1); targeting.multiParts=true; targeting.selectedParts={'HeadTopHitBox'}; assert(findAimTarget(camera)==p1)
+targeting.multiParts=false; targeting.randomPart=true; aimParts[1]='HeadTopHitBox'; assert(findAimTarget(camera)==p1)
+c1.FindFirstChild=function(_,name) if name=='HeadTopHitBox' then return p1 end end; targeting.randomPart=false; targeting.part='HeadTopHitbox'; assert(findAimTarget(camera)==p1)
 ''')
 
 run('target HUD health gradient and themed default', '''
@@ -2069,4 +2074,9 @@ for name,id in pairs(expected) do
 end
 local other=sound('Ambience'); applyAudio(other); assert(other.SoundId=='original')
 gunAudio.enabled=false; applyAudio(shot); assert(shot.SoundId=='original' and shot.Volume==.4 and shot.PlaybackSpeed==1.2)
+''')
+
+run('Backtrack crosshair linear resize phase is bounded and reversible', "local state={crosshairAnimationSpeed=1}\n", fragment('function state.crosshairResizePhase(dt)', "-- Backtrack's spoke gradients"), '''
+assert(state.crosshairResizePhase(.25)==.25); assert(state.crosshairResizePhase(.75)==1); assert(state.crosshairResizePhase(.25)==.75); assert(state.crosshairResizePhase(.75)==0)
+state.crosshairAnimationSpeed=2; assert(state.crosshairResizePhase(.25)==.5); assert(state.crosshairResizePhase(-1)==.5); assert(state.crosshairResizePhase(1)==.5)
 ''')

@@ -1032,3 +1032,21 @@ These are twelve presets for one existing audio feature, not twelve independent
 mechanics, and they do not complete the requested twenty-feature batch or full
 source parity. Backtrack's other hitsound assets are downloaded externally and
 were not available from the referenced GitHub location.
+
+## Source crosshair timing and hitbox spelling
+
+Added an optional Backtrack-style linear, reversing resize phase for the
+existing crosshair length/gap animation. The existing smooth animation remains
+the default; source timing uses the existing animation speed, and the rotation
+speed control now permits negative values for reverse rotation. This is a
+frame-time-based adaptation, not an exact reproduction of source frame-rate
+behavior. Also reconciled Backtrack's `HeadTopHitBox` and Pin.Reta/Tomboy's
+`HeadTopHitbox` spellings in single-part, multi-part, and random target
+selection: the requested spelling is tried first and the source alternative
+is used only if it is a BasePart. Existing picker/config values are retained.
+
+Mocks cover the linear phase, reversal and hitbox-spelling paths; compilation
+and regression suites pass for both standalone builds. Actual hitboxes,
+rendering, aim behavior, frame rate and Real compatibility remain unverified.
+This adds one animation mode, a reverse-direction option and a source
+compatibility fix, not twenty independent features or full parity.

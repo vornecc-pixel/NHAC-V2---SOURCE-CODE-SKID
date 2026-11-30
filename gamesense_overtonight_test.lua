@@ -9154,6 +9154,17 @@ local function findAimTarget(camera, infoOnly)
     local policy = state.targetPolicy
     if policy then policy.refresh(os.clock()) end
     local chosen = targeting.prioritize and playerList:Get() or nil
+    -- Backtrack uses HeadTopHitBox while Pin.Reta and Tomboy spell the same
+    -- optional hitbox HeadTopHitbox. Prefer the requested spelling, then fall
+    -- back only to the other supplied-source spelling.
+    local function findTargetPart(character, name)
+        local part = character:FindFirstChild(name)
+        if part and part:IsA("BasePart") then return part end
+        local alternate = name == "HeadTopHitBox" and "HeadTopHitbox" or name == "HeadTopHitbox" and "HeadTopHitBox" or nil
+        local fallback = alternate and character:FindFirstChild(alternate)
+        if fallback and fallback:IsA("BasePart") then return fallback end
+        return nil
+    end
     local function consider(character, prioritized, vehicle, priority)
         if not character then return end
         local rank = prioritized and 0 or (priority or 2)
@@ -9165,17 +9176,17 @@ local function findAimTarget(camera, infoOnly)
             if part then table.insert(candidates, part) end
         elseif targeting.multiParts then
             for _, name in ipairs(targeting.selectedParts or {}) do
-                local part = character:FindFirstChild(name)
-                if part and part:IsA("BasePart") then table.insert(candidates, part) end
+                local part = findTargetPart(character, name)
+                if part then table.insert(candidates, part) end
             end
         elseif targeting.randomPart then
             for _, name in ipairs(aimParts) do
-                local part = character:FindFirstChild(name)
-                if part and part:IsA("BasePart") then table.insert(candidates, part) end
+                local part = findTargetPart(character, name)
+                if part then table.insert(candidates, part) end
             end
             if #candidates > 0 then candidates = {candidates[math.random(1, #candidates)]} end
         else
-            local part = character:FindFirstChild(targeting.part)
+            local part = findTargetPart(character, targeting.part)
             if part then table.insert(candidates, part) end
         end
         for _, part in ipairs(candidates) do
@@ -11519,6 +11530,14 @@ function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
     return base - (divide and (base / math.max(gap, 0.1)) or (base - gap)), radius
 end
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
+-- Backtrack advances resize as a triangular phase. The legacy smooth sine
+-- remains the default for existing configurations.
+function state.crosshairResizePhase(dt)
+    local speed = state.crosshairAnimationSpeed or 1
+    local phase = ((state.crosshairResizeElapsed or 0) + math.max(0, dt) * speed) % 2
+    state.crosshairResizeElapsed = phase
+    return phase <= 1 and phase or 2 - phase
+end
 -- Backtrack's spoke gradients, approximated by reusable Drawing segments.
 do
     local gradient = {enabled = false, inner = Color3.new(1, 1, 1), outer = Color3.fromRGB(153, 196, 39), innerOpacity = 1, outerOpacity = 1, outline = Color3.new(0, 0, 0), outlineOpacity = 1, segments = {}, renderer = "Drawing", gui = {}, generation = 1}
@@ -11613,8 +11632,9 @@ display:Toggle({Name = "Animate length (Gamesense geometry)", Flag = "crosshair_
 display:Slider({Name = "Animated length", Flag = "crosshair_length_value", Min = 1, Max = 100, Default = 19, Callback = function(v) state.crosshairLengthValue = v end})
 display:Toggle({Name = "Animate gap (Gamesense geometry)", Flag = "crosshair_animate_gap", Callback = function(v) state.crosshairAnimateGap = v end})
 display:Slider({Name = "Animated gap", Flag = "crosshair_gap_value", Min = 0, Max = 100, Default = 36, Callback = function(v) state.crosshairGapValue = v end})
+display:Toggle({Name = "Backtrack linear resize", Flag = "crosshair_source_resize", Callback = function(v) state.crosshairSourceResize = v; state.crosshairResizeElapsed = 0 end})
 display:Slider({Name = "Crosshair animation speed", Flag = "crosshair_animation_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) state.crosshairAnimationSpeed = v end})
-display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = 0, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
+display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = -360, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
 display:Slider({Name = "Thickness", Flag = "crosshair_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.thickness = v end})
 display:Toggle({Name = "Override FOV", Flag = "fov_enabled", Callback = function(v)
     state.fovEnabled = v
@@ -14509,7 +14529,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if state.crosshair then center = state.crosshairCenter(camera) end
         local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
         local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
-        local phase = (math.sin(os.clock() * (state.crosshairAnimationSpeed or 1)) + 1) / 2
+        local phase = state.crosshairSourceResize and state.crosshairResizePhase(dt) or (math.sin(os.clock() * (state.crosshairAnimationSpeed or 1)) + 1) / 2
         if state.crosshairAnimateLength then r = r + ((state.crosshairLengthValue or 19) - r) * phase end
         if state.crosshairAnimateGap then g = g + ((state.crosshairGapValue or 36) - g) * phase end
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
