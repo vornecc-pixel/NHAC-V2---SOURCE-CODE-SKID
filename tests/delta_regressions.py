@@ -2318,17 +2318,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
+local ugLimit=c('ug_limit_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
@@ -2662,3 +2663,35 @@ Library.OVXApplyManipulationVersion('V3'); assert(manipulation.method=='V3' and 
 manipulation.origin='fresh'; Library.OVXApplyManipulationVersion('V3'); assert(manipulation.origin=='fresh')
 Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==5 and not manipulation.origin)
 """)
+
+run('underground timeout stops pulses and rearms on release', '''
+local clock=0; local os={clock=function() return clock end}; local control={}; local heartbeat
+local movement={Toggle=function(_,o) control[o.Flag]=o.Callback end,Slider=function(_,o) control[o.Flag]=o.Callback; if o.Default then o.Callback(o.Default) end end}
+local vec={}; local Vector3={zero={X=0,Y=0,Z=0},new=function(x,y,z) return {X=x,Y=y,Z=z} end}
+local frame={}; frame.__mul=function(a,b) return setmetatable({value=a.value+b.y},frame) end
+local function cf(v) return setmetatable({value=v},frame) end
+local CFrame={new=function(_,y) return {y=y} end}
+local char={}; local root={Parent=char,CFrame=cf(100),AssemblyLinearVelocity=Vector3.new(1,2,3)}; local hum={Health=100}
+function char:FindFirstChild(n) if n=='HumanoidRootPart' then return root end end
+function char:FindFirstChildOfClass(n) if n=='Humanoid' then return hum end end
+local Client={Character=char}; local state={}; local manipulation={}; local tpKill={}; local held=false
+local Enum={KeyCode={X='X'}}; local UserInputService={GetFocusedTextBox=function() return nil end,IsKeyDown=function() return held end}
+local RunService={Heartbeat={}}; local Library={Connection=function(_,_,fn) heartbeat=fn end}
+''', fragment('-- Pin.Reta UG resolver: hold X', '-- Backtrack peek pulses,'), '''
+control.ug_resolver(true); held=true; heartbeat(); assert(root.CFrame.value==70)
+clock=0.11; heartbeat(); assert(root.CFrame.value==100); clock=0.13; heartbeat(); assert(root.CFrame.value==70)
+control.ug_resolver(false); assert(root.CFrame.value==100); control.ug_limit_enabled(true); control.ug_limit_timeout(0.3); control.ug_resolver(true)
+clock=1; heartbeat(); clock=1.13; heartbeat(); clock=1.26; heartbeat(); assert(root.CFrame.value==70)
+clock=1.31; heartbeat(); assert(root.CFrame.value==100 and underground.timedOut)
+clock=1.5; heartbeat(); assert(root.CFrame.value==100)
+held=false; heartbeat(); assert(not underground.timedOut); held=true; clock=2; heartbeat(); assert(root.CFrame.value==70)
+control.ug_resolver(false); assert(root.CFrame.value==100)
+''')
+
+run('inventory refresh supports Backtrack interval while retaining legacy default', '''
+local state={}; local option; local inventorySection={Slider=function(_,o) option=o; o.Callback(o.Default) end}
+''', fragment('inventorySection:Slider({Name = "Refresh (ms)"', 'inventorySection:Label({Message = "Only replicated inventory'), '''
+assert(option.Min==20 and option.Max==5000 and option.Default==500 and state.inventoryDelay==0.5)
+option.Callback(5000); assert(state.inventoryDelay==5)
+option.Callback(50); assert(state.inventoryDelay==0.05)
+''')

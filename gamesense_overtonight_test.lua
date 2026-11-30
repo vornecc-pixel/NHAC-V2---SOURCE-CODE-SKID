@@ -11279,11 +11279,30 @@ local function restoreUnderground()
     end
     underground.root, underground.original, underground.velocity = nil, nil, nil
 end
-movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", Callback = function(v) underground.enabled = v; if not v then restoreUnderground() end end})
+-- Backtrack's resolver has an optional hold timeout. Off by default to keep
+-- the existing Pin.Reta/Tomboy-style unlimited hold behavior intact.
+function underground.holdAllowed(now, held, eligible)
+    if not held then underground.holdStarted, underground.timedOut = nil, false; return false end
+    if not eligible then underground.holdStarted = nil; return false end
+    if not underground.limitEnabled then underground.holdStarted, underground.timedOut = nil, false; return true end
+    if underground.timedOut then return false end
+    if not underground.holdStarted then underground.holdStarted = now end
+    if now - underground.holdStarted >= underground.timeout then underground.timedOut = true; return false end
+    return true
+end
+movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", Callback = function(v)
+    underground.enabled = v
+    if not v then underground.holdStarted, underground.timedOut = nil, false; restoreUnderground() end
+end})
 movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
+underground.timeout = 1
+movement:Toggle({Name = "Limit underground hold", Flag = "ug_limit_enabled", Callback = function(v) underground.limitEnabled = v; underground.holdStarted, underground.timedOut = nil, false end})
+movement:Slider({Name = "Underground hold timeout", Flag = "ug_limit_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Ending = "s", Callback = function(v) underground.timeout = v end})
 Library:Connection(RunService.Heartbeat, function()
     local now = os.clock()
-    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
+    local held = UserInputService:IsKeyDown(Enum.KeyCode.X)
+    local eligible = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox()
+    local allowed = underground.holdAllowed(now, held, eligible)
     if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
     if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
     local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
@@ -14938,7 +14957,7 @@ inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max
 inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
 inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) state.inventoryScale = v end})
 inventorySection:Slider({Name = "Item spacing", Flag = "inventory_spacing", Min = 0.5, Max = 2, Decimal = 0.1, Default = 1, Callback = function(v) state.inventorySpacing = v end})
-inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 20, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
+inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 20, Max = 5000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
 inventorySection:Label({Message = "Only replicated inventory is visible"})
 -- Backtrack-inspired optional edge/center snapping for shared HUD panels.
 -- Keep live pointer motion responsive; apply the snap only when dragging ends.
@@ -15956,7 +15975,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
