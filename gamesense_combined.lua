@@ -3933,10 +3933,10 @@ do -- Library
                     TextSize = 14, Font = Enum.Font.Code, Text = "⚙", ZIndex = 6, Parent = PreviewToggle,
                 })
                 Toggle.OVXGear = gear
-                Library:Connection(gear.MouseButton1Click, function()
-                    if Library.UI.Faded or not Toggle.OVXGroup then return end
+                function Toggle:OVXSetGroupOpen(open)
+                    if not Toggle.OVXGroup or Toggle.OVXGroup.open == open then return end
                     local group = Toggle.OVXGroup
-                    group.open = not group.open
+                    group.open = open
                     Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and 90 or 0})
                     if binds.closePopup then binds.closePopup() end
                     for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
@@ -3950,6 +3950,10 @@ do -- Library
                         end
                         if child.SetVisible then child:SetVisible(group.open) end
                     end
+                end
+                Library:Connection(gear.MouseButton1Click, function()
+                    if Library.UI.Faded or not Toggle.OVXGroup then return end
+                    Toggle:OVXSetGroupOpen(not Toggle.OVXGroup.open)
                 end, "feature options")
                 function entry.refresh()
                     button.Text = binds.capturing == entry and "[...]" or (entry.key == "None" and "[-]" or "[" .. entry.key .. "]")
@@ -5088,14 +5092,19 @@ do -- Library
             BackgroundTransparency = 1, Parent = fallback,
         })
         Library:CreateObject("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ring})
-        Library:CreateObject("UIStroke", {Thickness = 3, Color = Color3.fromRGB(238, 53, 98), Parent = ring})
+        Library:CreateObject("UIStroke", {Thickness = 3, Color = Color3.fromRGB(175, 90, 255), Parent = ring})
         for _, item in ipairs({{0.5, 0.5, 0.46, 36}, {0.54, 0.53, 0.56, -36}}) do
             Library:CreateObject("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(item[1], item[2]),
                 Size = UDim2.fromScale(0.13, item[3]), Rotation = item[4], BorderSizePixel = 0,
-                BackgroundColor3 = Color3.fromRGB(199, 70, 144), Parent = fallback,
+                BackgroundColor3 = Color3.fromRGB(175, 90, 255), Parent = fallback,
             })
         end
+        local glow = Library:CreateObject("ImageLabel", {
+            Name = "LogoGlow", Image = "rbxassetid://125798259157903", ImageColor3 = Color3.fromRGB(173, 76, 255),
+            ImageTransparency = 0.68, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.35, 1.35), Parent = holder,
+        })
         local logo = Library:CreateObject("ImageLabel", {
             Name = "OVXLogo", Image = "rbxassetid://125798259157903", ScaleType = Enum.ScaleType.Fit,
             Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder,
@@ -5107,6 +5116,11 @@ do -- Library
         end
         pcall(function() Library:Connection(logo:GetPropertyChangedSignal("IsLoaded"), updateLogo, "OV-X logo loading") end)
         task.delay(3, updateLogo)
+        Library:Connection(RunService.RenderStepped, function(dt)
+            if Library.UI.Faded then return end
+            holder.Rotation = (holder.Rotation + math.min(dt, 0.1) * 35) % 360
+            glow.ImageTransparency = 0.6 + 0.12 * math.sin(os.clock() * 2)
+        end, "OV-X logo animation")
         Library:CreateObject("TextLabel", {
             Name = "OVXTitle", Text = "OV-X", Position = UDim2.fromOffset(44, 1), Size = UDim2.new(1, -52, 1, -2),
             BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(236, 224, 249), TextSize = 19,
@@ -5246,7 +5260,90 @@ do -- Library
             Parent = TopBarGradientHolder
         })
         --
-        Library:CreateBrandHeader(Outline_1)
+        local brandHeader = Library:CreateBrandHeader(Outline_1)
+        local tabTitle = Library:CreateObject("TextLabel", {
+            Name = "ActiveTabHeader", Position = UDim2.fromOffset(122, 0), Size = UDim2.new(1, -320, 1, 0),
+            BackgroundTransparency = 1, Text = "", TextColor3 = Color3.fromRGB(196, 169, 225),
+            Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = brandHeader,
+        })
+        --
+        -- Feature search navigates to existing controls rather than duplicating them.
+        function Library.OVXInstallSearch()
+            local search = Library:CreateObject("TextBox", {
+                Name = "QuickSearch", Position = UDim2.new(1, -184, 0, 8), Size = UDim2.fromOffset(172, 22),
+                BackgroundColor3 = Color3.fromRGB(35, 27, 48), BorderColor3 = Color3.fromRGB(105, 65, 140),
+                Text = "", PlaceholderText = "Find a feature...", TextColor3 = Color3.fromRGB(230, 220, 240),
+                PlaceholderColor3 = Color3.fromRGB(150, 130, 165), ClearTextOnFocus = false,
+                Font = Enum.Font.Code, TextSize = 12, ZIndex = 7, Parent = brandHeader,
+            })
+            local results = Library:CreateObject("Frame", {
+                Name = "SearchResults", BackgroundColor3 = Color3.fromRGB(28, 22, 37), BorderColor3 = Color3.fromRGB(120, 70, 160),
+                Size = UDim2.fromOffset(230, 1), Visible = false, ZIndex = 9000, Parent = MainUI,
+            }, true)
+            local buttons, matches = {}, {}
+            local function close() results.Visible = false end
+            local function refresh()
+                local query = search.Text:lower():match("^%s*(.-)%s*$")
+                table.clear(matches)
+                if #query < 2 or Library.UI.Faded then close(); return end
+                for _, control in ipairs(Library.OVXControls or {}) do
+                    local row = control.OVXRow
+                    local info = row and Library.OVXSections and Library.OVXSections[row.Parent]
+                    local ok, name = pcall(function() return control.GetName and control:GetName() end)
+                    local flag = type(control.OVXFlag) == "string" and control.OVXFlag or ""
+                    if info and ok and type(name) == "string" and (name:lower():find(query, 1, true) or flag:lower():find(query, 1, true)) then
+                        table.insert(matches, {control = control, info = info, name = name})
+                        if #matches == 8 then break end
+                    end
+                end
+                local anchor = search.AbsolutePosition
+                results.Position = UDim2.fromOffset(anchor.X - 58, anchor.Y + search.AbsoluteSize.Y + 3)
+                results.Size = UDim2.fromOffset(230, #matches * 24)
+                results.Visible = #matches > 0
+                for i, button in ipairs(buttons) do
+                    button.Visible = matches[i] ~= nil
+                    if matches[i] then button.Text = matches[i].name .. "  ·  " .. matches[i].info.name end
+                end
+            end
+            for i = 1, 8 do
+                local button = Library:CreateObject("TextButton", {
+                    Name = "SearchResult", Position = UDim2.fromOffset(0, (i - 1) * 24), Size = UDim2.new(1, 0, 0, 24),
+                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(225, 215, 235), TextSize = 12,
+                    Font = Enum.Font.Code, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9001, Parent = results,
+                }, true)
+                buttons[i] = button
+                Library:Connection(button.MouseButton1Click, function()
+                    local item = matches[i]
+                    if not item then return end
+                    local control, info = item.control, item.info
+                    if control.OVXOwner then
+                        local master = Library.Flags[control.OVXOwner]
+                        if master and master.OVXGroup and master.OVXSetGroupOpen then
+                            master:OVXSetGroupOpen(true)
+                        end
+                    end
+                    info.tab:Activate()
+                    task.defer(function()
+                        if not info.frame.Parent or not control.OVXRow.Parent then return end
+                        local outer, section = info.frame.Parent, info.frame
+                        local y = section.AbsolutePosition.Y - outer.AbsolutePosition.Y + outer.CanvasPosition.Y
+                        outer.CanvasPosition = Vector2.new(0, math.max(0, y - 5))
+                        local inner = control.OVXRow.Parent
+                        local iy = control.OVXRow.AbsolutePosition.Y - inner.AbsolutePosition.Y + inner.CanvasPosition.Y
+                        inner.CanvasPosition = Vector2.new(0, math.max(0, iy - 15))
+                    end)
+                    close(); search.Text = ""; search:ReleaseFocus()
+                end, "quick search result")
+            end
+            Library:Connection(search:GetPropertyChangedSignal("Text"), refresh, "quick search")
+            Library:Connection(search.Focused, refresh, "quick search focus")
+            Library:Connection(UserInputService.InputBegan, function(input)
+                if input.KeyCode == Enum.KeyCode.Escape then close(); search:ReleaseFocus() end
+            end, "quick search dismiss")
+            Library:Connection(RunService.RenderStepped, function()
+                if results.Visible and Library.UI.Faded then close() end
+            end, "quick search visibility")
+        end
         --
         local SideBarMain = Library:CreateObject("Frame", {
             Name = "SideBarMain",
@@ -5618,6 +5715,7 @@ do -- Library
                         Outline_3.Visible = true
                         --
                         Window.CurrentTab = Tab
+                        tabTitle.Text = "|  " .. string.upper(Options.Name) .. "  |"
                         Outline:SetAttribute("g", table.find(Window.Tabs, Tab))
                     end
                 end
@@ -5704,7 +5802,7 @@ do -- Library
                 local SectionOutline = Library:CreateObject("Frame", {
                     Name = "SectionOutline",
                     BorderColor3 = Color3.fromRGB(0, 0, 0),
-                    Size = UDim2.new(1, -6, 0, math.max(220, Options.Size)),
+                    Size = UDim2.new(1, -6, 0, 70),
                     AutomaticSize = Enum.AutomaticSize.None,
                     BorderSizePixel = 0,
                     ZIndex = 1,
@@ -5895,6 +5993,9 @@ do -- Library
                     Name = Title,
                     ContentHolder = SectionScrolling,
                 }
+                Library.OVXSections = Library.OVXSections or {}
+                Library.OVXSections[SectionScrolling] = {tab = Tab, outer = Parent, frame = SectionOutline, name = Options.Name}
+
                 --
                 Title.Size = UDim2.fromOffset(Title.TextBounds.X, 15)
                 TitleInline.Size = UDim2.new(0, Title.TextBounds.X + 6, 0, 2)
@@ -6019,6 +6120,7 @@ do -- Library
                             end)
                             --
                             Library:Connection(Button_945.MouseButton1Click, function()
+                                Section.ManualSize = false
                                 Section:CalculateHeight(SectionOutline, SectionScrolling)
                                 Library:Fade(false, Library:GetObjectsTable(ButtonOutline, true), ButtonOutline, 0.1)
                                 --
@@ -6050,35 +6152,20 @@ do -- Library
                         Section:UpdateSection()
                     end)
                     --
-                    Library:Connection(RunService.PreRender, function() -- fastest option
-                        if SectionOutline.AbsoluteSize.Y >= ((SectionOutline.Parent.AbsoluteSize.Y - Tab.Sides[Options.Side].Sizes) - 38) then
-                            if Tab.SubSectionEnabled then
-                                if #Tab.Sides[Options.Side].Sections <= 3 then
-                                    SectionOutline.Size = UDim2.new(1, 0, 1, -Tab.Sides[Options.Side].Sizes)
-                                end
-                            else
-                                SectionOutline.Size = UDim2.new(1, 0, 1, -Tab.Sides[Options.Side].Sizes)
-                            end
-                        end
-                        --
-                        for _, Child in SectionOutline.Parent:GetChildren() do
-                            if Child:IsA("Frame") and Child ~= SectionOutline then
-                                if Library:CheckFrameFirst(SectionOutline, Child) then
-                                    if Child.AbsoluteSize.Y >= ((Child.Parent.AbsoluteSize.Y - Tab.Sides[Options.Side].Sizes) - 38) then
-                                        Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (SectionOutline.Parent.AbsoluteSize.Y - SectionOutline.AbsoluteSize.Y) - 57))
-                                    end
-                                    --
-                                    if Child.AbsoluteSize.Y == 50 and (SectionOutline.AbsoluteSize.Y == SectionOutline.Parent.AbsoluteSize.Y - 107) then
-                                        SectionOutline.Size = UDim2.new(SectionOutline.Size.X.Scale, SectionOutline.Size.X.Offset, 0, SectionOutline.Parent.AbsoluteSize.Y - 107)
-                                    end
-                                end
-                            end
-                        end
-                    end)
-                    --
-                    Library:Connection(SectionScrolling:GetPropertyChangedSignal("AbsoluteCanvasSize"), function()
+                    -- Fit content as gear groups open and close; manual dragging opts out.
+                    local function fitSection()
                         Section:UpdateSection()
-                    end)
+                        if not Section.ManualSize then
+                            local maxHeight = math.max(100, math.min(480, SectionOutline.Parent.AbsoluteSize.Y - 20))
+                            local height = math.clamp(SectionScrolling.AbsoluteCanvasSize.Y + 4, 70, maxHeight)
+                            if math.abs(SectionOutline.Size.Y.Offset - height) > 1 then
+                                Library:TweenObject(SectionOutline, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, -6, 0, height)})
+                            end
+                        end
+                    end
+                    Library:Connection(SectionScrolling:GetPropertyChangedSignal("AbsoluteCanvasSize"), fitSection)
+                    Library:Connection(Parent:GetPropertyChangedSignal("AbsoluteSize"), fitSection)
+                    task.defer(fitSection)
                     --
                     Library:Connection(SectionScrolling:GetPropertyChangedSignal("CanvasPosition"), function()
                         UpArrow.Visible = not Section:CheckArrows("Up")
@@ -6168,6 +6255,7 @@ do -- Library
                             local resizing, startY, startHeight = false, 0, 0
                             Library:Connection(ResizableButton_6.InputBegan, function(input)
                                 if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                                    Section.ManualSize = true
                                     resizing, startY, startHeight = true, input.Position.Y, SectionOutline.AbsoluteSize.Y
                                 end
                             end)
@@ -7201,8 +7289,12 @@ do -- Library
                 ZIndex = 10002, Parent = inline,
             }, true)
             Library:AddTheme(accent, {BackgroundColor3 = "Accent"})
+            Library:CreateObject("ImageLabel", {
+                Name = "WatermarkLogo", Image = "rbxassetid://125798259157903", BackgroundTransparency = 1,
+                Size = UDim2.fromOffset(17, 17), Position = UDim2.fromOffset(5, 4), ZIndex = 10003, Parent = inline,
+            }, true)
             local text = Library:CreateObject("TextLabel", {
-                Size = UDim2.new(1, -14, 1, -4), Position = UDim2.fromOffset(7, 3),
+                Size = UDim2.new(1, -34, 1, -4), Position = UDim2.fromOffset(25, 3),
                 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
                 TextColor3 = Color3.fromRGB(220, 220, 220), FontFace = Library.UI.NewFont,
                 TextSize = 13, Text = "gamesense", RichText = false, ZIndex = 10002, Parent = inline,
@@ -7227,7 +7319,7 @@ do -- Library
             function Library:UpdateWatermark(value)
                 text.Text = tostring(value)
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize
-                local width = math.min(text.TextBounds.X + 20, viewport and viewport.X - 16 or 1000)
+                local width = math.min(text.TextBounds.X + 38, viewport and viewport.X - 16 or 1000)
                 frame.Size = UDim2.fromOffset(math.max(80, width), 24)
                 if not moved then frame.Position = UDim2.new(1, -frame.Size.X.Offset - 8, 0, 8) end
             end
@@ -7415,6 +7507,7 @@ do -- Library
         --
         function Library:Init()
             Library.UI.Initialized = true
+            if Library.OVXInstallSearch then Library.OVXInstallSearch() end
             --
             Library:CreateWatermark()
             --
@@ -7465,6 +7558,34 @@ end
 -- Standalone integration: this file does not load either supplied script remotely.
 do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OV-X interface...", 0.35) end end
 local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
+-- Custom menu cursor; restore the previous system cursor when the menu closes.
+;(function()
+    if Library.NewUI then return end
+    local cursor = Library:CreateObject("ImageLabel", {
+        Name = "OVXCursor", Image = "rbxassetid://131488895603017", Size = UDim2.fromOffset(30, 30),
+        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 20000,
+        Visible = false, Parent = Library.UI.ScreenGUI,
+    }, true)
+    local previous, active = nil, false
+    Library:Connection(RunService.RenderStepped, function(dt)
+        local shown = not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible
+        if shown then
+            if not active then previous, active = UserInputService.MouseIconEnabled, true end
+            UserInputService.MouseIconEnabled = false
+            local position = UserInputService:GetMouseLocation()
+            cursor.Position = UDim2.fromOffset(position.X, position.Y)
+            cursor.Rotation = (cursor.Rotation + math.min(dt, 0.1) * 90) % 360
+            cursor.Visible = true
+        elseif active then
+            active, cursor.Visible = false, false
+            UserInputService.MouseIconEnabled = previous
+        end
+    end, "OV-X cursor")
+    Library.OVXRestoreCursor = function()
+        if active then UserInputService.MouseIconEnabled = previous; active = false end
+        cursor.Visible = false
+    end
+end)()
 local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://18248771514"})
 local PlayerTab = Window:CreateTab({Name = "Player", Icon = "rbxassetid://15453359751"})
 local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://15453344494"})
@@ -8882,6 +9003,12 @@ local targetAccent = Instance.new("Frame")
 targetAccent.Size, targetAccent.Position, targetAccent.BorderSizePixel = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0
 targetAccent.BackgroundColor3, targetAccent.ZIndex, targetAccent.Parent = Library.Theme.Default.Accent, 102, targetInner
 Library:AddTheme(targetAccent, {BackgroundColor3 = "Accent"})
+do
+local targetLogo = Instance.new("ImageLabel")
+targetLogo.Name, targetLogo.Image = "OVXLogo", "rbxassetid://125798259157903"
+targetLogo.Size, targetLogo.Position = UDim2.fromOffset(14, 14), UDim2.new(1, -18, 0, 4)
+targetLogo.BackgroundTransparency, targetLogo.ZIndex, targetLogo.Parent = 1, 104, targetInner
+end
 local function targetLabel(x, y, w, color)
     local label = Instance.new("TextLabel")
     label.Position, label.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, 16)
@@ -11021,7 +11148,73 @@ do
     end
     visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
 end
-visual:Toggle({Name = "Corpses (DroppedItems)", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
+-- A local, illustrative preview: it never creates a player or changes ESP state.
+;(function()
+    if Library.NewUI then return end
+    local preview = {enabled = false, kind = "Player", elapsed = 0}
+    local controls = Visuals:Section({Name = "ESP preview", Side = "Right", Fill = true})
+    controls:Toggle({Name = "Show ESP preview", Flag = "esp_preview_enabled", Callback = function(v) preview.enabled = v end})
+    controls:Dropdown({Name = "Preview type", Flag = "esp_preview_type", Content = {"Player", "NPC"}, Default = "Player", Callback = function(v) preview.kind = v end})
+    local panel = Library:CreateObject("Frame", {
+        Name = "ESPPreview", Size = UDim2.fromOffset(220, 290), BackgroundColor3 = Color3.fromRGB(21, 17, 29),
+        BorderColor3 = Color3.fromRGB(111, 65, 154), Visible = false, ZIndex = 200, Parent = Library.UI.ScreenGUI,
+    }, true)
+    local title = Library:CreateObject("TextLabel", {
+        Name = "Title", Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 20),
+        BackgroundTransparency = 1, Text = "ESP PREVIEW", TextColor3 = Color3.fromRGB(222, 205, 240),
+        Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 201, Parent = panel,
+    }, true)
+    local logo = Library:CreateObject("ImageLabel", {
+        Image = "rbxassetid://125798259157903", BackgroundTransparency = 1, Size = UDim2.fromOffset(18, 18),
+        Position = UDim2.new(1, -25, 0, 6), ZIndex = 202, Parent = panel,
+    }, true)
+    local body = Library:CreateObject("Frame", {
+        Name = "Silhouette", Position = UDim2.fromOffset(81, 71), Size = UDim2.fromOffset(58, 143),
+        BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(65, 58, 76), ZIndex = 201, Parent = panel,
+    }, true)
+    Library:CreateObject("UICorner", {CornerRadius = UDim.new(0, 10), Parent = body}, true)
+    local box = Library:CreateObject("Frame", {
+        Name = "Box", Position = UDim2.fromOffset(65, 53), Size = UDim2.fromOffset(90, 180),
+        BackgroundTransparency = 1, BorderSizePixel = 1, BorderColor3 = Color3.new(1, 1, 1), ZIndex = 202, Parent = panel,
+    }, true)
+    local name = Library:CreateObject("TextLabel", {
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 31), Size = UDim2.fromOffset(150, 20),
+        Text = "Player", TextSize = 13, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
+    }, true)
+    local distance = Library:CreateObject("TextLabel", {
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 233), Size = UDim2.fromOffset(150, 20),
+        Text = "100m", TextSize = 13, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
+    }, true)
+    local hp = Library:CreateObject("Frame", {
+        BackgroundColor3 = Color3.fromRGB(105, 230, 135), BorderSizePixel = 0, Position = UDim2.fromOffset(58, 53),
+        Size = UDim2.fromOffset(3, 180), ZIndex = 203, Parent = panel,
+    }, true)
+    local weapon = Library:CreateObject("TextLabel", {
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 251), Size = UDim2.fromOffset(150, 20),
+        Text = "Rifle", TextSize = 12, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
+    }, true)
+    Library:Connection(RunService.RenderStepped, function(dt)
+        preview.elapsed += dt
+        if preview.elapsed < 0.1 then return end
+        preview.elapsed = 0
+        panel.Visible = preview.enabled and not Library.UI.Faded and Window.CurrentTab == Visuals
+        if not panel.Visible then return end
+        local main, camera = Library.UI.MainUI, Workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+        local x = main.AbsolutePosition.X + main.AbsoluteSize.X + 10
+        if x + 220 > viewport.X then x = math.max(0, main.AbsolutePosition.X - 230) end
+        panel.Position = UDim2.fromOffset(x, math.clamp(main.AbsolutePosition.Y, 0, math.max(0, viewport.Y - 290)))
+        local bot = state.botEsp
+        local settings = preview.kind == "NPC" and bot.separate and bot.settings or state
+        local color = preview.kind == "NPC" and bot.separate and bot.color or state.color
+        title.Text = "ESP PREVIEW  |  " .. string.upper(preview.kind)
+        name.Text, name.Visible = preview.kind == "NPC" and "NPC" or "Player", not not settings.names
+        name.TextColor3, distance.TextColor3, weapon.TextColor3 = color, color, color
+        box.BorderColor3, box.Visible = color, not not settings.espBox
+        distance.Visible, hp.Visible, weapon.Visible = not not settings.distance, not not settings.espHealthBar, not not settings.weapon
+        body.BackgroundColor3 = settings.espChams and color or Color3.fromRGB(65, 58, 76)
+    end, "ESP preview")
+end)()
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
 visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})
 visual:Toggle({Name = "Filled boxes", Flag = "esp_box_fill", Callback = function(v) state.espBoxFill = v end})
@@ -11315,7 +11508,6 @@ do
         end
     end
     visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
-    visual:Button({Name = "Test health bar animation", Callback = function() health.testAnimation(os.clock()) end})
     visual:Slider({Name = "Health animation duration", Flag = "esp_health_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) health.duration = v end})
     visual:Toggle({Name = "Health bar background", Flag = "esp_health_background", Default = true, Callback = function(v) health.background = v end})
     visual:Label({Message = "Health background color"}):ColorPicker({Flag = "esp_health_background_color", Default = health.backgroundColor, Callback = function(v) health.backgroundColor = v end})
@@ -11499,6 +11691,7 @@ do
         return style.font ~= nil and style.font or fallbackFont, style.fontSize or fallbackSize
     end
     section:Toggle({Name = "World ESP master", Flag = "world_esp_master", Default = true, Callback = function(v) state.worldEsp.enabled = v end})
+    section:Toggle({Name = "Corpse ESP", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
     section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
     for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
         local label, key = spec[1], spec[2]
@@ -12595,13 +12788,6 @@ hitFeedback = state.organizeSection(Combat, hitFeedback, {
 hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
 hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
-hitFeedback:Button({Name = "Test sound", Callback = function()
-    local sound = Instance.new("Sound")
-    sound.SoundId, sound.Volume = hitSounds[state.hitsoundName] or hitSounds["never lose"], state.hitsoundVolume
-    sound.Parent = game:GetService("SoundService")
-    sound:Play()
-    Debris:AddItem(sound, 5)
-end})
 -- Gun replacement and volume adjustments are local and reversible. Match only
 -- the sound names used by Project Delta rather than modifying unrelated audio.
 local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, replacementPitch = 1, gunVolume = 100, hitVolume = 100}
@@ -12690,11 +12876,6 @@ hitFeedback:Slider({Name = "Custom gun volume", Flag = "gunsound_custom_volume",
 hitFeedback:Slider({Name = "Custom gun pitch", Flag = "gunsound_custom_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) gunAudio.replacementPitch = v; refreshAudio(false) end})
 hitFeedback:Slider({Name = "Gun volume", Flag = "gunsound_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.gunVolume = v; refreshAudio(v ~= 100) end})
 hitFeedback:Slider({Name = "Hitmarker volume", Flag = "hitmarker_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.hitVolume = v; refreshAudio(v ~= 100) end})
-hitFeedback:Button({Name = "Test gun sound", Callback = function()
-    local sound = Instance.new("Sound")
-    sound.SoundId, sound.Volume, sound.PlaybackSpeed, sound.Parent = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume, gunAudio.replacementPitch, game:GetService("SoundService")
-    sound:Play(); Debris:AddItem(sound, 5)
-end})
 Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
 
 -- Pin.Reta client-only skin inventory. These local folders do not grant
@@ -13757,6 +13938,10 @@ local function createHudPanel(title, x, y, onMove)
     header.Size, header.Position = UDim2.new(1, -12, 0, 24), UDim2.fromOffset(6, 4)
     header.BackgroundTransparency, header.Text, header.TextColor3 = 1, title, Color3.fromRGB(220, 220, 220)
     header.FontFace, header.TextSize, header.TextXAlignment, header.ZIndex, header.Parent = Library.UI.NewFont, 13, Enum.TextXAlignment.Left, 103, inner
+    local logo = Instance.new("ImageLabel")
+    logo.Name, logo.Image = "OVXLogo", "rbxassetid://125798259157903"
+    logo.Size, logo.Position = UDim2.fromOffset(17, 17), UDim2.new(1, -20, 0, 3)
+    logo.BackgroundTransparency, logo.ZIndex, logo.Parent = 1, 104, header
     local scroll = Instance.new("ScrollingFrame")
     scroll.Size, scroll.Position = UDim2.new(1, -12, 1, -36), UDim2.fromOffset(6, 30)
     scroll.CanvasSize, scroll.AutomaticCanvasSize = UDim2.new(), Enum.AutomaticSize.Y
@@ -14050,7 +14235,7 @@ inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled
 inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
 -- Populate incrementally from the game's own item definitions to avoid a
 -- large synchronous UI construction spike. Text search remains available.
-do
+;(function()
     local activeLibrary = Library
     local picker = inventorySection:MultiBox({Name = "Items to find", Flag = "finder_items", Content = {}, Default = {}, Dynamic = true, Callback = function(v) finder.selected = v end})
     local loading = false
@@ -14076,7 +14261,7 @@ do
     end
     inventorySection:Button({Name = "Refresh finder item list", Callback = refresh})
     refresh()
-end
+end)()
 inventorySection:Slider({Name = "Finder X", Flag = "finder_x", Min = 0, Max = 3000, Default = 20, Callback = function(v) finder.x = v end})
 inventorySection:Slider({Name = "Finder Y", Flag = "finder_y", Min = 0, Max = 2000, Default = 60, Callback = function(v) finder.y = v end})
 Library:Connection(RunService.Heartbeat, function()
@@ -14171,8 +14356,6 @@ style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = 
     style:Button({Name = "Copy JobId", Callback = function() state.serverUtilities.copy(game.JobId, "JobId") end})
     style:Button({Name = "Copy PlaceId", Callback = function() state.serverUtilities.copy(tostring(game.PlaceId), "PlaceId") end})
     style:Button({Name = "Copy join script", Callback = function() state.serverUtilities.copy(state.serverUtilities.joinScript(), "Join script") end})
-    style:Button({Name = "Test notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog") end})
-    style:Button({Name = "Test flashing notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog", true) end})
     style:Button({Name = "Rejoin server (confirm twice)", Callback = state.serverUtilities.rejoin})
 end)()
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
@@ -14449,16 +14632,16 @@ runConfig(function() refreshConfigs() end)
 end)()
 
 -- Save and restore properties touched by Project Delta visual options.
-local viewmodelJoints = setmetatable({}, {__mode = "k"})
-local hiddenScreenEffects = setmetatable({}, {__mode = "k"})
-local function restoreVisualProperties()
-    for joint, original in pairs(viewmodelJoints) do
+state.viewmodelJoints = setmetatable({}, {__mode = "k"})
+state.hiddenScreenEffects = setmetatable({}, {__mode = "k"})
+function state.restoreVisualProperties()
+    for joint, original in pairs(state.viewmodelJoints) do
         if joint.Parent then joint.C0 = original end
-        viewmodelJoints[joint] = nil
+        state.viewmodelJoints[joint] = nil
     end
-    for effect, original in pairs(hiddenScreenEffects) do
+    for effect, original in pairs(state.hiddenScreenEffects) do
         if effect.Parent then effect.Visible = original end
-        hiddenScreenEffects[effect] = nil
+        state.hiddenScreenEffects[effect] = nil
     end
 end
 Library:Init()
@@ -14484,7 +14667,7 @@ Library:Init()
         hitmarker = {"hitmarker_", "hit_marker_"}, hit_stars = {"hit_stars_", "hit_vfx_"}, hit_impact = {"hit_impact_"},
         world_esp_master = {"world_esp_range"}, zoom = {"zoom_"}, fov_enabled = {"fov_"},
     }
-    local worldStyles = {world_esp_item = "item", world_esp_vehicle = "vehicle", world_esp_exit = "exit", world_esp_heli = "heli"}
+    local worldStyles = {corpse_esp = "corpse", world_esp_item = "item", world_esp_vehicle = "vehicle", world_esp_exit = "exit", world_esp_heli = "heli"}
     local masters = state.featureHotkeys.byFlag
     for flag in pairs(masters) do
         local control = Library.Flags[flag]
@@ -14514,11 +14697,12 @@ Library:Init()
     end
 end)()
 do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
-local originalUnload = Library.Unload
+state.originalUnload = Library.Unload
 Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
     if intro then intro.destroy() end
     if state.featureHotkeys then state.featureHotkeys.releaseAll() end
+    if self.OVXRestoreCursor then self.OVXRestoreCursor() end
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false
     if state.menuAppearance then state.menuAppearance.clear() end
@@ -14558,7 +14742,7 @@ Library.Unload = function(self)
     for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
     for _, line in ipairs(markerOutline) do pcall(function() line:Remove() end) end
     restoreWalkSpeed()
-    restoreVisualProperties()
+    state.restoreVisualProperties()
     if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
     if state.selfChams then state.selfChams.enabled = false; state.selfChams.clear() end
     if state.pitchVisual then state.pitchVisual.restore() end
@@ -14606,7 +14790,7 @@ Library.Unload = function(self)
     if state.crosshairGradient then state.crosshairGradient.clear() end
     local camera = Workspace.CurrentCamera
     if camera and initialFov then camera.FieldOfView = initialFov end
-    return originalUnload(self)
+    return state.originalUnload(self)
 end
 Library:Connection(UserInputService.InputBegan, function(input, processed)
     if processed or UserInputService:GetFocusedTextBox() then return end
@@ -14629,12 +14813,12 @@ Library:Connection(RunService.RenderStepped, function(dt)
     local mainFrame = noInsetGui and noInsetGui:FindFirstChild("MainFrame")
     local screenEffects = mainFrame and mainFrame:FindFirstChild("ScreenEffects")
     if state.screenEffects and screenEffects and screenEffects:IsA("GuiObject") then
-        if hiddenScreenEffects[screenEffects] == nil then hiddenScreenEffects[screenEffects] = screenEffects.Visible end
+        if state.hiddenScreenEffects[screenEffects] == nil then state.hiddenScreenEffects[screenEffects] = screenEffects.Visible end
         screenEffects.Visible = false
     else
-        for effect, original in pairs(hiddenScreenEffects) do
+        for effect, original in pairs(state.hiddenScreenEffects) do
             if effect.Parent then effect.Visible = original end
-            hiddenScreenEffects[effect] = nil
+            state.hiddenScreenEffects[effect] = nil
         end
     end
     local viewmodel = camera:FindFirstChild("ViewModel")
@@ -14643,14 +14827,14 @@ Library:Connection(RunService.RenderStepped, function(dt)
         for _, name in ipairs({"LeftUpperArm", "RightUpperArm", "ItemRoot", "Motor6D"}) do
             local joint = vmRoot:FindFirstChild(name)
             if joint and joint:IsA("Motor6D") then
-                if not viewmodelJoints[joint] then viewmodelJoints[joint] = joint.C0 end
-                joint.C0 = viewmodelJoints[joint] + Vector3.new(state.viewmodelX, state.viewmodelY, state.viewmodelZ)
+                if not state.viewmodelJoints[joint] then state.viewmodelJoints[joint] = joint.C0 end
+                joint.C0 = state.viewmodelJoints[joint] + Vector3.new(state.viewmodelX, state.viewmodelY, state.viewmodelZ)
             end
         end
     else
-        for joint, original in pairs(viewmodelJoints) do
+        for joint, original in pairs(state.viewmodelJoints) do
             if joint.Parent then joint.C0 = original end
-            viewmodelJoints[joint] = nil
+            state.viewmodelJoints[joint] = nil
         end
     end
 end, "camera and viewmodel visuals")
@@ -14995,7 +15179,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
         state.visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
-            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "test build"}
+            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X"}
         if table.find(state.watermarkFields, "Ping") then
             local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
             values.Ping = ok and string.format("%d ms", math.floor(ping + 0.5)) or "ping unavailable"

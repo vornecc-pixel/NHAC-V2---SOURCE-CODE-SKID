@@ -510,7 +510,7 @@ children={bot}; r.update(); state.npcs=false; r.update(); assert(#added==2 and #
 run('independent NPC ESP controls', '''
 local Color3={fromRGB=function(...) return {...} end}; local state={botEsp={}}; local controls={}
 local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
-''', fragment('do\n    local bot = state.botEsp\n    bot.settings =', '\nvisual:Toggle({Name = "Corpses (DroppedItems)"'), '''
+''', fragment('do\n    local bot = state.botEsp\n    bot.settings =', '\n-- A local, illustrative preview:'), '''
 assert(state.botEsp.settings.names and not state.botEsp.settings.espBox)
 controls.npc_separate(true); controls.npc_style_espBox(true); assert(state.botEsp.separate and state.botEsp.settings.espBox)
 controls.npc_style_names(false); assert(not state.botEsp.settings.names)
@@ -1711,8 +1711,8 @@ local TeleportService={TeleportToPlaceInstance=function(_,place,job,player) asse
 buttons['Copy JobId'](); assert(copied==game.JobId)
 buttons['Copy PlaceId'](); assert(copied=='123')
 buttons['Copy join script'](); assert(copied==state.serverUtilities.joinScript() and copied:find('abc\\\\"def',1,true))
-buttons['Test notification'](); assert(not notices[#notices].Flashing)
-buttons['Test flashing notification'](); assert(notices[#notices].Flashing)
+state.serverUtilities.notify('message'); assert(not notices[#notices].Flashing)
+state.serverUtilities.notify('message', true); assert(notices[#notices].Flashing)
 buttons['Rejoin server (confirm twice)'](); assert(calls==0)
 now=16; buttons['Rejoin server (confirm twice)'](); assert(calls==0)
 now=17; buttons['Rejoin server (confirm twice)'](); assert(calls==1)
@@ -1973,14 +1973,18 @@ mode:Set('Always on'); assert(Library.Flags.aim_enabled:Get())
 
 run('restored toggle inline key reserves row and opens mode menu', '''
 local event=function() return {} end; local calls={}; local buttonRow={Size=nil}; local textRow={}; local parent={}; local Toggle={ColorPickers={{},{}}}; local PreviewToggle=parent; local Button_9=buttonRow; local ToggleName=textRow
-local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEnd='end'}}
+local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEnd='end'}, EasingStyle={Quad='quad'},EasingDirection={Out='out'}}
+local TweenInfo={new=function(...) return {...} end}
 local UDim2={new=function(...) return {...} end,fromOffset=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}
-local Library={UI={Faded=false}}; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); if props.Name=="FeatureKey" then self.button=props else self.gear=props end; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
+local Library={UI={Faded=false},Popups={}}; function Library:TweenObject(obj,_,p) obj.Rotation=p.Rotation end; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); if props.Name=="FeatureKey" then self.button=props else self.gear=props end; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
 ''', fragment('            function Toggle:AttachFeatureBinding(entry, binds)', '            function Toggle:ColorPicker(Options)'), '''
 local entry={key='None'}; local binds; binds={closePopup=function() end,openPopup=function(e,button) assert(e==entry and button==Library.button); binds.opened=true end}
 Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-105 and textRow.Size[2]==-105 and Library.button.Position[2]==-44)
 calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
 calls[Library.button.MouseButton2Click](); assert(binds.opened)
+local child={OVXRow={},SetVisible=function(self,v) self.visible=v end}; Toggle.OVXGroup={open=false,children={child}}
+calls[Library.gear.MouseButton1Click](); assert(Toggle.OVXGroup.open and child.visible and Library.gear.Rotation==90)
+Toggle:OVXSetGroupOpen(false); assert(not Toggle.OVXGroup.open and not child.visible and Library.gear.Rotation==0)
 ''')
 
 run('Tomboy CreateBullet module autoshoot guards and cancellation', '''

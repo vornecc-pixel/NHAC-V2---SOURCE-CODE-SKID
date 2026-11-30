@@ -156,3 +156,12 @@ for flag in ('aim_visibility', 'aim_npcs', 'aim_use_fov'):
     actions = source[source.index('    local actions = {'):source.index('    function binds.release(key)')]
     assert '"' + flag + '"' not in actions
 print('PASS master-only bindings and explicit gear grouping')
+
+assert 'math.max(220, Options.Size)' not in source
+assert 'Name = "QuickSearch"' in source and 'master:OVXSetGroupOpen(true)' in source
+assert 'Name = "ESPPreview"' in source and 'Content = {"Player", "NPC"}' in source
+assert 'rbxassetid://131488895603017' in source and 'Name = "WatermarkLogo"' in source
+assert 'Name = "Test health bar animation"' not in source
+assert 'Version = "test build"' not in source
+assert 'section:Toggle({Name = "Corpse ESP", Flag = "corpse_esp"' in source
+print('PASS compact sections, preview, branding and navigation source checks')

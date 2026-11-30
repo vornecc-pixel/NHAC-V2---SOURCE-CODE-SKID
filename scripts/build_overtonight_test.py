@@ -76,6 +76,6 @@ style:Toggle({Name = "Menu glow", Flag = "ui_v2_glow", Callback = function(v) Li
 style:Toggle({Name = "Compact menu", Flag = "ui_v2_compact", Callback = function(v) Library.NewUI:SetCompact(v) end})
 style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI.WindowControl:SetScale(v / 100) end})'''
 once('local style = Settings:Section({Name = "Style", Fill = true})', controls)
-once('    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan',
-     '    if self.NewUI then self.NewUI:Destroy(); self.NewUI = nil end\n    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan')
+once('    return state.originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan',
+     '    if self.NewUI then self.NewUI:Destroy(); self.NewUI = nil end\n    return state.originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan')
 Path(os.environ.get('OVX_EXPERIMENTAL_OUTPUT', root / 'gamesense_new_ui_experimental.lua')).write_text('\n'.join(line.rstrip(' \t') for line in source.split('\n')))
