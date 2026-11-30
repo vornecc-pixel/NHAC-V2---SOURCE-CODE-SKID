@@ -11676,71 +11676,252 @@ do
     visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
 end
 -- A local, illustrative preview: it never creates a player or changes ESP state.
+-- Registry-backed preview adapters read the existing state; the live renderer
+-- remains authoritative. World objects and advanced effects need adapters.
 ;(function()
     if Library.NewUI then return end
-    local preview = {enabled = false, kind = "Player", elapsed = 0}
+    local preview = {enabled = false, kind = "Player", elapsed = 0, angle = 0, speed = 20, zoom = 1, resources = {}, source = nil, clone = nil, listeners = {}, features = {}, order = {}}
+    Library.ESPPreview = preview
+
+    -- ESPFeatureRegistry: providers declare settings, eligibility and a render
+    -- callback. Registration is explicit; arbitrary legacy code is not guessed.
+    function preview:RegisterFeature(def)
+        if self.destroyed then return false, "Preview destroyed" end
+        if type(def) ~= "table" or type(def.id) ~= "string" or def.id == "" or type(def.renderPreview) ~= "function" or type(def.getSettings) ~= "function" or type(def.supports) ~= "table" then
+            return false, "Expected id, supports, getSettings and renderPreview"
+        end
+        if self.features[def.id] then return false, "Duplicate feature id" end
+        self.features[def.id] = def
+        table.insert(self.order, def.id)
+        for _, listener in pairs(self.listeners) do pcall(listener, "registered", def.id, def) end
+        return true
+    end
+    function preview:UnregisterFeature(id)
+        local def = self.features[id]
+        if not def then return false end
+        if def.cleanup then pcall(def.cleanup, self.resources[id]) end
+        for _, object in pairs(self.resources[id] or {}) do pcall(function() object:Destroy() end) end
+        self.resources[id], self.features[id] = nil, nil
+        local index = table.find(self.order, id); if index then table.remove(self.order, index) end
+        for _, listener in pairs(self.listeners) do pcall(listener, "removed", id, def) end
+        return true
+    end
+    function preview:Subscribe(callback)
+        if type(callback) ~= "function" then return function() end end
+        local token = {}; self.listeners[token] = callback
+        return function() self.listeners[token] = nil end
+    end
+    function preview:SetCustomModel(model, entityType)
+        if self.destroyed then return false end
+        local ok, valid = pcall(function() return model == nil or (model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") ~= nil) end)
+        if not ok or not valid then return false end
+        self.customModel, self.customType, self.source = model, entityType == "NPC" and "NPC" or "Player", nil
+        return true
+    end
+    function preview:SetNPCModel(model)
+        if self.destroyed then return false end
+        local ok, valid = pcall(function() return model == nil or (model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") ~= nil) end)
+        if not ok or not valid then return false end
+        self.npcModel, self.source = model, nil
+        return true
+    end
     local controls = Visuals:Section({Name = "ESP preview", Side = "Right", Fill = true})
     controls:Toggle({Name = "Show ESP preview", Flag = "esp_preview_enabled", Callback = function(v) preview.enabled = v end})
-    controls:Dropdown({Name = "Preview type", Flag = "esp_preview_type", Content = {"Player", "NPC"}, Default = "Player", Callback = function(v) preview.kind = v end})
+    controls:Dropdown({Name = "Preview type", Flag = "esp_preview_type", Content = {"Player", "NPC", "Custom"}, Default = "Player", Callback = function(v) preview.kind = v; preview.source = nil end})
+    controls:Slider({Name = "Preview rotation speed", Flag = "esp_preview_speed", Min = 0, Max = 90, Default = 20, Callback = function(v) preview.speed = v end})
+    controls:Slider({Name = "Preview zoom", Flag = "esp_preview_zoom", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) preview.zoom = v end})
+    controls:Label({Message = "Player uses the selected player or your character; NPC uses detected models."})
     local panel = Library:CreateObject("Frame", {
         Name = "ESPPreview", Size = UDim2.fromOffset(220, 290), BackgroundColor3 = Color3.fromRGB(21, 17, 29),
         BorderColor3 = Color3.fromRGB(111, 65, 154), Visible = false, ZIndex = 200, Parent = Library.UI.ScreenGUI,
     }, true)
-    local title = Library:CreateObject("TextLabel", {
-        Name = "Title", Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 20),
-        BackgroundTransparency = 1, Text = "ESP PREVIEW", TextColor3 = Color3.fromRGB(222, 205, 240),
-        Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 201, Parent = panel,
-    }, true)
-    local logo = Library:CreateObject("ImageLabel", {
-        Image = "rbxassetid://125798259157903", BackgroundTransparency = 1, Size = UDim2.fromOffset(18, 18),
-        Position = UDim2.new(1, -25, 0, 6), ZIndex = 202, Parent = panel,
-    }, true)
-    Library:BindImage(logo, "rbxassetid://125798259157903")
-    local body = Library:CreateObject("Frame", {
-        Name = "Silhouette", Position = UDim2.fromOffset(81, 71), Size = UDim2.fromOffset(58, 143),
-        BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(65, 58, 76), ZIndex = 201, Parent = panel,
-    }, true)
-    Library:CreateObject("UICorner", {CornerRadius = UDim.new(0, 10), Parent = body}, true)
-    local box = Library:CreateObject("Frame", {
-        Name = "Box", Position = UDim2.fromOffset(65, 53), Size = UDim2.fromOffset(90, 180),
-        BackgroundTransparency = 1, BorderSizePixel = 1, BorderColor3 = Color3.new(1, 1, 1), ZIndex = 202, Parent = panel,
-    }, true)
-    local name = Library:CreateObject("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 31), Size = UDim2.fromOffset(150, 20),
-        Text = "Player", TextSize = 13, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
-    }, true)
-    local distance = Library:CreateObject("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 233), Size = UDim2.fromOffset(150, 20),
-        Text = "100m", TextSize = 13, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
-    }, true)
-    local hp = Library:CreateObject("Frame", {
-        BackgroundColor3 = Color3.fromRGB(105, 230, 135), BorderSizePixel = 0, Position = UDim2.fromOffset(58, 53),
-        Size = UDim2.fromOffset(3, 180), ZIndex = 203, Parent = panel,
-    }, true)
-    local weapon = Library:CreateObject("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(35, 251), Size = UDim2.fromOffset(150, 20),
-        Text = "Rifle", TextSize = 12, Font = Enum.Font.Code, TextColor3 = Color3.new(1, 1, 1), ZIndex = 203, Parent = panel,
-    }, true)
+    local title = Instance.new("TextLabel")
+    title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -12, 0, 20), UDim2.fromOffset(6, 4), 1
+    title.Text, title.TextSize, title.TextColor3, title.Font, title.ZIndex, title.Parent = "ESP PREVIEW", 12, Color3.fromRGB(222, 205, 240), Enum.Font.GothamBold, 201, panel
+    local viewport = Instance.new("ViewportFrame")
+    viewport.Name, viewport.Position, viewport.Size = "ESPPreviewViewport", UDim2.fromOffset(6, 28), UDim2.new(1, -12, 1, -34)
+    viewport.BackgroundColor3, viewport.BorderSizePixel, viewport.ZIndex, viewport.Parent = Color3.fromRGB(15, 13, 20), 0, 201, panel
+    viewport.Ambient, viewport.LightColor, viewport.LightDirection = Color3.fromRGB(170, 170, 170), Color3.new(1, 1, 1), Vector3.new(-1, -1, -1)
+    local world = Instance.new("WorldModel"); world.Parent = viewport
+    local camera = Instance.new("Camera"); camera.FieldOfView, camera.Parent = 45, viewport; viewport.CurrentCamera = camera
+    local layer = Instance.new("Frame")
+    layer.Name, layer.Position, layer.Size, layer.BackgroundTransparency, layer.ClipsDescendants, layer.ZIndex, layer.Parent = "PreviewOverlay", viewport.Position, viewport.Size, 1, true, 202, panel
+    local notice = Instance.new("TextLabel")
+    notice.Size, notice.BackgroundTransparency, notice.TextWrapped, notice.TextSize = UDim2.fromScale(1, 1), 1, true, 13
+    notice.TextColor3, notice.Font, notice.ZIndex, notice.Parent = Color3.fromRGB(205, 190, 218), Enum.Font.SourceSans, 203, layer
+
+    -- ESPPreviewProjection uses the viewport's actual GUI size, not the game
+    -- camera's viewport size. Points behind the camera are rejected.
+    function preview.project(position)
+        local size = viewport.AbsoluteSize
+        if size.X <= 0 or size.Y <= 0 then return nil end
+        local point = camera.CFrame:PointToObjectSpace(position)
+        local depth = -point.Z
+        if depth <= 0.01 then return nil end
+        local focal = size.Y / (2 * math.tan(math.rad(camera.FieldOfView) / 2))
+        return Vector2.new(size.X / 2 + point.X * focal / depth, size.Y / 2 - point.Y * focal / depth)
+    end
+    function preview.bounds(model)
+        local frame, size = model:GetBoundingBox()
+        local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+        for _, x in ipairs({-1, 1}) do for _, y in ipairs({-1, 1}) do for _, z in ipairs({-1, 1}) do
+            local p = preview.project(frame * Vector3.new(size.X * x / 2, size.Y * y / 2, size.Z * z / 2))
+            if not p then return nil end
+            minX, minY, maxX, maxY = math.min(minX, p.X), math.min(minY, p.Y), math.max(maxX, p.X), math.max(maxY, p.Y)
+        end end end
+        return {x = minX, y = minY, w = maxX - minX, h = maxY - minY}
+    end
+    function preview.clearClone()
+        if preview.clone then preview.clone:Destroy(); preview.clone = nil end
+        preview.source = nil
+    end
+    function preview.setSource(model)
+        if preview.source == model and preview.clone and preview.clone.Parent then return true end
+        preview.clearClone()
+        if not model or not model.Parent then return false end
+        local previous = model.Archivable
+        local ok, copy = pcall(function() model.Archivable = true; return model:Clone() end)
+        pcall(function() model.Archivable = previous end)
+        if not ok or not copy then return false end
+        for _, object in ipairs(copy:GetDescendants()) do
+            if object:IsA("LuaSourceContainer") then object:Destroy()
+            elseif object:IsA("BasePart") then object.Anchored = true; object.CanCollide = false end
+        end
+        copy.Parent = world
+        preview.source, preview.clone = model, copy
+        return true
+    end
+    -- ESPEntityAdapter follows the live player's selected character and the
+    -- existing AiZones proxy registry; explicit custom NPCs need not be there.
+    function preview.entity()
+        local model, player, kind
+        if preview.kind == "Custom" then model, kind = preview.customModel, preview.customType or "Player"
+        elseif preview.kind == "NPC" then
+            kind = "NPC"; model = preview.npcModel and preview.npcModel.Parent and preview.npcModel or nil
+            if not model then for candidate in pairs(state.botEsp.entries) do if candidate.Parent then model = candidate; break end end end
+        else
+            kind = "Player"; local selected = playerList and playerList:Get()
+            player = selected and Players:FindFirstChild(selected) or nil
+            player = player or Client; model = player.Character
+        end
+        if not model or not model.Parent then return nil end
+        local humanoid = model:FindFirstChildOfClass("Humanoid")
+        if not humanoid then return nil end
+        return {Model = model, Humanoid = humanoid, RootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model.PrimaryPart,
+            EntityType = kind, RigType = tostring(humanoid.RigType), DisplayName = player and player.DisplayName or model.Name, Player = player}
+    end
+    function preview.settings(entity)
+        local npc = entity.EntityType == "NPC"
+        local bot = state.botEsp
+        return npc and bot.separate and bot.settings or state, npc and bot.separate and bot.color or nil, npc and state.npcs or (not npc and state.esp)
+    end
+    function preview.object(id, key, class)
+        if class ~= "Frame" and class ~= "TextLabel" and class ~= "ImageLabel" then error("Unsupported preview GUI class: " .. tostring(class)) end
+        local group = preview.resources[id]
+        if not group then group = {}; preview.resources[id] = group end
+        local object = group[key]
+        if not object then
+            object = Instance.new(class); object.Name = "Preview_" .. id .. "_" .. key
+            object.ZIndex, object.Visible, object.Parent = 204, false, layer
+            group[key] = object
+        end
+        return object
+    end
+    local function colorFor(ctx, key)
+        return ctx.botColor or (state.espColor and state.espColor(key)) or state.color
+    end
+    local function text(ctx, key, value, x, y)
+        local label = ctx.object(key, "TextLabel")
+        local style = state.espStyles and state.espStyles[key]
+        label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - 80, y)
+        label.Text = state.formatEspCase and state.formatEspCase(value) or value
+        label.TextColor3, label.TextTransparency, label.TextSize = colorFor(ctx, key), 1 - (style and style.opacity or 1), state.fontSize
+        label.Font, label.TextStrokeTransparency, label.TextStrokeColor3 = Enum.Font.SourceSans, ctx.settings.outline and style and style.outline and 0 or 1, style and style.outlineColor or Color3.new()
+        label.Visible = true
+    end
+    local function register(id, name, fn)
+        preview:RegisterFeature({id = id, name = name, category = "Character ESP", supports = {Player = true, NPC = true}, getSettings = function(ctx) return ctx.settings end, renderPreview = fn})
+    end
+    register("box", "Box", function(ctx, settings)
+        local r = ctx.bounds
+        if settings.espBoxFill then local fill = ctx.object("fill", "Frame"); fill.Position, fill.Size, fill.BorderSizePixel = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h), 0; fill.BackgroundColor3, fill.BackgroundTransparency, fill.Visible = colorFor(ctx, "boxFill"), 1 - state.espFillAlpha, true end
+        if settings.espBox then local box = ctx.object("box", "Frame"); box.Position, box.Size, box.BackgroundTransparency = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h), 1; box.BorderSizePixel, box.BorderColor3, box.Visible = 1, colorFor(ctx, "box"), true end
+    end)
+    register("name", "Name", function(ctx, settings)
+        if settings.names then local p = ctx.entity.Player; local value = p and (state.espRealName and p.Name or p.DisplayName) or ctx.entity.DisplayName; text(ctx, "name", value, ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y - 19) end
+    end)
+    register("distance", "Distance", function(ctx, settings)
+        if settings.distance then text(ctx, "distance", state.formatEspDistance and state.formatEspDistance(300) or "100m", ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y + ctx.bounds.h + 2) end
+    end)
+    register("health", "Health", function(ctx, settings)
+        local human, r = ctx.entity.Humanoid, ctx.bounds
+        local ratio = math.clamp(human.Health / math.max(human.MaxHealth, 1), 0, 1)
+        if settings.espHealthBar then local bar = ctx.object("bar", "Frame"); bar.BorderSizePixel, bar.Position, bar.Size = 0, UDim2.fromOffset(r.x - 6, r.y + r.h * (1 - ratio)), UDim2.fromOffset(3, r.h * ratio); bar.BackgroundColor3, bar.Visible = Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0), true end
+        if settings.health and (not state.espHealthDamagedOnly or human.Health < human.MaxHealth) then text(ctx, "health", tostring(math.floor(human.Health)), r.x - 10, r.y + r.h * (1 - ratio)) end
+    end)
+    register("weapon", "Weapon", function(ctx, settings)
+        local tool = ctx.entity.Model:FindFirstChildOfClass("Tool")
+        local holding = ctx.entity.Model:FindFirstChild("Holding")
+        local weapon = holding and holding:IsA("ObjectValue") and holding.Value or tool
+        if settings.weapon and weapon then text(ctx, "weapon", weapon.Name, ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y + ctx.bounds.h + (settings.distance and 20 or 2)) end
+    end)
+    register("skeleton", "Skeleton", function(ctx, settings)
+        if not settings.espSkeleton then return end
+        for i, link in ipairs(skeletonLinks) do
+            local a, b = ctx.clone:FindFirstChild(link[1]), ctx.clone:FindFirstChild(link[2])
+            if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                local p, q = preview.project(a.Position), preview.project(b.Position)
+                if p and q then local line = ctx.object(tostring(i), "Frame"); local delta = q - p
+                    line.AnchorPoint, line.Position, line.Size = Vector2.new(0, 0.5), UDim2.fromOffset(p.X, p.Y), UDim2.fromOffset(delta.Magnitude, 1)
+                    line.Rotation, line.BorderSizePixel, line.BackgroundColor3 = math.deg(math.atan2(delta.Y, delta.X)), 0, colorFor(ctx, "skeleton")
+                    line.BackgroundTransparency, line.Visible = 1 - (state.espStyles.skeleton.opacity or 1), true
+                end
+            end
+        end
+    end)
+    function preview:Destroy()
+        if self.destroyed then return end
+        self.destroyed = true
+        local ids = table.clone(self.order)
+        for _, id in ipairs(ids) do self:UnregisterFeature(id) end
+        self.listeners = {}; self.clearClone(); panel:Destroy()
+        if Library.ESPPreview == self then Library.ESPPreview = nil end
+    end
     Library:Connection(RunService.RenderStepped, function(dt)
+        if preview.destroyed then return end
+        local visible = preview.enabled and not Library.UI.Faded and Window.CurrentTab == Visuals
+        panel.Visible = visible
+        if not visible then return end
         preview.elapsed += dt
         if preview.elapsed < 0.1 then return end
-        preview.elapsed = 0
-        panel.Visible = preview.enabled and not Library.UI.Faded and Window.CurrentTab == Visuals
-        if not panel.Visible then return end
-        local main, camera = Library.UI.MainUI, Workspace.CurrentCamera
-        local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+        local elapsed = preview.elapsed; preview.elapsed = 0
+        local main, gameCamera = Library.UI.MainUI, Workspace.CurrentCamera
+        local screen = gameCamera and gameCamera.ViewportSize or Vector2.new(1920, 1080)
         local x = main.AbsolutePosition.X + main.AbsoluteSize.X + 10
-        if x + 220 > viewport.X then x = math.max(0, main.AbsolutePosition.X - 230) end
-        panel.Position = UDim2.fromOffset(x, math.clamp(main.AbsolutePosition.Y, 0, math.max(0, viewport.Y - 290)))
-        local bot = state.botEsp
-        local settings = preview.kind == "NPC" and bot.separate and bot.settings or state
-        local color = preview.kind == "NPC" and bot.separate and bot.color or state.color
+        if x + 220 > screen.X then x = math.max(0, main.AbsolutePosition.X - 230) end
+        panel.Position = UDim2.fromOffset(x, math.clamp(main.AbsolutePosition.Y, 0, math.max(0, screen.Y - 290)))
         title.Text = "ESP PREVIEW  |  " .. string.upper(preview.kind)
-        name.Text, name.Visible = preview.kind == "NPC" and "NPC" or "Player", not not settings.names
-        name.TextColor3, distance.TextColor3, weapon.TextColor3 = color, color, color
-        box.BorderColor3, box.Visible = color, not not settings.espBox
-        distance.Visible, hp.Visible, weapon.Visible = not not settings.distance, not not settings.espHealthBar, not not settings.weapon
-        body.BackgroundColor3 = settings.espChams and color or Color3.fromRGB(65, 58, 76)
+        for _, group in pairs(preview.resources) do for _, object in pairs(group) do object.Visible = false end end
+        local entity = preview.entity()
+        if not entity then preview.clearClone(); notice.Text, notice.Visible = "No preview character available", true; return end
+        if not preview.setSource(entity.Model) then notice.Text, notice.Visible = "Cannot clone preview character", true; return end
+        local center, size = preview.clone:GetBoundingBox()
+        preview.angle = (preview.angle + math.rad(preview.speed) * elapsed) % (math.pi * 2)
+        local distance = math.max(size.X, size.Y, size.Z, 2) * 1.8 / preview.zoom
+        camera.CFrame = CFrame.lookAt(center.Position + Vector3.new(math.sin(preview.angle) * distance, size.Y * 0.12, math.cos(preview.angle) * distance), center.Position)
+        local bounds = preview.bounds(preview.clone)
+        if not bounds then notice.Text, notice.Visible = "Character is outside preview camera", true; return end
+        notice.Visible = false
+        local cfg, botColor, master = preview.settings(entity)
+        if not master then return end
+        for _, id in ipairs(preview.order) do
+            local def = preview.features[id]
+            if def and def.supports[entity.EntityType] then
+                local context = {entity = entity, clone = preview.clone, bounds = bounds, settings = cfg, botColor = botColor, project = preview.project, object = function(key, class) return preview.object(id, key, class) end}
+                local ok, err = pcall(function() local settings = def.getSettings(context); if settings ~= nil then def.renderPreview(context, settings) end end)
+                if not ok and not def._previewError then def._previewError = true; warn("[OV-X] Preview " .. id .. ": " .. tostring(err)) end
+            end
+        end
     end, "ESP preview")
 end)()
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
@@ -15591,6 +15772,7 @@ Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
     if intro then intro.destroy() end
     if state.featureHotkeys then state.featureHotkeys.releaseAll() end
+    if self.ESPPreview then self.ESPPreview:Destroy() end
     if self.OVXRestoreCursor then self.OVXRestoreCursor(); self.OVXRestoreCursor = nil end
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false

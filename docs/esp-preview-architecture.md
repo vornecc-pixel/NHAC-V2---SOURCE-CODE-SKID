@@ -1,0 +1,62 @@
+# ESP architecture and preview — incremental implementation
+
+## Scope and limitations
+
+The active standalone payload is `gamesense_combined.lua`, normalized as `gamesense_overtonight_test.lua`. `ui/` and `scripts/build_overtonight_test.py` provide a separate experimental UI build; the preview currently runs only in the restored UI. The root `gc9.lua`, `nhack_fallen.lua`, `Entities.lua`, `Library.lua`, and `Libraries/` are other source/support implementations, not the runtime ESP of the active standalone build. This is an inspection of the active ESP paths, **not a complete line-by-line inspection of every file in the repository**. It does not establish live behavior or complete feature coverage.
+
+`esp-control-inventory.csv` is a reproducible index of 140 literal ESP-related declarations and computed-flag templates; run `python3 scripts/inventory_esp_controls.py` after changes. It is **not an exhaustive setting list**: generated declarations, non-prefixed settings, indirect calls, and values outside UI declarations can be omitted. In particular the `npc_style_` template expands for names, distance, health, weapon, outline, boxes, box fill, box outline, health bar, skeleton, chams and chams visibility; world style templates expand for corpse, item, vehicle, exit and helicopter. Feature implementations can depend on controls outside the prefix index. The existing `docs/source-control-inventory.csv` compares uploaded source declarations and is likewise not proof of parity.
+
+## Active ESP structure
+
+- `state` holds global flags and settings; `Library.Flags` stores UI controls, and their callbacks mutate `state` or feature-specific tables. `OVXSelectVersion` gates controls. Color and text styling live in `state.espStyles`, `state.espColor`, `state.healthOptions`, `state.chamsEffects`, and NPC overrides in `state.botEsp.settings` / `state.botEsp.color`.
+- `overlay` maps tracked player/NPC proxy objects to Drawing text objects; `playerShapes` contains box, fill, outline, health lines/segments/glow, skeleton lines, weapon icon, chams and optional box-gradient/glow resources. `addPlayer`, `removePlayer`, `removeShapes`, player-added/removing hooks and unload manage these resources. `skeletonLinks` currently lists R15 body-part names.
+- The player/NPC rendering connection iterates `overlay`, chooses the NPC override table when enabled, projects character parts using the game camera, and writes Drawing/GUI/Highlight instances. It uses `state.formatEspDistance`, `state.formatEspCase`, `state.espColor`, `state.espBoundingBox`, health animation/color/gradient and other helper functions. Range, visibility and replicated data affect results. Several effects have their own update/cleanup helpers rather than an existing feature registry.
+- The active character paths include box, fill, outline, box gradients/glow; primary and secondary names; distance, health number/bar/background/outline/gradient/glow/animation; weapon text/icon; skeleton; Highlight chams and effects; body adornment/glow chams; player material chams; and K/D, visible, position-difference and transparent-head flags. Settings include global and per-component colors, opacity, fonts/outlines, box geometry, distance/range, render interval, filtering and NPC overrides. Not all of these have preview adapters.
+- Player detection uses `Players:GetPlayers()` and player-added/removing events. NPC tracking is specifically `Workspace.AiZones` children containing Humanoids, with 0.5-second scanning and reusable proxy objects; it runs only when NPC ESP and Drawing are available. This is not universal NPC discovery. Character rendering expects a Humanoid and root, with NPC upper torso / PrimaryPart fallback. The live skeleton link list is R15-oriented, so R6 skeleton parity is not established.
+- World ESP is a **separate path**, not a player/NPC variant: corpse, dropped item, vehicle, exit and helicopter categories, text/color/font/size/outline/distance/opacity, optional icon assets, own-corpse style and range. `state.worldEsp.mark`, icon helpers and the world render connection manage objects in `worldOverlay` / `state.worldEsp.icons`. World objects are not previewed by the current character viewport.
+
+## What is implemented now
+
+The previous 2D silhouette was replaced by a `ViewportFrame`, `WorldModel`, dedicated Camera, cloned character and projection based on the viewport dimensions. The panel is visible only while the ESP tab and menu are open. It reuses the clone and per-feature GUI resources, rotates the camera, offers zoom, and updates at most 10 times per second. Cloned scripts are removed, cloned parts are anchored, and original `Archivable` is restored. Target removal or unload cleans up the clone. Selection uses the existing selected player (or local character), the existing NPC registry, or an explicitly supplied custom Humanoid model.
+
+`Library.ESPPreview` provides an explicit feature registry, event subscriptions, dynamic removal, projection, a custom-model adapter and cleanup. Six compatibility adapters are registered: box/fill, primary name, sample distance, health bar/number, weapon text, and the existing R15 skeleton links. They reference live settings instead of owning a second settings table; player/NPC master toggles are respected. **These are approximations, not the live Drawing functions:** projected box geometry, box opacity/outline/gradients/glow, fonts, health colors/animations, replicated equipped weapon lookup, line-of-sight, and several other details do not yet match. The preview distance is a fixed sample, not the actual distance. Not every existing setting or feature is synchronized. Chams, weapon icons, secondary names, flags, advanced effects and world ESP have no adapters yet. The registry cannot automatically discover unregistered live ESP features; future providers must register compatible callbacks.
+
+NPC model selection can use `Library.ESPPreview:SetNPCModel(model)` for any accessible Humanoid Model, rather than assuming a workspace location. Custom models use `:SetCustomModel(model, "Player")` or `:SetCustomModel(model, "NPC")` and the Custom selector. Both require a parented Model with Humanoid and a cloneable hierarchy. They do not add models to the live ESP. R6 models can be cloned/framed but the existing skeleton link list has no R6 mapping; exact rendering of R6, R15, custom rigs, lighting and any NPC is unverified in Roblox.
+
+## Registration example
+
+Call after the restored UI has initialized. This is an additional adapter using an existing control; registration does not add or modify a live ESP feature. `getSettings` must return a non-nil value to render; the callback decides whether its feature is enabled. `ctx.object` supports `Frame`, `TextLabel`, and `ImageLabel`; these objects are cached by feature and key, hidden before each update, and destroyed on unregister/unload. Unsupported classes raise an error inside the isolated callback; model-mutating effects do not yet have a lifecycle adapter. Existing features that do not supply compatible callbacks need an adapter like this one.
+
+```lua
+local library = getgenv().Library
+local preview = library and library.ESPPreview
+if preview then
+    local ok, reason = preview:RegisterFeature({
+        id = "example_name_adapter",
+        name = "Existing name indicator",
+        category = "Character ESP",
+        supports = { Player = true, NPC = true },
+        getSettings = function(ctx)
+            return ctx.settings -- live player or NPC configuration
+        end,
+        renderPreview = function(ctx, settings)
+            if not settings.names then return end
+            local label = ctx.object("name", "TextLabel")
+            label.BackgroundTransparency = 1
+            label.Size = UDim2.fromOffset(120, 18)
+            label.Position = UDim2.fromOffset(ctx.bounds.x, ctx.bounds.y - 36)
+            label.Text = ctx.entity.DisplayName
+            label.TextColor3 = Color3.new(1, 1, 1)
+            label.Visible = true
+        end,
+    })
+    if not ok then warn(reason) end
+    -- Later: preview:UnregisterFeature("example_name_adapter")
+end
+```
+
+`Subscribe(callback)` reports `registered` / `removed` and returns an unsubscribe function. Duplicate IDs are rejected. Unsupported entity types are skipped, and callback errors are isolated. `Destroy()` is idempotent; unload calls it. Renderer/controller do not need edits for new registered adapters, but feature detection and preview correctness depend on the provider's own metadata and callback. This does not provide an automatic bridge for arbitrary future code.
+
+## Verification and outstanding work
+
+Mock regressions cover registry validation, duplicate rejection, removal/cleanup/events, projection math, and several adapter setting changes/resource reuse. Existing Luau compiler and regression suites are also run. There is no Roblox runtime in this workspace: clone permissions, ViewportFrame/WorldModel rendering, camera projection, R6/R15/NPC/custom rigs, full toggle/color parity, tab visibility, resource cleanup and performance still require in-game validation. Full source inspection, an exhaustive architecture/settings inventory, a registration bridge from all live ESP implementations, remaining preview adapters, dynamic feature removal in a live session, and live tests are outstanding. Do not treat this as a complete universal ESP preview.

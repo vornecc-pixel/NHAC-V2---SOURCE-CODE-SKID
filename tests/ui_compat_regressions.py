@@ -159,7 +159,7 @@ print('PASS master-only bindings and explicit gear grouping')
 
 assert 'math.max(220, Options.Size)' not in source
 assert 'Name = "QuickSearch"' in source and 'master:OVXSetGroupOpen(true)' in source
-assert 'Name = "ESPPreview"' in source and 'Content = {"Player", "NPC"}' in source
+assert 'Name = "ESPPreview"' in source and 'Content = {"Player", "NPC", "Custom"}' in source
 assert 'rbxassetid://131488895603017' in source and 'Name = "WatermarkLogo"' in source
 assert 'Name = "Test health bar animation"' not in source
 assert 'Version = "test build"' not in source

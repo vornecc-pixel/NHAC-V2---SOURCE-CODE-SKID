@@ -2430,3 +2430,38 @@ inventoryRows[10].icon.IsLoaded=true; inventoryScroll.CanvasPosition={X=0,Y=40};
 renderInventoryRows({items[1]},''); assert(not inventoryRows[10].frame.Visible and inventoryScroll.CanvasPosition.Y==0 and inventoryScroll.CanvasSize.Y.Offset==40)
 renderInventoryRows({},'Empty'); assert(inventoryText.Visible and inventoryText.Text=='Empty' and inventoryScroll.CanvasSize.Y.Offset==0)
 ''')
+
+run('ESP preview registry supports dynamic registration removal and errors', '''
+local preview={features={},order={},resources={},listeners={}}
+''', fragment('    function preview:RegisterFeature(def)', '    function preview:SetCustomModel(model, entityType)'), '''
+local events={}; local unlisten=preview:Subscribe(function(action,id) table.insert(events,action..':'..id) end)
+assert(not preview:RegisterFeature({id='bad'}))
+local rendered,cleaned=0,0; local f={id='future',name='Example',supports={Player=true},getSettings=function() return {enabled=true} end,renderPreview=function(_,settings) if settings.enabled then rendered+=1 end end,cleanup=function() cleaned+=1 end}
+assert(preview:RegisterFeature(f)); assert(not preview:RegisterFeature(f)); local def=preview.features.future; def.renderPreview({},def.getSettings({})); assert(rendered==1)
+local object={Destroy=function(self) self.destroyed=true end}; preview.resources.future={object}; assert(preview:UnregisterFeature('future') and object.destroyed and cleaned==1 and #preview.order==0)
+assert(not preview:UnregisterFeature('future')); unlisten(); assert(preview:RegisterFeature(f)); assert(#events==2 and events[1]=='registered:future' and events[2]=='removed:future')
+''')
+
+run('ESP preview projection uses viewport size and rejects points behind camera', '''
+local viewport={AbsoluteSize={X=200,Y=100}}
+local camera={FieldOfView=90,CFrame={PointToObjectSpace=function(_,p) return p end}}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local preview={}
+''', fragment('    function preview.project(position)', '    function preview.bounds(model)'), '''
+local center=preview.project({X=0,Y=0,Z=-5}); assert(center.X==100 and center.Y==50)
+local side=preview.project({X=1,Y=1,Z=-5}); assert(math.abs(side.X-110)<0.001 and math.abs(side.Y-40)<0.001)
+assert(preview.project({X=0,Y=0,Z=1})==nil); viewport.AbsoluteSize.X=0; assert(preview.project({X=0,Y=0,Z=-1})==nil)
+''')
+
+run('ESP preview adapters read current settings and reuse objects', '''
+local registered={}; local preview={}; function preview:RegisterFeature(spec) registered[spec.id]=spec end
+local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}; local Color3={new=function() return 'black' end,fromRGB=function(r,g,b) return {r,g,b} end}
+local Enum={Font={SourceSans='font'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
+local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true}
+local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice'},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
+''', fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
+assert(registered.name and registered.box and registered.distance and registered.health and registered.skeleton and registered.weapon)
+registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.Text=='Alice' and objects.name.TextColor3=='purple')
+state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
+registered.box.renderPreview(ctx,settings); assert(objects.box.Visible and objects.box.BorderColor3=='green' and objects.fill==nil)
+settings.espBox=false; settings.espBoxFill=true; objects.box.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.box.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
+''')
