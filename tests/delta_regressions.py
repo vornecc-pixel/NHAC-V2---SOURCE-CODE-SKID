@@ -930,6 +930,7 @@ r.clear(); assert(main.Enabled and server.Enabled and next(r.saved)==nil)
 
 run('confirmed impact markers are opt-in and bounded', '''
 local feedback={logs=false,marker=false,stars=false,impacts=true,impactColor='color',impactMaterial='Neon',impactLifetime=2,impactOpacity=0.75,impactActive={},pending={{position='pos'}}}
+feedback.addWorldMarker=function() end
 local confirmedSoundIds={hit=true}; local modifiedSounds={}; local game={DescendantAdded={}}; local callback
 local Library={Connection=function(_,_,f) callback=f end}; local Workspace={FindFirstChild=function() return nil end}
 local created={}; local Instance={new=function() local p={Destroy=function(self) self.destroyed=true end}; table.insert(created,p); return p end}
@@ -1034,7 +1035,7 @@ u.run(); assert(#events==5 and events[1]=='Enter' and events[2]=='Enter' and eve
 
 run('hitmarker shapes and world projection', '''
 local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',markerOutline=true,markerOutlineColor='black',markerOutlineOpacity=0.5,lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
-''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Toggle({Name = "Hitmarker outline"'), '''
+''', fragment('function feedback.markerSegments(style, scale)', '\n-- Backtrack displays independent hit-position markers.'), '''
 local c,scale=feedback.markerSegments('Cross',1); assert(#c==4 and scale==11 and c[1][1]==-1)
 local b=feedback.markerSegments('Box',1); assert(b[1][1]==-1 and b[1][3]==1 and b[2][2]==-1)
 local d=feedback.markerSegments('Diamond',2); assert(d[1][1]==0 and d[1][2]==-1)
@@ -1045,11 +1046,12 @@ run('hitmarker render projects confirmed location and fades', '''
 local vec={}; vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y},vec) end; vec.__div=function(a,b) return setmetatable({X=a.X/b,Y=a.Y/b},vec) end
 local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}
 local feedback={marker=true,markerStyle='Cross',markerPosition='Hit location',markerSize=1,markerDuration=1,markerColor='white',markerOutline=true,markerOutlineColor='black',markerOutlineOpacity=0.5,lastMarker=10,markerWorldPosition='world',pending={},active={},logs=false}
+feedback.updateWorldMarkers=function() end
 local function addFeedback() end; local function removeLog() end
 local markerLines,markerOutline={{},{},{},{}},{{},{},{},{}}
 local visible=true; local camera={ViewportSize=Vector2.new(800,600),WorldToViewportPoint=function() return {X=500,Y=250,Z=1},visible end}; local Workspace={CurrentCamera=camera}
 local now=10.25; local os={clock=function() return now end}; local callback; local RunService={RenderStepped={}}; local Library={Connection=function(_,_,f) callback=f end}
-''', fragment('function feedback.markerSegments(style, scale)', '\nhitFeedback:Toggle({Name = "Hitmarker outline"') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local now = os.clock()\n    for i = #feedback.pending', '\nlocal watchedGuis ='), '''
+''', fragment('function feedback.markerSegments(style, scale)', '\n-- Backtrack displays independent hit-position markers.') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local now = os.clock()\n    for i = #feedback.pending', '\nlocal watchedGuis ='), '''
 callback(); assert(markerLines[1].Visible and markerLines[1].Color=='white' and markerLines[1].Transparency==0.75 and markerLines[1].From.X==478); assert(markerOutline[1].Color=='black' and markerOutline[1].Transparency==0.375); feedback.markerOutline=false; callback(); assert(not markerOutline[1].Visible)
 visible=false; callback(); assert(not markerLines[1].Visible)
 feedback.markerPosition='Screen center'; callback(); assert(markerLines[1].Visible and markerLines[1].From.X==378)
@@ -2318,18 +2320,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local ugLimit=c('ug_limit_enabled');
+local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,multiMarker,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not multiMarker.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
@@ -2694,4 +2696,24 @@ local state={}; local option; local inventorySection={Slider=function(_,o) optio
 assert(option.Min==20 and option.Max==5000 and option.Default==500 and state.inventoryDelay==0.5)
 option.Callback(5000); assert(state.inventoryDelay==5)
 option.Callback(50); assert(state.inventoryDelay==0.05)
+''')
+
+run('confirmed world hitmarkers are bounded reusable projected and cleaned up', '''
+local vec={}; vec.__add=function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y},vec) end
+local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}; local controls={}
+local feedback={marker=true,markerDuration=1,markerStyle='Cross',markerSize=1,markerColor='white',markerOutline=true,markerOutlineColor='black',markerOutlineOpacity=0.5}
+function feedback.markerSegments() return {{-1,-1,1,1}},10 end
+local drawingSupported=true; local made={}; local function drawing(_,props) function props:Remove() self.removed=true end; table.insert(made,props); return props end
+local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+''', fragment('-- Backtrack displays independent hit-position markers.', '\nhitFeedback:Toggle({Name = "Hitmarker outline"'), '''
+feedback.addWorldMarker('first',0); assert(#made==0)
+controls.hitmarker_world_multi(true); feedback.addWorldMarker('first',1); feedback.addWorldMarker('second',1.1); assert(#made==32 and #feedback.worldMarkers==2)
+local camera={WorldToViewportPoint=function(_,position) return {X=position=='first' and 100 or 200,Y=40,Z=1},true end}
+feedback.updateWorldMarkers(camera,1.15); local a,b=feedback.worldMarkers[1],feedback.worldMarkers[2]
+assert(a.lines[1].Visible and b.lines[1].Visible and a.lines[1].From.X==90 and b.lines[1].From.X==190 and a.lines[1].Transparency==1)
+feedback.updateWorldMarkers(camera,2.1); assert(math.abs(a.lines[1].Transparency-0.5)<0.0001 and math.abs(a.outlines[1].Transparency-0.25)<0.0001)
+feedback.updateWorldMarkers(nil,2.11); assert(not a.lines[1].Visible)
+for i=1,6 do feedback.addWorldMarker('more',3+i) end; assert(#feedback.worldMarkers==6 and #made==96)
+controls.hitmarker_world_multi(false); assert(#feedback.worldMarkers==0); for _,o in ipairs(made) do assert(o.removed) end
+controls.hitmarker_world_multi(true); feedback.addWorldMarker('new',10); feedback.marker=false; feedback.updateWorldMarkers(camera,10); assert(#feedback.worldMarkers==0)
 ''')

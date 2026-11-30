@@ -14360,6 +14360,7 @@ local function clearFeedback()
     table.clear(feedback.impactActive)
     for _, object in ipairs(feedback.vfxActive) do pcall(function() object:Destroy() end) end
     table.clear(feedback.vfxActive)
+    if feedback.clearWorldMarkers then feedback.clearWorldMarkers() end
     for _, line in ipairs(markerLines) do line.Visible = false end
     for _, line in ipairs(markerOutline) do line.Visible = false end
     feedback.lastMarker, feedback.markerWorldPosition = 0, nil
@@ -14436,7 +14437,7 @@ hitFeedback:Slider({Name = "Hit impact opacity", Flag = "hit_impact_opacity", Mi
 hitFeedback:Dropdown({Name = "Hitmarker shape", Flag = "hitmarker_shape", Content = {"Cross", "Plus", "Box", "Diamond", "Arrow", "Heart"}, Default = "Cross", Callback = function(v) feedback.markerStyle = v end})
 hitFeedback:Dropdown({Name = "Hitmarker position", Flag = "hitmarker_position", Content = {"Screen center", "Hit location"}, Default = "Screen center", Callback = function(v) feedback.markerPosition = v end})
 hitFeedback:Slider({Name = "Hitmarker size", Flag = "hitmarker_size", Min = 0.5, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.markerSize = v end})
-hitFeedback:Slider({Name = "Hitmarker lifetime", Flag = "hitmarker_lifetime", Min = 0.1, Max = 2, Decimal = 0.1, Default = 0.25, Callback = function(v) feedback.markerDuration = v end})
+hitFeedback:Slider({Name = "Hitmarker lifetime", Flag = "hitmarker_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.25, Callback = function(v) feedback.markerDuration = v end})
 hitFeedback:Label({Message = "Hitmarker color"}):ColorPicker({Flag = "hitmarker_color", Default = feedback.markerColor, Callback = function(v) feedback.markerColor = v end})
 function feedback.markerSegments(style, scale)
     if style == "Arrow" then return {{-1,-1,0,0}, {1,-1,0,0}, {-1,0,0,1}, {1,0,0,1}}, 11 * scale end
@@ -14446,6 +14447,70 @@ function feedback.markerSegments(style, scale)
     if style == "Plus" then return {{-1,0,-0.45,0}, {1,0,0.45,0}, {0,-1,0,-0.45}, {0,1,0,0.45}}, 11 * scale end
     return {{-1,-1,-0.45,-0.45}, {1,-1,0.45,-0.45}, {-1,1,-0.45,0.45}, {1,1,0.45,0.45}}, 11 * scale
 end
+-- Backtrack displays independent hit-position markers. Reuse at most six
+-- Drawing pools and require the existing observed confirmation pathway.
+feedback.worldMarkers = {}
+function feedback.clearWorldMarkers()
+    for _, marker in ipairs(feedback.worldMarkers) do
+        for _, line in ipairs(marker.lines) do pcall(function() line:Remove() end) end
+        for _, line in ipairs(marker.outlines) do pcall(function() line:Remove() end) end
+    end
+    table.clear(feedback.worldMarkers)
+end
+function feedback.addWorldMarker(position, now)
+    if not drawingSupported or not feedback.marker or not feedback.worldMarkersEnabled or not position then return end
+    local pool = feedback.worldMarkers
+    local marker
+    if #pool >= 6 then marker = table.remove(pool, 1) else
+        marker = {lines = {}, outlines = {}}
+        local ok = pcall(function()
+            for i = 1, 8 do
+                marker.outlines[i] = drawing("Line", {Visible = false, Thickness = 4, ZIndex = 99})
+                marker.lines[i] = drawing("Line", {Visible = false, Thickness = 2, ZIndex = 100})
+            end
+        end)
+        if not ok then
+            for _, list in ipairs({marker.lines, marker.outlines}) do for _, line in ipairs(list) do pcall(function() line:Remove() end) end end
+            return
+        end
+    end
+    marker.position, marker.time, marker.lifetime = position, now, feedback.markerDuration
+    table.insert(pool, marker)
+end
+function feedback.updateWorldMarkers(camera, now)
+    if not feedback.marker or not feedback.worldMarkersEnabled then
+        if #feedback.worldMarkers > 0 then feedback.clearWorldMarkers() end
+        return
+    end
+    for _, marker in ipairs(feedback.worldMarkers) do
+        local age = now - marker.time
+        local opacity = math.clamp((marker.lifetime + 0.2 - age) / 0.2, 0, 1)
+        local visible, center = false, nil
+        if camera and age >= 0 and opacity > 0 then
+            local point, onScreen = camera:WorldToViewportPoint(marker.position)
+            visible = onScreen and point.Z > 0
+            if visible then center = Vector2.new(point.X, point.Y) end
+        end
+        local segments, scale = feedback.markerSegments(feedback.markerStyle, feedback.markerSize)
+        for i, line in ipairs(marker.lines) do
+            local segment, outline = segments[i], marker.outlines[i]
+            line.Visible = not not (visible and segment)
+            outline.Visible = not not (visible and segment and feedback.markerOutline ~= false)
+            if visible and segment then
+                line.From = center + Vector2.new(segment[1] * scale, segment[2] * scale)
+                line.To = center + Vector2.new(segment[3] * scale, segment[4] * scale)
+                line.Color, line.Transparency = feedback.markerColor, opacity
+                outline.From, outline.To, outline.Color = line.From, line.To, feedback.markerOutlineColor
+                outline.Transparency = opacity * (feedback.markerOutlineOpacity or 1)
+            end
+        end
+    end
+end
+hitFeedback:Toggle({Name = "Multiple hit-location markers", Flag = "hitmarker_world_multi", Callback = function(v)
+    feedback.worldMarkersEnabled = v
+    if not v then feedback.clearWorldMarkers() end
+end})
+hitFeedback:Label({Message = "Multiple markers use hit locations and observed confirmation sounds."})
 hitFeedback:Toggle({Name = "Hitmarker outline", Flag = "hitmarker_outline", Default = true, Callback = function(v) feedback.markerOutline = v end})
 hitFeedback:Label({Message = "Hitmarker outline color"}):ColorPicker({Flag = "hitmarker_outline_color", Default = feedback.markerOutlineColor, Callback = function(v) feedback.markerOutlineColor = v end})
 hitFeedback:Slider({Name = "Hitmarker outline opacity", Flag = "hitmarker_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.markerOutlineOpacity = v / 100 end})
@@ -14491,6 +14556,7 @@ Library:Connection(game.DescendantAdded, function(object)
     local entry = table.remove(feedback.pending, 1)
     if entry then
         addFeedback(entry, true); feedback.lastMarker, feedback.markerWorldPosition = os.clock(), entry.position
+        feedback.addWorldMarker(entry.position, feedback.lastMarker)
         if feedback.impacts and entry.position then
             local marker = Instance.new("Part")
             marker.Name, marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = "OvertonightHitImpact", true, false, false, false
@@ -14531,8 +14597,9 @@ Library:Connection(RunService.RenderStepped, function()
         end
     end
     local camera = Workspace.CurrentCamera
+    feedback.updateWorldMarkers(camera, now)
     local age = now - feedback.lastMarker
-    local showing = feedback.marker and camera and feedback.lastMarker > 0 and age < feedback.markerDuration
+    local showing = feedback.marker and not feedback.worldMarkersEnabled and camera and feedback.lastMarker > 0 and age < feedback.markerDuration
     local center = camera and camera.ViewportSize / 2
     if showing and feedback.markerPosition == "Hit location" and feedback.markerWorldPosition then
         local point, onScreen = camera:WorldToViewportPoint(feedback.markerWorldPosition)
@@ -15975,7 +16042,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
