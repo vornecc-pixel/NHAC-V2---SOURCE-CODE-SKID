@@ -1124,3 +1124,6 @@ Added optional target-panel background, border, accent and glow color/size contr
 
 ### Sidebar assets and HUD drag management
 Replaced the six tab IDs with the latest supplied `rbxassetid://` values and standardized all icons to a centered 62×62 square in 64px rows, with explicit tab ordering and no extra backing. Asset-internal padding, permissions, and actual appearance need in-game verification. Added a V2 opt-out for dragging shared HUDs and the target panel, preserving enabled-by-default behavior and respecting the separate inventory-drag setting. This is a subset of Backtrack UI Management, not a complete source port.
+
+### Incremental target indicator comparison
+Backtrack has a target-update delay and configurable health tween/color behavior. V2 now offers an optional target-panel character switch interval (`target_info_switch_limit` and `target_info_switch_interval`), inherited by V3; V1 retains immediate switching. First acquisition and target loss remain immediate; health and other display fields continue updating. This differs from Backtrack's throttling of target-update calls and is not full parity. Existing V2 health animation uses easing for the bar but does not animate the numeric health text. See `source-feature-comparison.md`; Roblox runtime testing and the broader three-source comparison remain outstanding.

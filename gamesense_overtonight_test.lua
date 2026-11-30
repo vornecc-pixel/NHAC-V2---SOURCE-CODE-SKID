@@ -9516,6 +9516,29 @@ do
         strip.enabled = v; strip.last = -math.huge; if not v then strip.clear() end
     end})
 end
+-- Backtrack throttles target-indicator target changes; this optional adaptation
+-- keeps health and other data live while limiting switches between valid targets.
+do
+    local switch = {enabled = false, delay = 0.2, part = nil, last = -math.huge}
+    targeting.hudSwitch = switch
+    function switch.reset()
+        switch.part, switch.last = nil, -math.huge
+    end
+    function switch.select(candidate, now)
+        if not switch.enabled then switch.reset(); return candidate end
+        if not candidate or not candidate.Parent then switch.reset(); return nil end
+        if not switch.part or not switch.part.Parent then
+            switch.part, switch.last = candidate, now
+        elseif candidate.Parent == switch.part.Parent then
+            switch.part = candidate
+        elseif now - switch.last >= switch.delay then
+            switch.part, switch.last = candidate, now
+        end
+        return switch.part
+    end
+    targetingSection:Toggle({Name = "Limit target panel switching", Flag = "target_info_switch_limit", Callback = function(v) switch.enabled = v; switch.reset() end})
+    targetingSection:Slider({Name = "Target panel switch interval", Flag = "target_info_switch_interval", Min = 0.1, Max = 5, Decimal = 0.01, Default = 0.2, Ending = "s", Callback = function(v) switch.delay = v end})
+end
 -- Pin.Reta exposes target panel background, border, accent and glow colors.
 -- Customization remains opt-in to retain the existing Gamesense appearance.
 do
@@ -10401,11 +10424,13 @@ Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
     if not camera or not targeting.indicator then
         targetInfo.Visible = false
+        if targeting.hudSwitch then targeting.hudSwitch.reset() end
         if targeting.weaponStrip then targeting.weaponStrip.update(nil, nil, os.clock()) end
         return
     end
     local infoPart = targeting.currentTarget
     if not infoPart or not infoPart.Parent then infoPart = targeting.indicator and findAimTarget(camera, true) or nil end
+    if targeting.hudSwitch then infoPart = targeting.hudSwitch.select(infoPart, os.clock()) end
     targetInfo.Visible = targeting.indicator
     targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
     if targeting.indicator and not infoPart then

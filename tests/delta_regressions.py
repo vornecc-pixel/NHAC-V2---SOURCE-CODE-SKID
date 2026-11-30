@@ -1693,6 +1693,17 @@ local rejected=Library.Flags.silent_aim; function rejected:Set(v) self.changes+=
 controls.feature_hotkeys_hud(true); h.updatePanel(5); assert(panel.Visible and text.Text:find('Camera aim')); controls.feature_hotkeys_active_only(true); h.updatePanel(6); assert(not text.Text:find('Camera aim') and text.Text:find('Player ESP')); controls.feature_hotkeys_hud(false); assert(not panel.Visible)
 ''')
 
+run('target panel switch interval handles targets, loss, and disabling', '''
+local targeting, controls = {}, {}
+local targetingSection = {Toggle=function(_,o) controls[o.Flag]=o.Callback end, Slider=function(_,o) controls[o.Flag]=o.Callback end}
+''', fragment('-- Backtrack throttles target-indicator target changes;', '-- Pin.Reta exposes target panel background'), '''
+local h=targeting.hudSwitch; local a,b={},{}; local a1,a2,b1={Parent=a},{Parent=a},{Parent=b}
+assert(h.select(a1,0)==a1); controls.target_info_switch_limit(true); controls.target_info_switch_interval(0.5)
+assert(h.select(a1,1)==a1); assert(h.select(a2,1.1)==a2); assert(h.select(b1,1.2)==a2); assert(h.select(b1,1.5)==b1)
+assert(h.select(nil,1.6)==nil); assert(h.select(a1,1.7)==a1); a1.Parent=nil; assert(h.select(b1,1.8)==b1)
+controls.target_info_switch_limit(false); assert(h.select(a2,1.9)==a2 and h.part==nil)
+''')
+
 run('target HUD health animation uses configured easing and resets per target', '''
 local targeting={}; local controls={}; local Color3={fromRGB=function(...) return {...} end}
 local Enum={EasingStyle={Circular='circular',Linear='linear'},EasingDirection={InOut='inout',In='in'}}; local received
