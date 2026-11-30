@@ -13027,7 +13027,7 @@ local function restoreVmParts()
 end
 -- Backtrack viewmodel highlight, independent of texture-altering chams.
 do
-    local glow = {enabled = false, fill = Color3.fromRGB(255, 98, 127), outline = Color3.fromRGB(255, 98, 127), fillAlpha = 0.5, outlineAlpha = 0.5}
+    local glow = {enabled = false, fill = Color3.fromRGB(255, 98, 127), outline = Color3.fromRGB(255, 98, 127), fillAlpha = 0.5, outlineAlpha = 0.5, useMultipliers = false, fillMultiplier = 1, outlineMultiplier = 1}
     state.viewmodelHighlight = glow
     function glow.clear()
         if glow.object then pcall(function() glow.object:Destroy() end) end
@@ -13047,13 +13047,19 @@ do
         object.Adornee, object.Enabled = model, true
         object.DepthMode = Enum.HighlightDepthMode.Occluded
         object.FillColor, object.OutlineColor = glow.fill, glow.outline
-        object.FillTransparency, object.OutlineTransparency = glow.fillAlpha, glow.outlineAlpha
+        local fillMultiplier = glow.useMultipliers and glow.fillMultiplier or 1
+        local outlineMultiplier = glow.useMultipliers and glow.outlineMultiplier or 1
+        object.FillTransparency = math.clamp(glow.fillAlpha * fillMultiplier, 0, 1)
+        object.OutlineTransparency = math.clamp(glow.outlineAlpha * outlineMultiplier, 0, 1)
     end
     deltaVisuals:Toggle({Name = "Viewmodel highlight", Flag = "vm_highlight", Callback = function(v) glow.enabled = v; glow.update() end})
     deltaVisuals:Label({Message = "Viewmodel highlight fill"}):ColorPicker({Flag = "vm_highlight_fill", Default = glow.fill, Callback = function(v) glow.fill = v end})
     deltaVisuals:Label({Message = "Viewmodel highlight outline"}):ColorPicker({Flag = "vm_highlight_outline", Default = glow.outline, Callback = function(v) glow.outline = v end})
     deltaVisuals:Slider({Name = "Highlight fill transparency", Flag = "vm_highlight_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.fillAlpha = v / 100 end})
     deltaVisuals:Slider({Name = "Highlight outline transparency", Flag = "vm_highlight_outline_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.outlineAlpha = v / 100 end})
+    deltaVisuals:Toggle({Name = "Use highlight transparency multipliers", Flag = "vm_highlight_multiplier_enabled", Callback = function(v) glow.useMultipliers = v; glow.update() end})
+    deltaVisuals:Slider({Name = "Highlight fill multiplier", Flag = "vm_highlight_multiplier_fill", Min = -20, Max = 20, Decimal = 0.1, Default = 1, Callback = function(v) glow.fillMultiplier = v; glow.update() end})
+    deltaVisuals:Slider({Name = "Highlight outline multiplier", Flag = "vm_highlight_multiplier_outline", Min = -20, Max = 20, Decimal = 0.1, Default = 1, Callback = function(v) glow.outlineMultiplier = v; glow.update() end})
     Library:Connection(RunService.Heartbeat, function()
         if not glow.enabled or os.clock() - (glow.last or 0) < 0.2 then return end
         glow.last = os.clock(); glow.update()
@@ -16160,7 +16166,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.

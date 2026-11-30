@@ -912,6 +912,11 @@ local Library={UI={ScreenGUI={}},Connection=function() end}; local RunService={H
 ''', fragment('-- Backtrack viewmodel highlight, independent', '\ndeltaVisuals:Toggle({Name = "Arm chams"'), '''
 local g=state.viewmodelHighlight; callbacks.vm_highlight(true); assert(#instances==1 and g.object.Adornee==vm and g.object.FillTransparency==0.5)
 callbacks.vm_highlight_fill_alpha(25); g.update(); assert(g.object.FillTransparency==0.25)
+callbacks.vm_highlight_multiplier_fill(4); callbacks.vm_highlight_multiplier_outline(-2)
+assert(g.object.FillTransparency==0.25 and g.object.OutlineTransparency==0.5)
+callbacks.vm_highlight_multiplier_enabled(true); assert(g.object.FillTransparency==1 and g.object.OutlineTransparency==0)
+callbacks.vm_highlight_multiplier_fill(2); assert(g.object.FillTransparency==0.5)
+callbacks.vm_highlight_multiplier_enabled(false); assert(g.object.FillTransparency==0.25 and g.object.OutlineTransparency==0.5)
 local old=g.object; vm={}; g.update(); assert(old.destroyed and g.object.Adornee==vm and #instances==2)
 callbacks.vm_highlight(false); assert(instances[2].destroyed and not g.object)
 ''')
@@ -2325,18 +2330,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
+local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
 Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V3'); assert(vmMultiplier.OVXRow.Visible); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
