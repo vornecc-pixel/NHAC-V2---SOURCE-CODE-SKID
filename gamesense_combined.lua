@@ -11776,6 +11776,139 @@ world:Slider({Name = "Time of day", Flag = "world_hour", Min = 0, Max = 24, Deci
 world:Toggle({Name = "Override ambient", Flag = "world_ambient", Callback = function(v) worldState.ambient = v; applyWorldSettings() end})
 world:Label({Message = "Indoor ambient"}):ColorPicker({Flag = "world_indoor", Default = worldState.indoor, Callback = function(v) worldState.indoor = v end})
 world:Label({Message = "Outdoor ambient"}):ColorPicker({Flag = "world_outdoor", Default = worldState.outdoor, Callback = function(v) worldState.outdoor = v end})
+-- Tomboy sky presets. Restore only properties that still match our last write.
+do
+    local presets = {
+        ["Default"] = {
+            SkyboxLf = "rbxassetid://148943339", SkyboxBk = "rbxassetid://148943390",
+            SkyboxDn = "rbxassetid://148943362", SkyboxFt = "rbxassetid://148943404",
+            SkyboxRt = "rbxassetid://148943379", SkyboxUp = "rbxassetid://148943410"
+        },
+        ["Nebula"] = {
+            SkyboxLf = "rbxassetid://159454286", SkyboxBk = "rbxassetid://159454299",
+            SkyboxDn = "rbxassetid://159454296", SkyboxFt = "rbxassetid://159454293",
+            SkyboxRt = "rbxassetid://159454300", SkyboxUp = "rbxassetid://159454288"
+        },
+        ["Blue Nebula"] = {
+            SkyboxBk = "rbxassetid://79187608916257",  SkyboxDn = "rbxassetid://79187608916257",
+            SkyboxFt = "rbxassetid://135345543970829", SkyboxLf = "rbxassetid://130684897818024",
+            SkyboxRt = "rbxassetid://134117814265945", SkyboxUp = "rbxassetid://128019898265074"
+        },
+        ["Setting Hills"] = {
+            SkyboxLf = "rbxassetid://264909758", SkyboxBk = "rbxassetid://264908339",
+            SkyboxDn = "rbxassetid://264907909", SkyboxFt = "rbxassetid://264909420",
+            SkyboxRt = "rbxassetid://264908886", SkyboxUp = "rbxassetid://264907379"
+        },
+        ["Blue Aurora"] = {
+            SkyboxBk = "rbxassetid://12064107", SkyboxDn = "rbxassetid://12064152",
+            SkyboxFt = "rbxassetid://12064121", SkyboxLf = "rbxassetid://12063984",
+            SkyboxRt = "rbxassetid://12064115", SkyboxUp = "rbxassetid://12064131"
+        },
+        ["Red Aurora"] = {
+            SkyboxBk = "rbxassetid://401664839", SkyboxDn = "rbxassetid://401664862",
+            SkyboxFt = "rbxassetid://401664960", SkyboxLf = "rbxassetid://401664881",
+            SkyboxRt = "rbxassetid://401664901", SkyboxUp = "rbxassetid://401664936"
+        },
+        ["Pink Vision"] = {
+            SkyboxBk = "rbxassetid://6593929026", SkyboxDn = "rbxassetid://6593930140",
+            SkyboxFt = "rbxassetid://6593931249", SkyboxLf = "rbxassetid://6593932587",
+            SkyboxRt = "rbxassetid://6593933789", SkyboxUp = "rbxassetid://6593935319"
+        },
+        ["Twilight"] = {
+            SkyboxBk = "rbxassetid://570557514", SkyboxDn = "rbxassetid://570557775",
+            SkyboxFt = "rbxassetid://570557559", SkyboxLf = "rbxassetid://570557620",
+            SkyboxRt = "rbxassetid://570557672", SkyboxUp = "rbxassetid://570557727"
+        },
+        ["Distopia"] = {
+            SkyboxBk = "rbxassetid://2240134413", SkyboxDn = "rbxassetid://2240136039",
+            SkyboxFt = "rbxassetid://2240130790", SkyboxLf = "rbxassetid://2240133550",
+            SkyboxRt = "rbxassetid://2240132643", SkyboxUp = "rbxassetid://2240135222"
+        },
+        ["Peaceful"] = {
+            SkyboxBk = "rbxassetid://73252679982122",  SkyboxDn = "rbxassetid://101074061181553",
+            SkyboxFt = "rbxassetid://112572775732134", SkyboxLf = "rbxassetid://126931573973019",
+            SkyboxRt = "rbxassetid://135908172504233", SkyboxUp = "rbxassetid://124514468649717"
+        },
+    }
+    local skybox = {selected = "None", current = nil, lastScan = 0}
+    state.skybox = skybox
+    function skybox.release()
+        local entry = skybox.current
+        if not entry then return end
+        local sky = entry.object
+        pcall(function()
+            if entry.created then
+                local owned = true
+                for key, value in pairs(entry.applied) do if sky[key] ~= value then owned = false; break end end
+                if owned and sky.Parent then sky:Destroy()
+                elseif sky.Parent then
+                    for key, value in pairs(entry.original) do
+                        if sky[key] == entry.applied[key] then sky[key] = value end
+                    end
+                end
+            elseif sky.Parent then
+                for key, value in pairs(entry.original) do
+                    if sky[key] == entry.applied[key] then sky[key] = value end
+                end
+            end
+        end)
+        skybox.current = nil
+    end
+    function skybox.update()
+        local preset = presets[skybox.selected]
+        if not preset then skybox.release(); return end
+        local sky = Lighting:FindFirstChildOfClass("Sky")
+        if skybox.current and skybox.current.object ~= sky then skybox.release() end
+        if not sky then
+            sky = Instance.new("Sky")
+            sky.Name, sky.Parent = "OvertonightSky", Lighting
+            skybox.current = {object = sky, created = true, original = {}, applied = {}}
+        end
+        if not skybox.current then skybox.current = {object = sky, created = false, original = {}, applied = {}} end
+        local entry = skybox.current
+        for key, value in pairs(preset) do
+            local ok, current = pcall(function() return sky[key] end)
+            if ok then
+                if entry.original[key] == nil or (entry.applied[key] and current ~= entry.applied[key]) then entry.original[key] = current end
+                local changed = pcall(function() sky[key] = value end)
+                if changed then entry.applied[key] = value end
+            end
+        end
+    end
+    world:Dropdown({Name = "Skybox preset", Flag = "world_skybox", Content = {"None", "Default", "Nebula", "Blue Nebula", "Setting Hills", "Blue Aurora", "Red Aurora", "Pink Vision", "Twilight", "Distopia", "Peaceful"}, Default = "None", Callback = function(v) skybox.selected = v; skybox.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if skybox.selected == "None" or os.clock() - skybox.lastScan < 1 then return end
+        skybox.lastScan = os.clock(); skybox.update()
+    end, "skybox preset")
+end
+-- Tomboy cloud visibility, applied only to the terrain's Clouds instance.
+do
+    local clouds = {enabled = false, current = nil, lastScan = 0}
+    state.clouds = clouds
+    function clouds.release()
+        local entry = clouds.current
+        if entry then
+            pcall(function() if entry.object.Parent and entry.object.Enabled == false then entry.object.Enabled = entry.original end end)
+            clouds.current = nil
+        end
+    end
+    function clouds.update()
+        local terrain = Workspace.Terrain
+        local object = terrain and terrain:FindFirstChildOfClass("Clouds")
+        if clouds.current and clouds.current.object ~= object then clouds.release() end
+        if not clouds.enabled or not object then clouds.release(); return end
+        pcall(function()
+            if not clouds.current then clouds.current = {object = object, original = object.Enabled}
+            elseif object.Enabled ~= false then clouds.current.original = object.Enabled end
+            object.Enabled = false
+        end)
+    end
+    world:Toggle({Name = "Hide clouds", Flag = "world_clouds", Callback = function(v) clouds.enabled = v; clouds.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not clouds.enabled or os.clock() - clouds.lastScan < 1 then return end
+        clouds.lastScan = os.clock(); clouds.update()
+    end, "cloud visibility")
+end
 -- Backtrack lighting options, scoped to existing Lighting effects and restored
 -- independently of the simpler no-fog and potato-map controls.
 do
@@ -11999,6 +12132,8 @@ Library:Connection(RunService.Heartbeat, function()
 end, "world settings")
 local function restoreWorldSettings()
     potatoRestore()
+    if state.skybox then state.skybox.selected = "None"; state.skybox.release() end
+    if state.clouds then state.clouds.enabled = false; state.clouds.release() end
     worldState.time, worldState.ambient, worldState.fog, worldState.shadows = false, false, false, false
     applyWorldSettings(); restoreFoliage()
     if grassOriginal ~= nil and type(sethiddenproperty) == "function" then pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil end

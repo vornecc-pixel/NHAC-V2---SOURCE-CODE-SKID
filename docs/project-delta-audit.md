@@ -794,3 +794,19 @@ round-robin, cancellation boundaries, cleanup and chams settings; live
 streaming, visual behavior, executor compatibility and performance are not
 verified. This follow-up does not add 20 independent mechanics or complete
 source parity.
+
+## Tomboy world-visual follow-up
+
+Added the ten Tomboy skybox presets (Default, Nebula, Blue Nebula, Setting
+Hills, Blue Aurora, Red Aurora, Pink Vision, Twilight, Distopia and Peaceful)
+with None as the inactive default. Existing Sky texture properties are restored
+when they still match our writes; changes observed while the preset is active
+are retained as the values to restore. A Sky created by the script is removed
+on disable if its textures are still owned. Replaced Sky instances are handled
+on the next one-second update. Added opt-in hiding of Terrain Clouds with
+original-state restoration and replacement detection. Other scripts modifying
+the same properties between scans can still conflict; Roblox rendering and
+asset availability are unverified. Regression mocks cover preset switching,
+external changes, created/replaced skies and cloud restoration, but are not a
+live visual test. The presets are options within one feature, not ten separate
+mechanics; this work does not meet the 20-feature target or complete parity.

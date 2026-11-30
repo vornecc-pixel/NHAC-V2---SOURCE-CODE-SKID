@@ -1907,3 +1907,29 @@ callbacks.esp_force_stream(true); callbacks.esp_force_stream_range(25); stream.u
 callbacks.esp_force_stream_range(12000); a.Character={FindFirstChild=function() return root end}; positions.B=v(0/0); stream.update(6); assert(#requests==2)
 positions.B=v(100); stream.update(7); assert(#requests==3); callbacks.esp_force_stream(false); callbacks.esp_force_stream(true); stream.update(8); assert(#requests==3); assert(coroutine.resume(pending)); list={Client}; stream.update(10); assert(next(stream.cooldown)==nil)
 ''')
+
+run('Tomboy sky presets restore ownership and follow replacements', '''
+local state={}; local controls={}; local world={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}; local os={clock=function() return 0 end}
+local sky; local Lighting={FindFirstChildOfClass=function() return sky end}; local function newSky()
+ local o={SkyboxBk='bk',SkyboxDn='dn',SkyboxFt='ft',SkyboxLf='lf',SkyboxRt='rt',SkyboxUp='up',Parent=Lighting}; function o:Destroy() self.destroyed=true; self.Parent=nil; if sky==self then sky=nil end end; return o
+end
+local Instance={new=function() sky=newSky(); return sky end}; local Workspace={Terrain={FindFirstChildOfClass=function() return nil end}}
+''', fragment('-- Tomboy sky presets.', '-- Backtrack lighting options,'), '''
+local first=newSky(); sky=first; controls.world_skybox('Nebula'); assert(first.SkyboxBk=='rbxassetid://159454299'); controls.world_skybox('Blue Aurora'); assert(first.SkyboxBk=='rbxassetid://12064107')
+first.SkyboxBk='external'; controls.world_skybox('None'); assert(first.SkyboxBk=='external' and first.SkyboxUp=='up')
+controls.world_skybox('Nebula'); first.SkyboxBk='new'; state.skybox.update(); assert(first.SkyboxBk=='rbxassetid://159454299'); controls.world_skybox('None'); assert(first.SkyboxBk=='new')
+controls.world_skybox('Nebula'); local second=newSky(); sky=second; state.skybox.update(); assert(first.SkyboxBk=='new' and second.SkyboxUp=='rbxassetid://159454288'); controls.world_skybox('None'); assert(second.SkyboxUp=='up')
+sky=nil; controls.world_skybox('Twilight'); local created=sky; controls.world_skybox('None'); assert(created.destroyed)
+sky=nil; controls.world_skybox('Twilight'); created=sky; created.SkyboxBk='another script'; controls.world_skybox('None'); assert(not created.destroyed and created.SkyboxBk=='another script' and created.SkyboxUp=='up')
+''')
+
+run('Tomboy clouds restore original and follow replacements', '''
+local state={}; local controls={}; local world={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end}; local Library={Connection=function() end}; local RunService={Heartbeat={}}; local os={clock=function() return 0 end}; local Lighting={}; local Instance={}
+local object; local Workspace={Terrain={FindFirstChildOfClass=function() return object end}}
+''', fragment('-- Tomboy sky presets.', '-- Backtrack lighting options,'), '''
+local a={Parent=true,Enabled=true}; object=a; controls.world_clouds(true); assert(not a.Enabled)
+local b={Parent=true,Enabled=false}; object=b; state.clouds.update(); assert(a.Enabled and not b.Enabled); controls.world_clouds(false); assert(not b.Enabled)
+controls.world_clouds(true); b.Enabled=true; controls.world_clouds(false); assert(b.Enabled)
+controls.world_clouds(true); b.Enabled=true; state.clouds.update(); assert(not b.Enabled); controls.world_clouds(false); assert(b.Enabled)
+object=nil; controls.world_clouds(true); assert(state.clouds.current==nil); controls.world_clouds(false)
+''')
