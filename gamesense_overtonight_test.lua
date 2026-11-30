@@ -9031,6 +9031,52 @@ targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Mi
 targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
+-- Pin.Reta's target panel includes replicated K/D and played hours. Avoid its
+-- unbounded recursive search by checking the source's known replicated paths.
+do
+    local stats = {showKd = false, showHours = false, lastScan = -math.huge, lastData = nil, kd = nil, hours = nil}
+    targeting.hudStats = stats
+    stats.label = targetLabel(8, 108, 232, Color3.fromRGB(205, 205, 205))
+    stats.label.Visible = false
+    function stats.layout()
+        local active = stats.showKd or stats.showHours
+        targetInfo.Size = UDim2.fromOffset(250, active and 132 or 110)
+        stats.label.Visible = active
+    end
+    function stats.read(data, now)
+        if data == stats.lastData and now - stats.lastScan < 1 then return end
+        stats.lastData, stats.lastScan, stats.kd, stats.hours = data, now, nil, nil
+        if not data then return end
+        local status = data:FindFirstChild("Status")
+        local journey = status and status:FindFirstChild("Journey")
+        local statistics = (journey and (journey:FindFirstChild("WipeStatistics") or journey:FindFirstChild("Statistics")))
+            or data:FindFirstChild("WipeStatistics") or data:FindFirstChild("Statistics")
+        local function number(object, ...)
+            if not object then return nil end
+            for _, key in ipairs({...}) do
+                local ok, value = pcall(object.GetAttribute, object, key)
+                value = ok and tonumber(value) or nil
+                if value and value == value and value >= 0 and value <= 1000000000 then return value end
+            end
+        end
+        local kills, deaths = number(statistics, "Kills", "K_PVP"), number(statistics, "Deaths", "D_PVP")
+        if kills and deaths then stats.kd = string.format("%.2f (%d/%d)", kills / math.max(1, deaths), math.floor(kills), math.floor(deaths)) end
+        local lifetime = (journey and journey:FindFirstChild("Statistics")) or (status and status:FindFirstChild("Statistics")) or statistics
+        local seconds = number(lifetime, "TimePlayed")
+        if seconds then stats.hours = math.floor(seconds / 3600) end
+    end
+    function stats.update(data, now)
+        if not stats.showKd and not stats.showHours then return end
+        stats.read(data, now)
+        local text = {}
+        if stats.showKd then table.insert(text, "K/D: " .. (stats.kd or "--")) end
+        if stats.showHours then table.insert(text, "Time: " .. (stats.hours and (tostring(stats.hours) .. "h") or "--")) end
+        stats.label.Text = table.concat(text, "  |  ")
+    end
+    targetingSection:Toggle({Name = "Target K/D", Flag = "target_info_kd", Callback = function(v) stats.showKd = v; stats.layout() end})
+    targetingSection:Toggle({Name = "Target play time", Flag = "target_info_hours", Callback = function(v) stats.showHours = v; stats.layout() end})
+    targetingSection:Label({Message = "Target stats depend on replicated data; unknown values are shown as --."})
+end
 do
     local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118), animate = false, duration = 0.15, easing = "Circular", direction = "InOut"}
     targeting.healthStyle = healthStyle
@@ -9842,7 +9888,7 @@ end, "target line drawing")
 -- error cannot permanently stop the panel from refreshing.
 Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
-    if not camera then targetInfo.Visible = false; return end
+    if not camera or not targeting.indicator then targetInfo.Visible = false; return end
     local infoPart = targeting.currentTarget
     if not infoPart or not infoPart.Parent then infoPart = targeting.indicator and findAimTarget(camera, true) or nil end
     targetInfo.Visible = targeting.indicator
@@ -9851,6 +9897,7 @@ Library:Connection(RunService.RenderStepped, function()
         targetTitle.Text, targetDetails.Text, targetWeapon.Text, targetHealth.Text = "Target info", "No target in view", "weapon: --", "-- / -- HP"
         targetAvatar.Image, targetAvatarId = "", 0
         targetBar.Size = UDim2.new(0, 0, 1, -2)
+        if targeting.hudStats then targeting.hudStats.update(nil, os.clock()) end
     end
     if targeting.indicator and infoPart then
         local part = infoPart
@@ -9866,6 +9913,7 @@ Library:Connection(RunService.RenderStepped, function()
         local tool = character:FindFirstChildOfClass("Tool")
         local data = player and ReplicatedStorage:FindFirstChild("Players")
         data = data and data:FindFirstChild(player.Name)
+        if targeting.hudStats then targeting.hudStats.update(data, os.clock()) end
         local status = data and data:FindFirstChild("Status")
         local vars = status and status:FindFirstChild("GameplayVariables")
         local equipped = vars and vars:FindFirstChild("EquippedTool")

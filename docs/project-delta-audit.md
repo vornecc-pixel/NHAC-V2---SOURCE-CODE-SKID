@@ -1050,3 +1050,19 @@ and regression suites pass for both standalone builds. Actual hitboxes,
 rendering, aim behavior, frame rate and Real compatibility remain unverified.
 This adds one animation mode, a reverse-direction option and a source
 compatibility fix, not twenty independent features or full parity.
+
+## Pin.Reta target panel K/D and time
+
+Added opt-in target K/D and played-hours fields to the OV-X target panel,
+using the supplied Pin.Reta panel's `Kills`, `Deaths`, and `TimePlayed`
+attributes and the integration's existing `K_PVP`/`D_PVP` fallbacks. Reads
+are limited to known replicated Statistics/WipeStatistics paths and cached for
+one second per data instance; missing or unreasonable values display `--`
+instead of an invented statistic. The panel grows only when a field is on.
+The HUD now skips target selection and visibility checks entirely when hidden.
+This differs from Pin.Reta's recursive search, so statistics at other paths
+remain unavailable. Mock tests cover data selection, cache, invalid values,
+layout and hidden HUD behavior. Compilation and regression suites pass, but
+replicated schema, placement, frame rate and Real/Roblox behavior are not
+verified. This is two display options and a disabled-state optimization,
+not twenty independent features or complete source parity.
