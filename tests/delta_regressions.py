@@ -1507,6 +1507,10 @@ local origin=findManipulatedOrigin(camera,part,nil); assert(origin and math.abs(
 rays=0; local reused=findManipulatedOrigin(camera,part,origin); assert(reused==origin and rays==3)
 threshold=100; rays=0; manipulation.distance=50; assert(findManipulatedOrigin(camera,part,origin)==nil and rays<=205 and manipulation.cursor==101)
 rays=0; assert(findManipulatedOrigin(camera,part,nil)==nil and rays<=201 and manipulation.cursor==201)
+manipulation.distance=5; manipulation.cursor=1; manipulation.method='V3'; threshold=4.99
+local extended=findManipulatedOrigin(camera,part,nil); assert(extended and extended.Magnitude>5 and extended.Magnitude<=6.5)
+rays=0; assert(findManipulatedOrigin(camera,part,extended)==extended and rays==3)
+manipulation.method='V1'; manipulation.cursor=1; local capped=findManipulatedOrigin(camera,part,nil); assert(capped and capped.Magnitude<=5)
 direct=true; assert(findManipulatedOrigin(camera,part,nil)==nil and manipulation.cursor==1)
 ''')
 
@@ -1521,6 +1525,7 @@ local CFrame={new=function(origin,look) return {origin=origin,look=look} end}
 ''', fragment('-- Opt-in CreateBullet hook', '-- Pin.Reta instant-hit timestamp adjustment'), '''
 local m=assert(installBulletHook()); m.enabled=true; m.hitChance=100; m.target={Parent=true,Position=v(100)}; m.origin=v(10); m.aimOriginMode='Tomboy'
 local aim={Name='AimPart',Position=v(2),CFrame='original',IsA=function() return true end}; assert(wrapped({},'ammo',aim)=='ok'); assert(seen.origin.x==2 and seen.look.x==92 and aim.CFrame=='original')
+m.aimOriginMode='V3'; wrapped({},'ammo',aim); assert(seen.origin.x==2 and seen.look.x==92 and aim.CFrame=='original')
 m.aimOriginMode='Pin.Reta'; wrapped({},'ammo',aim); assert(seen.origin.x==10 and seen.look.x==100 and aim.CFrame=='original')
 ''')
 
@@ -2640,4 +2645,13 @@ callbacks['Test selected hit sound'](); assert(#created==0)
 Library.OVXVersion='V2'; callbacks['Test selected hit sound'](); assert(#created==1 and created[1].SoundId=='hit' and created[1].Volume==0.5 and created[1].TimePosition==2)
 callbacks['Test selected gun sound'](); assert(created[1].destroyed and created[2].SoundId=='gun' and created[2].PlaybackSpeed==1.2)
 callbacks.cleanup(); assert(created[2].destroyed)
+''')
+
+run('manipulation method switches invalidate stale origins and keep three choices', '''
+local opts; local targetingSection={Dropdown=function(_,o) opts=o end,Label=function() end}
+local manipulation={method='V1',origin='old',lastTarget='enemy',cursor=9,lastScan=5}; local bulletHook={origin='old',aimOriginMode='V1'}; local instantHitHook={origin='old'}
+''', fragment('targetingSection:Dropdown({Name = "Manipulation aim method"', 'targetingSection:Slider({Name = "Manipulation distance"'), '''
+assert(#opts.Content==3 and opts.Content[1]=='V1' and opts.Content[2]=='V2' and opts.Content[3]=='V3')
+opts.Callback('V3'); assert(manipulation.method=='V3' and not manipulation.origin and not manipulation.lastTarget and manipulation.cursor==1 and not bulletHook.origin and bulletHook.aimOriginMode=='V3' and not instantHitHook.origin)
+manipulation.origin='fresh'; opts.Callback('V3'); assert(manipulation.origin=='fresh')
 ''')

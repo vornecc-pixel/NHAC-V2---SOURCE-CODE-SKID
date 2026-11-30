@@ -8400,7 +8400,7 @@ local function installPositionHook()
     return manager
 end
 local positionHook
-local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false, method = "Tomboy", cursor = 1}
+local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false, method = "V1", cursor = 1}
 function manipulation.usable(part, now)
     return not not (manipulation.enabled and part and part.Parent and manipulation.origin and manipulation.lastTarget == part
         and manipulation.lastScan and now >= manipulation.lastScan and now - manipulation.lastScan <= 0.2)
@@ -10112,12 +10112,12 @@ end
 
 -- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
 -- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
-local bulletHookKey = "__gamesense_delta_bullet_hook_v4"
+local bulletHookKey = "__gamesense_delta_bullet_hook_v5"
 local bulletHook
 local function installBulletHook()
     local env = getgenv()
     if type(env[bulletHookKey]) == "table" and env[bulletHookKey].installed then return env[bulletHookKey] end
-    for _, legacyKey in ipairs({"__gamesense_delta_bullet_hook_v2", "__gamesense_delta_bullet_hook_v3"}) do
+    for _, legacyKey in ipairs({"__gamesense_delta_bullet_hook_v2", "__gamesense_delta_bullet_hook_v3", "__gamesense_delta_bullet_hook_v4"}) do
         local legacy = env[legacyKey]
         if type(legacy) == "table" then legacy.enabled, legacy.doubleTap, legacy.target, legacy.origin, legacy.onBullet = false, false, nil, nil, nil end
     end
@@ -10150,7 +10150,7 @@ local function installBulletHook()
                     local oldCFrame = aimPart.CFrame
                     local redirected = pcall(function()
                         local origin = manager.origin or aimPart.Position
-                        if manager.origin and (manager.aimOriginMode == "V1" or manager.aimOriginMode == "Tomboy") then
+                        if manager.origin and (manager.aimOriginMode == "V1" or manager.aimOriginMode == "V3" or manager.aimOriginMode == "Tomboy") then
                             aimPart.CFrame = CFrame.new(aimPart.Position, aimPart.Position + (target.Position - origin))
                         else
                             aimPart.CFrame = CFrame.new(origin, target.Position)
@@ -10246,7 +10246,14 @@ targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callb
     if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
-targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"V1", "V2"}, Default = "V1", Callback = function(v) manipulation.method = v end})
+targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"V1", "V2", "V3"}, Default = "V1", Callback = function(v)
+    if manipulation.method ~= v then
+        manipulation.method, manipulation.origin, manipulation.lastTarget, manipulation.cursor, manipulation.lastScan = v, nil, nil, 1, 0
+        if bulletHook then bulletHook.origin, bulletHook.aimOriginMode = nil, v end
+        if instantHitHook then instantHitHook.origin = nil end
+    end
+end})
+targetingSection:Label({Message = "V3: Tomboy-style search and direction hook. Requires silent aim."})
 targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v) manipulation.distance = v; manipulation.origin = nil; manipulation.cursor = 1 end})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
 -- Tomboy's wider, target-sorted offset search with cached-origin validation.
@@ -10271,7 +10278,8 @@ local function findManipulatedOrigin(camera, part, cached)
     local maxDistance = math.clamp(math.floor(manipulation.distance), 5, 50)
     if cached then
         local offset = cached - base
-        if offset.Magnitude <= maxDistance and (target - cached).Magnitude < 600 and not Workspace:Raycast(base, offset, params) and clearToTarget(cached) then
+        local cacheLimit = maxDistance + (manipulation.method == "V3" and 2 or 0)
+        if offset.Magnitude <= cacheLimit and (target - cached).Magnitude < 600 and not Workspace:Raycast(base, offset, params) and clearToTarget(cached) then
             manipulation.cursor = 1
             return cached
         end
@@ -10291,7 +10299,9 @@ local function findManipulatedOrigin(camera, part, cached)
         if not Workspace:Raycast(base, offset, params) then
             local origin = base + offset
             if clearToTarget(origin) then
-                local buffer = math.min(maxDistance, distance + 1.5)
+                -- Tomboy probes 1.5 studs past a viable candidate, even at
+                -- the maximum search distance; older methods keep their cap.
+                local buffer = manipulation.method == "V3" and (distance + 1.5) or math.min(maxDistance, distance + 1.5)
                 local bufferedOffset = dir * buffer
                 local buffered = base + bufferedOffset
                 manipulation.cursor = 1
