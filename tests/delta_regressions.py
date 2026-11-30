@@ -2319,10 +2319,10 @@ local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,w
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
-assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
+silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
 Library:OVXSelectVersion('V3'); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 Library:OVXSelectVersion('V2'); assert(not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
@@ -2582,15 +2582,16 @@ Options.Position='Top Left'; Notification:UpdatePositions(); assert(Path[2].Obje
 ''')
 
 run('settings version selector stays synchronized and does not change initial picker', '''
-local Library={OVXControls={}}; local state={featureHotkeys={byFlag={}}}; local callback; local selector={value='V3'}
+local Library={OVXControls={}}; local state={featureHotkeys={byFlag={}}}; local callback; local selector={value='V3'}; local applied
+Library.OVXApplyManipulationVersion=function(v) applied=v end
 function selector:Get() return self.value end
 function selector:Set(v) if self.value==v then return end; self.value=v; callback(v) end
 local Settings={Section=function() return {Dropdown=function(_,options) callback=options.Callback; callback('V3'); return selector end,Label=function() end} end}
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 assert(Library.OVXVersion==nil and selector.value=='V3')
-Library:OVXSelectVersion('V1'); assert(Library.OVXVersion=='V1' and selector.value=='V1')
-selector:Set('V2'); assert(Library.OVXVersion=='V2' and selector.value=='V2')
-selector:Set('V3'); assert(Library.OVXVersion=='V3')
+Library:OVXSelectVersion('V1'); assert(Library.OVXVersion=='V1' and selector.value=='V1' and applied=='V1')
+selector:Set('V2'); assert(Library.OVXVersion=='V2' and selector.value=='V2' and applied=='V2')
+selector:Set('V3'); assert(Library.OVXVersion=='V3' and applied=='V3')
 ''')
 
 run('dropdown item clicks activate without reopening a previously dismissed popup', '''
@@ -2620,11 +2621,11 @@ function Library:OVXPageAllows() return true end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
 Library:OVXSelectVersion('V1')
 for _,flag in ipairs(flags) do local item=byFlag[flag]; assert(item.OVXRow.Visible and not item.OVXVersionRestricted,flag); item:Set(true); assert(item.value,flag) end
-for _,item in ipairs({advanced,unclassified,silent,espCurve}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
+for _,item in ipairs({advanced,unclassified,espCurve}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
 Library:OVXSelectVersion('V2'); assert(unclassified.OVXRow.Visible and silent.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible)
 unclassified:Set(true); silent:Set(true); assert(unclassified.value and silent.value)
 Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible); advanced:Set(true); assert(advanced.value)
-Library:OVXSelectVersion('V1'); assert(not advanced.value and not silent.value and not unclassified.value and byFlag.esp.value)
+Library:OVXSelectVersion('V1'); assert(not advanced.value and silent.value and not unclassified.value and byFlag.esp.value)
 ''')
 
 run('muzzle effects share a camera snapshot with bounded staleness', '''
@@ -2647,11 +2648,15 @@ callbacks['Test selected gun sound'](); assert(created[1].destroyed and created[
 callbacks.cleanup(); assert(created[2].destroyed)
 ''')
 
-run('manipulation method switches invalidate stale origins and keep three choices', '''
-local opts; local targetingSection={Dropdown=function(_,o) opts=o end,Label=function() end}
-local manipulation={method='V1',origin='old',lastTarget='enemy',cursor=9,lastScan=5}; local bulletHook={origin='old',aimOriginMode='V1'}; local instantHitHook={origin='old'}
-''', fragment('targetingSection:Dropdown({Name = "Manipulation aim method"', 'targetingSection:Slider({Name = "Manipulation distance"'), '''
-assert(#opts.Content==3 and opts.Content[1]=='V1' and opts.Content[2]=='V2' and opts.Content[3]=='V3')
-opts.Callback('V3'); assert(manipulation.method=='V3' and not manipulation.origin and not manipulation.lastTarget and manipulation.cursor==1 and not bulletHook.origin and bulletHook.aimOriginMode=='V3' and not instantHitHook.origin)
-manipulation.origin='fresh'; opts.Callback('V3'); assert(manipulation.origin=='fresh')
-''')
+run('version-bound manipulation restores per-version distance and invalidates origins', """
+local slider; local targetingSection={Slider=function(_,o) slider={value=o.Default,callback=o.Callback}; function slider:SetRange(lo,hi,v) self.min,self.max,self.value=lo,hi,v; self.callback(v) end; function slider:Set(v) self.value=v; self.callback(v) end; o.Callback(o.Default); return slider end,Label=function() end}
+local manipulation={method='V1',distance=5,origin='old',lastTarget='enemy',cursor=9,lastScan=5}; local bulletHook={origin='old',aimOriginMode='V1'}; local instantHitHook={origin='old'}; local Library={}
+""", fragment('-- Manipulation follows the selected feature version;', 'targetingSection:Toggle({Name = "Trigger on manipulated target"'), """
+Library.OVXApplyManipulationVersion('V1'); slider:Set(42); assert(manipulation.distance==42)
+Library.OVXApplyManipulationVersion('V2'); assert(manipulation.method=='V2' and slider.max==15 and manipulation.distance==5 and not manipulation.origin and not manipulation.lastTarget and not bulletHook.origin and bulletHook.aimOriginMode=='V2' and not instantHitHook.origin)
+slider:Set(50); assert(manipulation.distance==15); slider:Set(12)
+Library.OVXApplyManipulationVersion('V3'); assert(slider.max==50 and manipulation.distance==5); slider:Set(47)
+Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==42 and slider.value==42)
+Library.OVXApplyManipulationVersion('V2'); assert(manipulation.distance==12 and slider.value==12)
+Library.OVXApplyManipulationVersion('V3'); assert(manipulation.distance==47)
+""")

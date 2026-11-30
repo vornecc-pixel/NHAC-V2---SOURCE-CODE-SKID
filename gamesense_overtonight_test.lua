@@ -3740,8 +3740,8 @@ do -- Library
             return typeof(Value) == "string" and Value or ("%.14g"):format(Value)
         end
         --
-        local function SetValue(Value, IgnoreLimit)
-            if (not Value) or Slider.Hiding then return end
+        local function SetValue(Value, IgnoreLimit, Force)
+            if (not Value) or (Slider.Hiding and not Force) then return end
             --
             local OriginalValue = Value
             -- check if we should allow values beyond the max
@@ -3789,7 +3789,14 @@ do -- Library
         function Slider:Set(Value)
             if not Value then return end
             --
-            SetValue(Value, Options.OverrideLimit) -- allow overriding limits for api calls too
+            SetValue(Value, Options.OverrideLimit, true) -- programmatic config/range changes also apply while collapsed
+        end
+        --
+        function Slider:SetRange(minimum, maximum, value)
+            if type(minimum) ~= "number" or type(maximum) ~= "number" or maximum <= minimum then return end
+            Options.Min, Options.Max = minimum, maximum
+            Slider.CurrentValue = -9999 -- redraw even if the value did not change
+            SetValue(value or minimum, false, true)
         end
         --
         function Slider:GetName()
@@ -10246,15 +10253,32 @@ targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callb
     if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
-targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"V1", "V2", "V3"}, Default = "V1", Callback = function(v)
-    if manipulation.method ~= v then
-        manipulation.method, manipulation.origin, manipulation.lastTarget, manipulation.cursor, manipulation.lastScan = v, nil, nil, 1, 0
-        if bulletHook then bulletHook.origin, bulletHook.aimOriginMode = nil, v end
-        if instantHitHook then instantHitHook.origin = nil end
-    end
+-- Manipulation follows the selected feature version; it cannot be changed by
+-- old configs independently of the active tier. V1 retains its legacy range.
+local manipDistance = targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v)
+    local limit = manipulation.method == "V2" and 15 or 50
+    manipulation.distance = math.clamp(v, 5, limit)
+    manipulation.distances = manipulation.distances or {}
+    manipulation.distances[manipulation.method] = manipulation.distance
+    manipulation.origin, manipulation.cursor = nil, 1
 end})
-targetingSection:Label({Message = "V3: Tomboy-style search and direction hook. Requires silent aim."})
-targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v) manipulation.distance = v; manipulation.origin = nil; manipulation.cursor = 1 end})
+function manipulation.selectVersion(version)
+    local nextVersion = ({V1="V1", V2="V2", V3="V3"})[version] or "V3"
+    if manipulation.method == nextVersion and manipulation.versionApplied then return end
+    manipulation.distances = manipulation.distances or {}
+    if manipulation.versionApplied then manipulation.distances[manipulation.method] = manipulation.distance end
+    manipulation.method, manipulation.origin, manipulation.lastTarget, manipulation.cursor, manipulation.lastScan = nextVersion, nil, nil, 1, 0
+    manipulation.versionApplied = true
+    if bulletHook then bulletHook.origin, bulletHook.aimOriginMode = nil, nextVersion end
+    if instantHitHook then instantHitHook.origin = nil end
+    local maximum = nextVersion == "V2" and 15 or 50
+    local distance = math.clamp(manipulation.distances[nextVersion] or 5, 5, maximum)
+    manipulation.distance = distance
+    if manipDistance.SetRange then manipDistance:SetRange(5, maximum, distance)
+    elseif manipDistance.Set then manipDistance:Set(distance) end
+end
+Library.OVXApplyManipulationVersion = manipulation.selectVersion
+targetingSection:Label({Message = "Manipulation follows the selected feature version; requires silent aim."})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
 -- Tomboy's wider, target-sorted offset search with cached-origin validation.
 -- Work is bounded per scan and resumes on the next scan at longer ranges.
@@ -10275,7 +10299,7 @@ local function findManipulatedOrigin(camera, part, cached)
         return not hit or (hit.Instance and hit.Instance:IsDescendantOf(part.Parent))
     end
     if clearToTarget(base) then manipulation.cursor = 1; return nil end
-    local maxDistance = math.clamp(math.floor(manipulation.distance), 5, 50)
+    local maxDistance = math.clamp(math.floor(manipulation.distance), 5, manipulation.method == "V2" and 15 or 50)
     if cached then
         local offset = cached - base
         local cacheLimit = maxDistance + (manipulation.method == "V3" and 2 or 0)
@@ -15945,6 +15969,7 @@ end)()
         crosshair_gap=true, crosshair_radius=true, crosshair_thickness=true,
         watermark=true, watermark_text=true, watermark_fields=true, theme_accent=true, animation_speed=true,
         hud_drag_enabled=true, ovx_version=true,
+        silent_aim=true, silent_chance=true, aim_manipulation=true, aim_manipulation_distance=true, trigger_manipulation=true,
     }
     local function level(control)
         local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""
@@ -15960,6 +15985,7 @@ end)()
     function Library:OVXSelectVersion(version)
         local selected = ({V1=1, V2=2, V3=3})[version] or 3
         self.OVXVersion = "V" .. selected
+        if self.OVXApplyManipulationVersion then self.OVXApplyManipulationVersion(self.OVXVersion) end
         self.OVXRestrictedFlags = {}
         local masters = state.featureHotkeys and state.featureHotkeys.byFlag or {}
         for _, control in ipairs(self.OVXControls or {}) do
