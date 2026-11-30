@@ -211,8 +211,8 @@ do -- Library
         Theme = {
             Objects = {},
             Default = {
-                Accent = Color3.fromRGB(153, 196, 39),
-                SecondAccent = Color3.fromRGB(124, 158, 32),
+                Accent = Color3.fromRGB(155, 69, 255),
+                SecondAccent = Color3.fromRGB(97, 17, 171),
                 TextColor = Color3.fromRGB(205, 205, 205),
                 Risky = Color3.fromRGB(165, 165, 120),
             }
@@ -4973,6 +4973,56 @@ do -- Library
         return Button
     end
     --
+    -- OV-X header: the new UI's logo asset with its drawn fallback, inside the
+    -- original Gamesense window. The image remains subject to Roblox loading.
+    function Library:CreateBrandHeader(parent)
+        local header = Library:CreateObject("Frame", {
+            Name = "OVXHeader", Position = UDim2.new(0, 1, 0, 5), Size = UDim2.new(1, -2, 0, 38),
+            BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(25, 19, 35), Parent = parent,
+        })
+        local line = Library:CreateObject("Frame", {
+            Name = "OVXAccent", Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
+            BorderSizePixel = 0, BackgroundColor3 = Library.Theme.Default.Accent, Parent = header,
+        })
+        Library:AddTheme(line, {BackgroundColor3 = "Accent"})
+        local holder = Library:CreateObject("Frame", {
+            Name = "OVXLogoHolder", Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(30, 30),
+            BackgroundTransparency = 1, Parent = header,
+        })
+        local fallback = Library:CreateObject("Frame", {
+            Name = "OVXLogoFallback", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder,
+        })
+        local ring = Library:CreateObject("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.74, 0.74),
+            BackgroundTransparency = 1, Parent = fallback,
+        })
+        Library:CreateObject("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ring})
+        Library:CreateObject("UIStroke", {Thickness = 3, Color = Color3.fromRGB(238, 53, 98), Parent = ring})
+        for _, item in ipairs({{0.5, 0.5, 0.46, 36}, {0.54, 0.53, 0.56, -36}}) do
+            Library:CreateObject("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(item[1], item[2]),
+                Size = UDim2.fromScale(0.13, item[3]), Rotation = item[4], BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(199, 70, 144), Parent = fallback,
+            })
+        end
+        local logo = Library:CreateObject("ImageLabel", {
+            Name = "OVXLogo", Image = "rbxassetid://125798259157903", ScaleType = Enum.ScaleType.Fit,
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder,
+        })
+        local function updateLogo()
+            if not logo.Parent then return end
+            logo.Visible = logo.IsLoaded
+            fallback.Visible = not logo.IsLoaded
+        end
+        pcall(function() Library:Connection(logo:GetPropertyChangedSignal("IsLoaded"), updateLogo, "OV-X logo loading") end)
+        task.delay(3, updateLogo)
+        Library:CreateObject("TextLabel", {
+            Name = "OVXTitle", Text = "OV-X", Position = UDim2.fromOffset(44, 1), Size = UDim2.new(1, -52, 1, -2),
+            BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(236, 224, 249), TextSize = 19,
+            Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
+        })
+        return header
+    end
     function Library:Window(Options)
         Options = Library:Validate({
             Name = "gamesense",
@@ -5105,11 +5155,13 @@ do -- Library
             Parent = TopBarGradientHolder
         })
         --
+        Library:CreateBrandHeader(Outline_1)
+        --
         local SideBarMain = Library:CreateObject("Frame", {
             Name = "SideBarMain",
-            Position = UDim2.new(0, 1, 0, 5),
+            Position = UDim2.new(0, 1, 0, 44),
             BorderColor3 = Color3.fromRGB(0, 0, 0),
-            Size = UDim2.new(0, 75, 1, -6),
+            Size = UDim2.new(0, 75, 1, -45),
             BorderSizePixel = 0,
             BackgroundColor3 = Color3.fromRGB(12, 12, 12),
             ClipsDescendants = true,
@@ -5331,9 +5383,9 @@ do -- Library
                 Name = "SectionsHolder",
                 BackgroundTransparency = 1,
                 Visible = true,
-                Position = UDim2.new(0, 76, 0, 5),
+                Position = UDim2.new(0, 76, 0, 44),
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
-                Size = UDim2.new(1, -78, 1, -6),
+                Size = UDim2.new(1, -78, 1, -45),
                 BorderSizePixel = 0,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 ClipsDescendants = true,
@@ -5406,9 +5458,9 @@ do -- Library
                 Name = "SectionsHolder",
                 BackgroundTransparency = 1,
                 Visible = true,
-                Position = UDim2.new(0, 76, 0, 5),
+                Position = UDim2.new(0, 76, 0, 44),
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
-                Size = UDim2.new(1, -78, 1, -6),
+                Size = UDim2.new(1, -78, 1, -45),
                 BorderSizePixel = 0,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                 ClipsDescendants = true,
@@ -7320,11 +7372,11 @@ do -- Library
 end
 --
 -- Standalone integration: this file does not load either supplied script remotely.
-do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building Gamesense interface...", 0.35) end end
-local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})
+do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OV-X interface...", 0.35) end end
+local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
 local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://18248771514"})
-local PlayerTab = Window:CreateTab({Name = "Players", Icon = "rbxassetid://15453359751"})
-local Visuals = Window:CreateTab({Name = "Visuals", Icon = "rbxassetid://15453344494"})
+local PlayerTab = Window:CreateTab({Name = "Player", Icon = "rbxassetid://15453359751"})
+local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://15453344494"})
 local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://15453335745"})
 local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://15453349637"})
 local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://15453364412"})
@@ -7382,7 +7434,7 @@ function state.organizeSection(tab, defaultSection, routes)
         for _, route in ipairs(routes) do
             for _, pattern in ipairs(route.patterns) do
                 if key:find(pattern, 1, true) then
-                    if not sections[route.name] then sections[route.name] = tab:Section({Name = route.name, Side = route.side or "Right", Fill = true}) end
+                    if not sections[route.name] then sections[route.name] = (route.tab or tab):Section({Name = route.name, Side = route.side or "Right", Fill = true}) end
                     return sections[route.name]
                 end
             end
@@ -7638,7 +7690,8 @@ function state.createPacketAuto(section, targeting, manipulation, selectTarget, 
             local fired, accepted = pcall(function() return fire:InvokeServer(direction, seed, timestamp) end)
             if fired and accepted and packet.enabled and packet.generation == generation and not targeting.trigger and not (targeting.autoShoot and targeting.autoShoot.enabled) and Client.Character == character and equipped.Value == item and part.Parent == targetParent and targetParent.Parent then
                 local sent, err = pcall(function() inflict:FireServer(part, part.CFrame:ToObjectSpace(CFrame.new(0, 0.0001, 0)), seed, tick()) end)
-                if not sent then warn("[Overtonight] Packet inflict failed: " .. tostring(err)) end
+                if not sent then warn("[Overtonight] Packet inflict failed: " .. tostring(err))
+                elseif packet.onShot then pcall(packet.onShot, part, origin) end
             end
             packet.busy = false
         end)
@@ -9280,13 +9333,13 @@ end})
 targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
 -- Pin.Reta tracer styles, rendered locally from the shot's chosen origin.
 -- These show the intended client path, not server-confirmed ballistics.
-local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1}
+local tracer = {enabled = false, packetEnabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1}
 local function clearTracers()
     for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
     table.clear(tracer.active)
 end
-local function emitTracer(aimPart, target, manipulatedOrigin)
-    if not tracer.enabled then return end
+local function emitTracer(aimPart, target, manipulatedOrigin, packetShot)
+    if not tracer.enabled and not (packetShot and tracer.packetEnabled) then return end
     local origin = manipulatedOrigin or aimPart.Position
     local endpoint = target and target.Position or (origin + aimPart.CFrame.LookVector * 1000)
     local folder = Instance.new("Folder")
@@ -9335,6 +9388,15 @@ local function emitTracer(aimPart, target, manipulatedOrigin)
         if index then table.remove(tracer.active, index) end
     end)
 end
+-- Tomboy's packet path renders a local tracer after its inflict request.
+-- It does not prove the server registered damage and never replaces the remote.
+if state.packetAuto then
+    state.packetAuto.onShot = function(target, origin)
+        if tracer.packetEnabled then pcall(emitTracer, nil, target, origin, true) end
+    end
+end
+targetingSection:Toggle({Name = "Packet shot tracer (experimental)", Flag = "packet_tracer", Callback = function(v) tracer.packetEnabled = v end})
+targetingSection:Label({Message = "Packet tracer shows the requested path, not confirmed damage."})
 -- Backtrack's predicted impact is a client-selected target point, not a hit.
 ;(function()
     local impact = {enabled = false, material = "ForceField", color = Color3.fromRGB(255, 98, 127), opacity = 1, lifetime = 1.5, active = {}}
@@ -9704,12 +9766,12 @@ Library:Connection(RunService.RenderStepped, function()
     end
 end, "timed teleport aiming")
 
-local movement = Misc:Section({Name = "Movement", Fill = true})
-movement = state.organizeSection(Misc, movement, {
+local movement = PlayerTab:Section({Name = "Movement", Fill = true})
+movement = state.organizeSection(PlayerTab, movement, {
     {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
     {name = "Movement: resolver and peeks", side = "Left", patterns = {"ug_", "peek", "underground"}},
     {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
-    {name = "Item actions", side = "Left", patterns = {"multi_use", "multi use", "pickup"}},
+    {name = "Item actions", side = "Left", tab = Misc, patterns = {"multi_use", "multi use", "pickup"}},
 })
 local originalWalkSpeeds = setmetatable({}, {__mode = "k"})
 local function restoreWalkSpeed()
@@ -11219,8 +11281,8 @@ do
     end
 end
 
-local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
-display = state.organizeSection(Visuals, display, {
+local display = Misc:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
+display = state.organizeSection(Misc, display, {
     {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov", "camera_aspect", "aspect"}},
 })
 state.createAspect(display)
@@ -11766,8 +11828,8 @@ local function applyWorldSettings()
     setLightingOverride("FogEnd", worldState.fog or worldState.potato, 1000000)
     setLightingOverride("GlobalShadows", worldState.shadows or worldState.potato, false)
 end
-local world = Visuals:Section({Name = "World", Side = "Right", Fill = true})
-world = state.organizeSection(Visuals, world, {
+local world = Misc:Section({Name = "World", Side = "Right", Fill = true})
+world = state.organizeSection(Misc, world, {
     {name = "Terrain and foliage", side = "Right", patterns = {"terrain_", "terrain ", "foliage", "world_trees", "trees", "world_grass"}},
     {name = "Atmosphere and bloom", side = "Right", patterns = {"lighting_extra_", "atmosphere", "bloom", "glare", "haze", "fog density", "fog offset"}},
 })
@@ -13173,15 +13235,15 @@ do
             end
         end)
     end
-    local section = PlayerTab:Section({Name = "Inventory sorting", Side = "Right", Fill = true})
+    local section = Misc:Section({Name = "Inventory sorting", Side = "Right", Fill = true})
     section:Label({Message = "Moves items through the game remote; stops on unconfirmed changes"})
     section:Button({Name = "Sort inventory", Confirmation = true, Callback = function() sorter.run("Inventory") end})
     section:Button({Name = "Sort vault", Confirmation = true, Callback = function() sorter.run("Vault") end})
     section:Button({Name = "Cancel sorting", Callback = function() if sorter.busy then sorter.generation += 1 end end})
 end
 
-local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
-inventorySection = state.organizeSection(PlayerTab, inventorySection, {
+local inventorySection = Visuals:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
+inventorySection = state.organizeSection(Visuals, inventorySection, {
     {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
     {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color"}},
 })
@@ -13335,7 +13397,7 @@ end
 do
     local look = {enabled = false, threshold = 85, x = 50, y = 200, textColor = Color3.fromRGB(255, 98, 127), outlineColor = Color3.new(0, 0, 0), last = 0}
     state.lookIndicator = look
-    local section = PlayerTab:Section({Name = "Look indicator", Side = "Right", Fill = true})
+    local section = Visuals:Section({Name = "Look indicator", Side = "Right", Fill = true})
     look.panel, look.header, look.text = createHudPanel("Players facing you", look.x, look.y, function(x, y) look.x, look.y = x, y end)
     look.panel.Size = UDim2.fromOffset(290, 145)
     look.text.TextStrokeTransparency = 0
@@ -13946,7 +14008,7 @@ Library.Unload = function(self)
     if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
     if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
-    tracer.enabled = false; clearTracers()
+    tracer.enabled, tracer.packetEnabled = false, false; clearTracers()
     if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
     cleanupGunFrameworks()
     if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end

@@ -1,5 +1,6 @@
 """Build a standalone opt-in UI migration test from the current Delta script."""
 from pathlib import Path
+import os
 
 root = Path(__file__).resolve().parents[1]
 source = (root / 'gamesense_combined.lua').read_text()
@@ -13,7 +14,7 @@ def once(old, new):
 
 once('if Input.KeyCode == Library.UI.CloseBind then\n                    Window.Visible',
      'if not Library.NewUI and Input.KeyCode == Library.UI.CloseBind then\n                    Window.Visible')
-once('Building Gamesense interface...', 'Building OverTonight interface...')
+once('Building OV-X interface...', 'Building OverTonight interface...')
 setup = '''local Window
 -- The legacy core remains as a compatibility host for HUDs and cleanup, but
 -- the visible menu and controls use the supplied OverTonight UI.
@@ -41,7 +42,7 @@ do
     Library:UpdateColor("Accent", native.T.Accent)
     Window = createBridge(native, Library).window(window)
 end'''
-once('local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})',setup)
+once('local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})',setup)
 # Existing hotkeys keep their flags; register remaining toggle controls after
 # construction so each toggle has its own inline binding, unbound by default.
 old_registration = """    for _, spec in ipairs(actions) do
@@ -94,4 +95,4 @@ style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, De
 once('local style = Settings:Section({Name = "Style", Fill = true})', controls)
 once('    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan',
      '    if self.NewUI then self.NewUI:Destroy(); self.NewUI = nil end\n    return originalUnload(self)\nend\nLibrary:Connection(UserInputService.InputBegan')
-(root / 'gamesense_overtonight_test.lua').write_text('\n'.join(line.rstrip(' \t') for line in source.split('\n')))
+Path(os.environ.get('OVX_EXPERIMENTAL_OUTPUT', root / 'gamesense_new_ui_experimental.lua')).write_text('\n'.join(line.rstrip(' \t') for line in source.split('\n')))

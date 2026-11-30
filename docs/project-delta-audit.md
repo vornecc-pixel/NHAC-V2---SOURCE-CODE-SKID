@@ -894,3 +894,23 @@ ordering and Hold/Toggle/Always on behavior. Tests mock row layout and click
 regions, dynamic registration, key selection, flags, and the hotkey engine.
 Actual placement, hit testing, side-button input and configuration restoration
 still require testing in Roblox/Real 3.2.2; no FPS gain has been measured.
+
+## OV-X old UI restoration
+
+The published test and main standalone paths now both use the original
+Gamesense UI, with a separate header for the supplied new UI's logo asset and
+OV-X branding. A drawn mark is shown while the asset is unavailable. Header
+space is reserved above both tab panels and the sidebar; original resizing,
+scrolling and dragging remain in place. Movement controls are grouped under
+Player, item actions and world/camera controls under Misc, and inventory/look
+indicators under ESP. Existing flags remain unchanged. No live Roblox rendering
+has been verified. The old UI's feature-hotkey bindings remain in Settings,
+not inline on every toggle; the inline keybind interface belongs to the
+experimental new UI and has not yet been ported to the restored UI.
+
+Added an opt-in packet-shot visual tracer that uses the existing client tracer
+styles and requested manipulation origin after the packet inflict request. It
+is not confirmation of a hit or damage. The experimental new UI generator now
+writes `gamesense_new_ui_experimental.lua`, not the published test path.
+This is a partial integration, not full parity with the three sources; neither
+executor behavior nor server acceptance has been tested here.

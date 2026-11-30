@@ -22,11 +22,15 @@ assert 'if not open or Lib._binding or UIS:GetFocusedTextBox() then return end' 
 assert 'self._fxAccum < 1 / 30' in ui
 assert 'not Lib._binding and not UIS:GetFocusedTextBox()' in ui
 original = (root / 'gamesense_combined.lua').read_text().split('local Combat = Window:CreateTab', 1)[1]
-migrated = (root / 'gamesense_overtonight_test.lua').read_text().split('local Combat = Window:CreateTab', 1)[1]
+with tempfile.TemporaryDirectory() as directory:
+    output = pathlib.Path(directory) / 'experimental.lua'
+    subprocess.run(['python3', str(root / 'scripts/build_overtonight_test.py')], check=True, env={**os.environ, 'OVX_EXPERIMENTAL_OUTPUT': str(output)})
+    generated = output.read_text()
+migrated = generated.split('local Combat = Window:CreateTab', 1)[1]
 old_flags = set(re.findall(r'Flag\s*=\s*["\']([^"\']+)["\']', original))
 new_flags = set(re.findall(r'Flag\s*=\s*["\']([^"\']+)["\']', migrated))
 assert old_flags <= new_flags, sorted(old_flags - new_flags)
-assert 'Library.UI.Faded = not native._menuOpen' in (root / 'gamesense_overtonight_test.lua').read_text()
+assert 'Library.UI.Faded = not native._menuOpen' in generated
 assert 'self.NewUI:Destroy()' in migrated
 
 prelude = '''
@@ -144,7 +148,7 @@ try:
 finally:
     os.unlink(path)
 
-build = (root / 'gamesense_overtonight_test.lua').read_text()
+build = generated
 start = build.index(';(function()\n    local names = {}\n    for flag, control in pairs(Library.Flags) do', build.index('Library:Init()\n;(function()'))
 end = build.index('\ndo local intro = getgenv().__OvertonightIntro;', start)
 finalize = build[start:end]
