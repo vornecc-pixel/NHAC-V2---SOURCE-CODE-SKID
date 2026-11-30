@@ -2316,7 +2316,7 @@ function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and not hudDrag.OVXRow.Visible)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
 Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
 Library:OVXSelectVersion('V3'); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 Library:OVXSelectVersion('V2'); assert(not targetNumber.value and not targetNames.value and not healthCurve.value)
@@ -2597,4 +2597,27 @@ local Color3={fromRGB=function() return {} end}; local Enum={EasingStyle={Expone
 handlers[Button_4.MouseButton1Click](); assert(Item.calls==1 and not Dropdown.Open)
 handlers[Button_4.MouseButton1Click](); assert(Item.calls==2 and not Dropdown.Open)
 Dropdown.Hiding=true; handlers[Button_4.MouseButton1Click](); assert(Item.calls==2)
+''')
+
+run('V1 provides a usable core and keeps advanced features in higher tiers', '''
+local function c(flag, initial, default)
+    local o={OVXFlag=flag,OVXRow={Visible=true},ConfigType='toggle',OVXDefault=default or false,value=initial or false}
+    function o:Get() return self.value end
+    function o:Set(v) if v and self.OVXVersionRestricted then return end; self.value=v end
+    return o
+end
+local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','bunnyhop','hud_drag_enabled'}
+local controls={}; local byFlag={}; for _,flag in ipairs(flags) do local item=c(flag,false); controls[#controls+1]=item; byFlag[flag]=item end
+local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true)
+for _,item in ipairs({advanced,unclassified,silent,espCurve}) do table.insert(controls,item) end
+local Library={OVXControls=controls}; local state={featureHotkeys={byFlag={}}}
+function Library:OVXPageAllows() return true end
+''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
+Library:OVXSelectVersion('V1')
+for _,flag in ipairs(flags) do local item=byFlag[flag]; assert(item.OVXRow.Visible and not item.OVXVersionRestricted,flag); item:Set(true); assert(item.value,flag) end
+for _,item in ipairs({advanced,unclassified,silent,espCurve}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
+Library:OVXSelectVersion('V2'); assert(unclassified.OVXRow.Visible and silent.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible)
+unclassified:Set(true); silent:Set(true); assert(unclassified.value and silent.value)
+Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible); advanced:Set(true); assert(advanced.value)
+Library:OVXSelectVersion('V1'); assert(not advanced.value and not silent.value and not unclassified.value and byFlag.esp.value)
 ''')

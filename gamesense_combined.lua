@@ -145,7 +145,7 @@ do
             intro.haloTween = TweenService:Create(halo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Transparency = 0.5})
             intro.haloTween:Play()
             for index, spec in ipairs({
-                {"V1", "INITIAL", "Core features"},
+                {"V1", "INITIAL", "Aim, ESP & movement"},
                 {"V2", "EXPANDED", "More features"},
                 {"V3", "PERFECT", "All integrated"},
             }) do
@@ -15880,17 +15880,34 @@ end)()
 ;(function()
     local v3 = {"target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
-    local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
+    -- V1 is a deliberately small but usable core. Exact flags prevent broad
+    -- prefixes from hiding essential ESP controls or exposing advanced effects.
+    local basic = {
+        aim_enabled=true, aim_show_fov=true, aim_fov_color=true, aim_use_fov=true, aim_fov=true,
+        aim_visibility=true, aim_dead_check=true, aim_target_players=true, aim_target_friendlies=true,
+        aim_target_sorting=true, aim_distance_check=true, aim_npcs=true, aim_part=true, aim_smoothing=true, aim_max_distance=true,
+        esp=true, esp_names=true, esp_distance=true, esp_health=true, esp_weapon=true, esp_outline=true,
+        esp_boxes=true, esp_box_alpha=true, esp_box_outline=true, esp_health_bar=true, esp_health_thickness=true,
+        esp_skeleton=true, esp_color=true, esp_size=true, esp_range=true,
+        npc_esp=true, npc_separate=true, npc_style_names=true, npc_style_distance=true, npc_style_health=true,
+        npc_style_weapon=true, npc_style_outline=true, npc_style_espbox=true, npc_style_espboxoutline=true,
+        npc_style_esphealthbar=true, npc_style_espskeleton=true, npc_style_color=true,
+        move_speed=true, walk_speed=true, bunnyhop=true, bunnyhop_power=true,
+        crosshair=true, crosshair_color=true, crosshair_outline=true, crosshair_dot=true,
+        crosshair_gap=true, crosshair_radius=true, crosshair_thickness=true,
+        watermark=true, watermark_text=true, watermark_fields=true, theme_accent=true, animation_speed=true,
+        hud_drag_enabled=true, ovx_version=true,
+    }
     local function level(control)
         local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""
         local info = control.OVXRow and Library.OVXSections and Library.OVXSections[control.OVXRow.Parent]
         local section = info and info.name or ""
         if section == "Landmine utility" or section == "Inventory sorting" then return 3 end
         if section == "Vehicle utility" or section == "Traders (local only)" then return 2 end
-        if flag == "" or basic[flag] then return 1 end
+        if flag == "" or basic[flag] or section == "Players" or section == "Configurations" or section == "Feature version" then return 1 end
         for _, word in ipairs(v3) do if flag:find(word, 1, true) then return 3 end end
         for _, word in ipairs(v2) do if flag:find(word, 1, true) then return 2 end end
-        return 1
+        return 2 -- Unclassified controls remain in V2/V3, not the minimal core.
     end
     function Library:OVXSelectVersion(version)
         local selected = ({V1=1, V2=2, V3=3})[version] or 3

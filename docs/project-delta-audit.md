@@ -1180,3 +1180,7 @@ Default notifications now stack at the bottom center with purple accents; caller
 
 ### Version switching and dropdown selection
 Settings now exposes a V1/V2/V3 selector synchronized with the initial picker. Switching down deactivates restricted toggles; switching up does not automatically turn them back on. The version selector is deliberately excluded from saved configs. Dropdown option buttons sit above their item labels, popup hover protects selection from premature outside-click dismissal, and a late item click cannot reopen a dismissed list. Mock tests cover the state transitions; Roblox safe-area, mouse and touch input still require in-game testing.
+
+
+### V1 usable core
+V1 now explicitly includes the existing camera aim basics (FOV, visibility/dead checks, target type, part and speed), player/NPC ESP basics (names, distance, health, weapon, boxes, health bar, skeleton and core colors/range), speed and bunnyhop controls, and a basic crosshair. Players, configurations, watermark and version selection remain available. Higher-tier controls are still present in V2/V3; unclassified flagged controls default to V2 rather than cluttering V1. Switching down disables restricted default-off/master toggles; switching up does not auto-enable them. No feature is enabled automatically by this change. Existing metadata gating is not a security boundary and default-on subordinate behavior is preserved. UI and feature behavior still require Roblox verification.
