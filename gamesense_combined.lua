@@ -388,6 +388,51 @@ do -- Library
         return Object
     end
     --
+    -- Asset IDs can point to decals rather than directly displayable images.
+    -- Try the supplied ID first, then safely inspect an unparented asset for a
+    -- texture if Roblox has not loaded it. No downloaded scripts are executed.
+    function Library:BindImage(image, asset)
+        self.OVXImageBindings = self.OVXImageBindings or {}
+        local entry = self.OVXImageBindings[asset]
+        if not entry then
+            entry = {images = {}}
+            self.OVXImageBindings[asset] = entry
+            task.delay(4, function()
+                local loaded = false
+                for _, candidate in ipairs(entry.images) do
+                    local ok, value = pcall(function() return candidate.Parent and candidate.IsLoaded end)
+                    if ok and value then loaded = true; break end
+                end
+                if loaded then return end
+                local ok, roots = pcall(function() return game:GetObjects(asset) end)
+                local texture
+                if ok and type(roots) == "table" then
+                    for _, root in ipairs(roots) do
+                        local scan = {root}
+                        local descendantsOk, descendants = pcall(function() return root:GetDescendants() end)
+                        if descendantsOk then for _, child in ipairs(descendants) do table.insert(scan, child) end end
+                        for _, object in ipairs(scan) do
+                            local valid, value = pcall(function()
+                                if object:IsA("Decal") or object:IsA("Texture") then return object.Texture end
+                                if object:IsA("ImageLabel") or object:IsA("ImageButton") then return object.Image end
+                            end)
+                            if valid and type(value) == "string" and value ~= "" then texture = value; break end
+                        end
+                        pcall(function() root:Destroy() end)
+                    end
+                end
+                if texture then
+                    entry.resolved = texture
+                    for _, candidate in ipairs(entry.images) do pcall(function() if candidate.Parent then candidate.Image = texture end end) end
+                else
+                    warn("[OV-X] Could not resolve image " .. tostring(asset) .. "; check Roblox asset permissions or use its image ID.")
+                end
+            end)
+        end
+        table.insert(entry.images, image)
+        image.Image = entry.resolved or asset
+    end
+    --
     function Library:AddTheme(Object, Properties)
         for Index, Value in Properties do
             Library.Theme.Objects[Object] = Library.Theme.Objects[Object] or {}
@@ -5070,8 +5115,7 @@ do -- Library
         return Button
     end
     --
-    -- OV-X header: the new UI's logo asset with its drawn fallback, inside the
-    -- original Gamesense window. The image remains subject to Roblox loading.
+    -- OV-X header uses the supplied logo asset; availability depends on Roblox.
     function Library:CreateBrandHeader(parent)
         local header = Library:CreateObject("Frame", {
             Name = "OVXHeader", Position = UDim2.new(0, 1, 0, 5), Size = UDim2.new(1, -2, 0, 38),
@@ -5086,22 +5130,6 @@ do -- Library
             Name = "OVXLogoHolder", Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(30, 30),
             BackgroundTransparency = 1, Parent = header,
         })
-        local fallback = Library:CreateObject("Frame", {
-            Name = "OVXLogoFallback", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder,
-        })
-        local ring = Library:CreateObject("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.74, 0.74),
-            BackgroundTransparency = 1, Parent = fallback,
-        })
-        Library:CreateObject("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ring})
-        Library:CreateObject("UIStroke", {Thickness = 3, Color = Color3.fromRGB(175, 90, 255), Parent = ring})
-        for _, item in ipairs({{0.5, 0.5, 0.46, 36}, {0.54, 0.53, 0.56, -36}}) do
-            Library:CreateObject("Frame", {
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(item[1], item[2]),
-                Size = UDim2.fromScale(0.13, item[3]), Rotation = item[4], BorderSizePixel = 0,
-                BackgroundColor3 = Color3.fromRGB(175, 90, 255), Parent = fallback,
-            })
-        end
         local glow = Library:CreateObject("ImageLabel", {
             Name = "LogoGlow", Image = "rbxassetid://125798259157903", ImageColor3 = Color3.fromRGB(173, 76, 255),
             ImageTransparency = 0.68, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
@@ -5109,15 +5137,10 @@ do -- Library
         })
         local logo = Library:CreateObject("ImageLabel", {
             Name = "OVXLogo", Image = "rbxassetid://125798259157903", ScaleType = Enum.ScaleType.Fit,
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder,
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = true, Parent = holder,
         })
-        local function updateLogo()
-            if not logo.Parent then return end
-            logo.Visible = logo.IsLoaded
-            fallback.Visible = not logo.IsLoaded
-        end
-        pcall(function() Library:Connection(logo:GetPropertyChangedSignal("IsLoaded"), updateLogo, "OV-X logo loading") end)
-        task.delay(3, updateLogo)
+        Library:BindImage(logo, "rbxassetid://125798259157903")
+        Library:BindImage(glow, "rbxassetid://125798259157903")
         Library:Connection(RunService.RenderStepped, function(dt)
             if Library.UI.Faded then return end
             holder.Rotation = (holder.Rotation + math.min(dt, 0.1) * 35) % 360
@@ -5641,6 +5664,7 @@ do -- Library
                 Parent = TabActive
             })
             --
+            Library:BindImage(Icon, Options.Icon)
             if Options.Name ~= "" then
                 Icon.Size, Icon.Position = UDim2.new(1, 0, 1, -15), UDim2.new(0, 0, 0, 0)
                 Library:CreateObject("TextLabel", {
@@ -7373,10 +7397,11 @@ do -- Library
                 ZIndex = 10002, Parent = inline,
             }, true)
             Library:AddTheme(accent, {BackgroundColor3 = "Accent"})
-            Library:CreateObject("ImageLabel", {
+            local watermarkLogo = Library:CreateObject("ImageLabel", {
                 Name = "WatermarkLogo", Image = "rbxassetid://125798259157903", BackgroundTransparency = 1,
                 Size = UDim2.fromOffset(17, 17), Position = UDim2.fromOffset(5, 4), ZIndex = 10003, Parent = inline,
             }, true)
+            Library:BindImage(watermarkLogo, "rbxassetid://125798259157903")
             local text = Library:CreateObject("TextLabel", {
                 Size = UDim2.new(1, -34, 1, -4), Position = UDim2.fromOffset(25, 3),
                 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
@@ -7642,38 +7667,38 @@ end
 -- Standalone integration: this file does not load either supplied script remotely.
 do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OV-X interface...", 0.35) end end
 local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
--- Custom menu cursor; restore the previous system cursor when the menu closes.
+-- Keep the cursor above the menu in its own ScreenGui, as in the supplied UI.
+-- If Roblox cannot load the asset, retain the system pointer instead of hiding it.
 ;(function()
     if Library.NewUI then return end
-    local cursor = Library:CreateObject("ImageLabel", {
-        Name = "OVXCursor", Image = "rbxassetid://131488895603017", Size = UDim2.fromOffset(30, 30),
-        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 20000,
-        Visible = false, Parent = Library.UI.ScreenGUI,
-    }, true)
-    local fallback = Library:CreateObject("TextLabel", {
-        Name = "CursorFallback", Text = "◆", Font = Enum.Font.GothamBold, TextSize = 21,
-        TextColor3 = Color3.fromRGB(197, 143, 255), TextStrokeColor3 = Color3.fromRGB(20, 10, 30), TextStrokeTransparency = 0,
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20001, Parent = cursor,
-    }, true)
+    local cursorGui = Instance.new("ScreenGui")
+    cursorGui.Name, cursorGui.ResetOnSpawn, cursorGui.IgnoreGuiInset = "OVXCursor", false, true
+    cursorGui.DisplayOrder, cursorGui.ZIndexBehavior = 2000, Enum.ZIndexBehavior.Sibling
+    cursorGui.Parent = gethui()
+    local cursor = Instance.new("ImageLabel")
+    cursor.Name, cursor.Size = "OVXCursorImage", UDim2.fromOffset(32, 32)
+    cursor.AnchorPoint, cursor.BackgroundTransparency = Vector2.new(0.5, 0.5), 1
+    cursor.ZIndex, cursor.Visible, cursor.Parent = 100, true, cursorGui
+    Library:BindImage(cursor, "rbxassetid://131488895603017")
     local previous, active = nil, false
+    cursorGui.Enabled = false
     Library:Connection(RunService.RenderStepped, function(dt)
         local shown = not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible
         if shown then
             if not active then previous, active = UserInputService.MouseIconEnabled, true end
-            UserInputService.MouseIconEnabled = false
+            cursorGui.Enabled = true
+            if cursor.IsLoaded then UserInputService.MouseIconEnabled = false else UserInputService.MouseIconEnabled = true end
             local position = UserInputService:GetMouseLocation()
             cursor.Position = UDim2.fromOffset(position.X, position.Y)
             cursor.Rotation = (cursor.Rotation + math.min(dt, 0.1) * 90) % 360
-            fallback.Visible = not cursor.IsLoaded
-            cursor.Visible = true
         elseif active then
-            active, cursor.Visible = false, false
+            active, cursorGui.Enabled = false, false
             UserInputService.MouseIconEnabled = previous
         end
     end, "OV-X cursor")
     Library.OVXRestoreCursor = function()
         if active then UserInputService.MouseIconEnabled = previous; active = false end
-        cursor.Visible = false
+        cursorGui:Destroy()
     end
 end)()
 local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://100854433587413"})
@@ -9098,6 +9123,7 @@ local targetLogo = Instance.new("ImageLabel")
 targetLogo.Name, targetLogo.Image = "OVXLogo", "rbxassetid://125798259157903"
 targetLogo.Size, targetLogo.Position = UDim2.fromOffset(14, 14), UDim2.new(1, -18, 0, 4)
 targetLogo.BackgroundTransparency, targetLogo.ZIndex, targetLogo.Parent = 1, 104, targetInner
+if Library.BindImage then Library:BindImage(targetLogo, "rbxassetid://125798259157903") end
 end
 local function targetLabel(x, y, w, color)
     local label = Instance.new("TextLabel")
@@ -11275,6 +11301,7 @@ end
         Image = "rbxassetid://125798259157903", BackgroundTransparency = 1, Size = UDim2.fromOffset(18, 18),
         Position = UDim2.new(1, -25, 0, 6), ZIndex = 202, Parent = panel,
     }, true)
+    Library:BindImage(logo, "rbxassetid://125798259157903")
     local body = Library:CreateObject("Frame", {
         Name = "Silhouette", Position = UDim2.fromOffset(81, 71), Size = UDim2.fromOffset(58, 143),
         BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(65, 58, 76), ZIndex = 201, Parent = panel,
@@ -14049,6 +14076,7 @@ local function createHudPanel(title, x, y, onMove)
     logo.Name, logo.Image = "OVXLogo", "rbxassetid://125798259157903"
     logo.Size, logo.Position = UDim2.fromOffset(17, 17), UDim2.new(1, -20, 0, 3)
     logo.BackgroundTransparency, logo.ZIndex, logo.Parent = 1, 104, header
+    if Library.BindImage then Library:BindImage(logo, "rbxassetid://125798259157903") end
     local scroll = Instance.new("ScrollingFrame")
     scroll.Size, scroll.Position = UDim2.new(1, -12, 1, -36), UDim2.fromOffset(6, 30)
     scroll.CanvasSize, scroll.AutomaticCanvasSize = UDim2.new(), Enum.AutomaticSize.Y
@@ -15351,7 +15379,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
         state.visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
-            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X"}
+            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X asset fix 1"}
         if table.find(state.watermarkFields, "Ping") then
             local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
             values.Ping = ok and string.format("%d ms", math.floor(ping + 0.5)) or "ping unavailable"

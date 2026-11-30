@@ -168,7 +168,7 @@ print('PASS compact sections, preview, branding and navigation source checks')
 
 assert 'UIListLayout_3.AbsoluteContentSize.Y + 33' in source
 assert 'SectionScrolling.AbsoluteCanvasSize.Y + 4' not in source
-assert 'Name = "FeatureTooltip"' in source and 'Name = "CursorFallback"' in source
+assert 'Name = "FeatureTooltip"' in source and 'cursorGui.DisplayOrder' in source
 assert 'local hitFeedback = Settings:Section' in source
 assert 'PlayerTab:Section({Name = "Movement", Side = "Right"' in source
 for asset in ('100854433587413', '124191426421505', '135574822636005', '105554644760301', '126424837366182', '77297696078570'):
@@ -248,6 +248,55 @@ print('PASS search loading cancellation selection and dismissal')
 '''
 with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
     f.write(installer_prelude + search_source + installer_source + installer_post)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+
+bind_start = source.index('    function Library:BindImage(image, asset)')
+bind_source = source[bind_start:source.index('    function Library:AddTheme(', bind_start)]
+bind_test = '''
+local pending={}; local task={delay=function(_,fn) table.insert(pending,fn) end}; local warnings=0; local warn=function() warnings+=1 end
+local destroyed=0; local decal={Texture='rbxassetid://456',IsA=function(_,n) return n=='Decal' end}
+local root={IsA=function() return false end,GetDescendants=function() return {decal} end,Destroy=function() destroyed+=1 end}
+local calls=0; local game={GetObjects=function(_,id) calls+=1; assert(id=='rbxassetid://123'); return {root} end}
+local Library={}
+''' + bind_source + '''
+local a={Parent=true,IsLoaded=false}; local b={Parent=true,IsLoaded=false}
+Library:BindImage(a,'rbxassetid://123'); Library:BindImage(b,'rbxassetid://123'); assert(a.Image=='rbxassetid://123' and #pending==1)
+pending[1](); assert(a.Image=='rbxassetid://456' and b.Image=='rbxassetid://456' and destroyed==1 and calls==1 and warnings==0)
+local c={Parent=true,IsLoaded=true}; Library:BindImage(c,'rbxassetid://789'); pending[2](); assert(calls==1 and c.Image=='rbxassetid://789')
+print('PASS image ID fallback, shared resolution and cleanup')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(bind_test)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+
+cursor_start = source.index('-- Keep the cursor above the menu in its own ScreenGui')
+cursor_source = source[cursor_start:source.index('local Combat = Window:CreateTab', cursor_start)]
+cursor_test = '''
+local gui,image; local Instance={new=function(typ) local o={ClassName=typ,Rotation=0,IsLoaded=false}; function o:Destroy() self.destroyed=true end; if typ=='ScreenGui' then gui=o else image=o end; return o end}
+local UDim2={fromOffset=function(x,y) return {x,y} end}; local Vector2={new=function(x,y) return {x,y} end}
+local Enum={ZIndexBehavior={Sibling='sibling'}}; local gethui=function() return {} end
+local Library={UI={Faded=false,MainUI={Visible=true}}}; local callback
+function Library:Connection(_,fn) callback=fn end
+function Library:BindImage(obj,id) obj.Image=id end
+local RunService={RenderStepped={}}; local UserInputService={MouseIconEnabled=false,GetMouseLocation=function() return {X=100,Y=200} end}
+''' + cursor_source + '''
+callback(.1); assert(gui.Enabled and UserInputService.MouseIconEnabled and image.Position[1]==100 and image.Image=='rbxassetid://131488895603017')
+image.IsLoaded=true; callback(.1); assert(not UserInputService.MouseIconEnabled and image.Rotation==18)
+Library.UI.Faded=true; callback(.1); assert(not gui.Enabled and not UserInputService.MouseIconEnabled)
+Library.UI.Faded=false; UserInputService.MouseIconEnabled=true; callback(.1); assert(not UserInputService.MouseIconEnabled)
+Library.OVXRestoreCursor(); assert(gui.destroyed and UserInputService.MouseIconEnabled)
+print('PASS cursor GUI loaded fallback and restoration')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(cursor_test)
     path = f.name
 try:
     subprocess.run([luau, path], check=True)
