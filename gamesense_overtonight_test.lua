@@ -11825,6 +11825,11 @@ do
     bot.settings = {names = true, distance = true, health = true, weapon = true, outline = true, espBox = false, espBoxFill = false, espBoxOutline = false, espHealthBar = false, espSkeleton = false, espChams = false, espChamsVisible = false}
     bot.color = Color3.fromRGB(255, 255, 255)
     visual:Toggle({Name = "Separate NPC settings", Flag = "npc_separate", Callback = function(v) bot.separate = v end})
+    -- Off by default: retain the existing shared player/NPC range and infinity.
+    bot.rangeEnabled, bot.range = false, 1000
+    visual:Toggle({Name = "Separate NPC render distance", Flag = "npc_range_enabled", Callback = function(v) bot.rangeEnabled = v end})
+    visual:Slider({Name = "NPC render distance", Flag = "npc_range", Min = 50, Max = 3000, Default = 1000, Ending = " studs", Callback = function(v) bot.range = v end})
+    visual:Label({Message = "Separate NPC range overrides infinite range for NPCs only."})
     for _, spec in ipairs({{"Names", "names"}, {"Distance", "distance"}, {"Health number", "health"}, {"Weapon", "weapon"}, {"Text outline", "outline"}, {"Boxes", "espBox"}, {"Box fill", "espBoxFill"}, {"Box outline", "espBoxOutline"}, {"Health bar", "espHealthBar"}, {"Skeleton", "espSkeleton"}, {"Chams", "espChams"}, {"Chams visible only", "espChamsVisible"}}) do
         local label, key = spec[1], spec[2]
         visual:Toggle({Name = "NPC " .. label, Flag = "npc_style_" .. key, Default = bot.settings[key], Callback = function(v) bot.settings[key] = v end})
@@ -12000,7 +12005,7 @@ end
         if not model or not model.Parent then return nil end
         local humanoid = model:FindFirstChildOfClass("Humanoid")
         if not humanoid then return nil end
-        return {Model = model, Humanoid = humanoid, RootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model.PrimaryPart,
+        return {Model = model, Humanoid = humanoid, RootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or model.PrimaryPart,
             EntityType = kind, RigType = tostring(humanoid.RigType), DisplayName = player and player.DisplayName or model.Name, Player = player}
     end
     function preview.settings(entity)
@@ -16370,6 +16375,7 @@ Library:Init()
         ["Duplicates local CreateBullet calls; server acceptance is unknown"] = "gun_double_tap",
         ["Multi use sends extra Consume requests; server acceptance varies"] = "multi_use",
         ["Based on replicated facing, not aim confirmation"] = "look_indicator",
+        ["Separate NPC range overrides infinite range for NPCs only."] = "npc_range_enabled",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
     local tip = Library:CreateObject("TextLabel", {
@@ -16667,7 +16673,9 @@ Library:Connection(RunService.RenderStepped, function()
             if espEnabled and root and humanoid and humanoid.Health > 0 then
                 local position, visible = camera:WorldToViewportPoint(root.Position)
                 local distance = (camera.CFrame.Position - root.Position).Magnitude
-                if visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance) then
+                local inRange = state.infiniteRange or distance <= state.maxDistance
+                if isNpc and state.botEsp.rangeEnabled then inRange = distance <= (state.botEsp.range or 1000) end
+                if visible and position.Z > 0 and inRange then
                     objects.name.Text = state.espRealName and player.Name or player.DisplayName
                     local highKdMarked = playerHighKd(player, now)
                     if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
