@@ -5127,8 +5127,8 @@ do -- Library
         })
         Library:AddTheme(line, {BackgroundColor3 = "Accent"})
         local holder = Library:CreateObject("Frame", {
-            Name = "OVXLogoHolder", Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(30, 30),
-            BackgroundTransparency = 1, Parent = header,
+            Name = "OVXLogoHolder", Position = UDim2.fromOffset(5, 1), Size = UDim2.fromOffset(42, 36),
+            BackgroundTransparency = 1, ClipsDescendants = true, Parent = header,
         })
         local glow = Library:CreateObject("ImageLabel", {
             Name = "LogoGlow", Image = "rbxassetid://125798259157903", ImageColor3 = Color3.fromRGB(173, 76, 255),
@@ -5137,7 +5137,8 @@ do -- Library
         })
         local logo = Library:CreateObject("ImageLabel", {
             Name = "OVXLogo", Image = "rbxassetid://125798259157903", ScaleType = Enum.ScaleType.Fit,
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = true, Parent = holder,
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(2.1, 2.1), BackgroundTransparency = 1, Visible = true, Parent = holder,
         })
         Library:BindImage(logo, "rbxassetid://125798259157903")
         Library:BindImage(glow, "rbxassetid://125798259157903")
@@ -5147,7 +5148,7 @@ do -- Library
             glow.ImageTransparency = 0.6 + 0.12 * math.sin(os.clock() * 2)
         end, "OV-X logo animation")
         Library:CreateObject("TextLabel", {
-            Name = "OVXTitle", Text = "OV-X", Position = UDim2.fromOffset(44, 1), Size = UDim2.new(1, -52, 1, -2),
+            Name = "OVXTitle", Text = "OV-X", Position = UDim2.fromOffset(49, 1), Size = UDim2.new(1, -57, 1, -2),
             BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(236, 224, 249), TextSize = 19,
             Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
         })
@@ -5651,13 +5652,20 @@ do -- Library
                 Parent = TabActive
             })
             --
+            local iconBacking = Library:CreateObject("Frame", {
+                Name = "TabIconBacking", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3),
+                Size = UDim2.fromOffset(50, 44), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(51, 35, 67),
+                BackgroundTransparency = 0.3, ZIndex = 2, Parent = TabActive,
+            })
+            Library:CreateObject("UICorner", {CornerRadius = UDim.new(0, 4), Parent = iconBacking})
             local Icon = Library:CreateObject("ImageLabel", {
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 Name = "Button",
                 Image = Options.Icon,
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 1, 0),
-                ImageColor3 = Color3.fromRGB(109, 109, 109),
+                AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3),
+                Size = UDim2.fromOffset(50, 44), ScaleType = Enum.ScaleType.Fit,
+                ImageColor3 = Color3.fromRGB(255, 255, 255),
                 BorderSizePixel = 0,
                 ZIndex = 3,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
@@ -5666,7 +5674,7 @@ do -- Library
             --
             Library:BindImage(Icon, Options.Icon)
             if Options.Name ~= "" then
-                Icon.Size, Icon.Position = UDim2.new(1, 0, 1, -15), UDim2.new(0, 0, 0, 0)
+                Icon.Size, Icon.Position = UDim2.fromOffset(50, 44), UDim2.new(0.5, 0, 0, 3)
                 Library:CreateObject("TextLabel", {
                     Name = "TabName", Text = Options.Name, BackgroundTransparency = 1,
                     Position = UDim2.new(0, 0, 1, -16), Size = UDim2.new(1, 0, 0, 14),
@@ -5780,7 +5788,10 @@ do -- Library
             --
             do -- Functions
                 function Tab:MoveSides(State)
+                    Tab.MoveGeneration = (Tab.MoveGeneration or 0) + 1
+                    local generation = Tab.MoveGeneration
                     task.spawn(function()
+                        if generation ~= Tab.MoveGeneration then return end
                         if State then
                             if Tab.Position == "Bottom" then
                                 Left.Position = UDim2.new(0, 0, 0, Left.AbsoluteSize.Y)
@@ -5797,6 +5808,7 @@ do -- Library
                             Library:TweenObject(Right, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 1, 0, 0)})
                         else
                             task.wait(0.001)
+                            if generation ~= Tab.MoveGeneration then return end
                             --
                             local SubSectionPosition = Tab.Position == "Bottom" and SectionsHolder2.AbsoluteSize.Y + 10 or -SectionsHolder2.AbsoluteSize.Y
                             local LeftPosition = Tab.Position == "Bottom" and Left.AbsoluteSize.Y + 10 or -Left.AbsoluteSize.Y
@@ -5819,7 +5831,7 @@ do -- Library
                         Tab.Active = true
                         Tab:MoveSides(true)
                         --
-                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(210, 210, 210)})
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                         Outline_3.Visible = true
                         --
                         Window.CurrentTab = Tab
@@ -5833,7 +5845,7 @@ do -- Library
                         Tab.Active = false
                         Tab.Hovering = false
                         Outline_3.Visible = false
-                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(90, 90, 90)})
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                         --
                         Tab:MoveSides(false)
                     end
@@ -5867,14 +5879,14 @@ do -- Library
                 Library:Connection(TabActive.MouseEnter, function()
                     if not Tab.Active then
                         Tab.Hovering = true
-                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(168, 168, 168)})
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                     end
                 end)
                 --
                 Library:Connection(TabActive.MouseLeave, function()
                     if not Tab.Active then
                         Tab.Hovering = false
-                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(90, 90, 90)})
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                     end
                 end)
             end
@@ -7637,6 +7649,7 @@ do -- Library
         end
         --
         function Library:Unload()
+            if self.OVXRestoreCursor then self.OVXRestoreCursor(); self.OVXRestoreCursor = nil end
             if Client.Character and Client.Character:FindFirstChildOfClass("Humanoid") and Workspace.CurrentCamera then
                 Workspace.CurrentCamera.CameraSubject = Client.Character:FindFirstChildOfClass("Humanoid")
             end
@@ -7714,7 +7727,7 @@ task.spawn(function()
     local intro, activeLibrary = getgenv().__OvertonightIntro, Library
     local sent = false
     local function ready()
-        if sent then return end
+        if sent or activeLibrary.OVXStartupError then return end
         sent = true
         if intro and intro.alive then intro.finish() end
         task.delay(intro and 2.5 or 0.1, function()
@@ -7727,6 +7740,23 @@ task.spawn(function()
 end)
 
 
+if Library then Library.OVXStage = "initializing settings" end
+task.delay(8, function()
+    if getgenv().Library ~= Library or Library.OVXBuildFinished or not Library.UI.MainUI or not Library.UI.MainUI.Parent then return end
+    local stage = tostring(Library.OVXStage or "unknown")
+    warn("[OV-X] Initialization is still running at " .. stage)
+    pcall(function()
+        local status = Instance.new("TextLabel")
+        status.Name = "OVXLoadingStatus"
+        status.Size, status.Position = UDim2.new(1, -110, 0, 46), UDim2.fromOffset(90, 55)
+        status.BackgroundColor3, status.BorderColor3 = Color3.fromRGB(36, 26, 46), Color3.fromRGB(145, 90, 185)
+        status.TextColor3, status.TextSize, status.Font = Color3.fromRGB(230, 220, 240), 13, Enum.Font.Code
+        status.TextWrapped, status.Text = true, "OV-X features are still loading: " .. stage .. ". Check the console if this remains."
+        status.ZIndex, status.Parent = 10000, Library.UI.MainUI
+        Library.OVXLoadingStatus = status
+    end)
+end)
+local startupOk, startupError = xpcall(function()
 local state = {
     esp = false, names = true, distance = true, health = true, weapon = true,
     color = Color3.fromRGB(255,255,255), outline = true, fontSize = 14, maxDistance = 1000,
@@ -8163,6 +8193,7 @@ local function stopDesync()
     end
     desync.root, desync.humanoid, desync.real, desync.frozen, desync.autoRotate = nil, nil, nil, nil, nil
 end
+if Library then Library.OVXStage = "combat" end
 local combat = Combat:Section({Name = "Anti-aim and desync", Fill = false})
 -- Backtrack-style independent local-space position and rotation spoofers.
 do
@@ -9036,6 +9067,7 @@ do
     end, "NPC ESP tracking")
 end
 
+if Library then Library.OVXStage = "players" end
 local playersSection = PlayerTab:Section({Name = "Players", Fill = true})
 playerList = playersSection:List({Size = 200, Flag = "selected_player"})
 for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then playerList:AddValue(player.Name) end end
@@ -9161,6 +9193,7 @@ Library:Connection(UserInputService.InputEnded, function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag = false end
 end, "target panel drag end")
 local targetAvatarId = 0
+if Library then Library.OVXStage = "targeting" end
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
 targetingSection = state.organizeSection(Combat, targetingSection, {
     {name = "Target HUD and status", side = "Left", patterns = {"target_info", "target_health", "target_status", "target panel", "target health", "status text"}},
@@ -10347,6 +10380,7 @@ Library:Connection(RunService.RenderStepped, function()
     end
 end, "timed teleport aiming")
 
+if Library then Library.OVXStage = "movement" end
 local movement = PlayerTab:Section({Name = "Movement", Side = "Right", Fill = true})
 movement = state.organizeSection(PlayerTab, movement, {
     {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
@@ -11264,6 +11298,7 @@ Library:Connection(RunService.Heartbeat, function()
 end, "Project Delta streaming and detectors")
 Library:Connection(Players.PlayerRemoving, function(player) streamRequests[player] = nil end, "stream request cleanup")
 
+if Library then Library.OVXStage = "ESP" end
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
 visual = state.organizeSection(Visuals, visual, {
     {name = "NPC ESP", side = "Left", patterns = {"npc_", "npc "}},
@@ -11925,6 +11960,7 @@ do
     end
 end
 
+if Library then Library.OVXStage = "misc visuals" end
 local display = Misc:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
 display = state.organizeSection(Misc, display, {
     {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov", "camera_aspect", "aspect"}},
@@ -12914,6 +12950,7 @@ local function restoreHitSounds(category)
         end
     end
 end
+if Library then Library.OVXStage = "audio" end
 local hitFeedback = Settings:Section({Name = "Hit sounds", Side = "Right", Fill = true})
 hitFeedback = state.organizeSection(Settings, hitFeedback, {
     {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume", "hitmarker_volume"}},
@@ -13929,6 +13966,7 @@ do
     section:Button({Name = "Cancel sorting", Callback = function() if sorter.busy then sorter.generation += 1 end end})
 end
 
+if Library then Library.OVXStage = "inventory" end
 local inventorySection = Visuals:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection = state.organizeSection(Visuals, inventorySection, {
     {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
@@ -14779,6 +14817,7 @@ function state.restoreVisualProperties()
         state.hiddenScreenEffects[effect] = nil
     end
 end
+if Library then Library.OVXStage = "interface finalization" end
 Library:Init()
 -- Explanations remain available on hover without occupying permanent rows.
 ;(function()
@@ -14902,7 +14941,7 @@ Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
     if intro then intro.destroy() end
     if state.featureHotkeys then state.featureHotkeys.releaseAll() end
-    if self.OVXRestoreCursor then self.OVXRestoreCursor() end
+    if self.OVXRestoreCursor then self.OVXRestoreCursor(); self.OVXRestoreCursor = nil end
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false
     if state.menuAppearance then state.menuAppearance.clear() end
@@ -15379,7 +15418,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
         state.visualTimers.lastWatermark = now
         local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
-            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X asset fix 1"}
+            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X startup fix 2"}
         if table.find(state.watermarkFields, "Ping") then
             local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
             values.Ping = ok and string.format("%d ms", math.floor(ping + 0.5)) or "ping unavailable"
@@ -15396,3 +15435,23 @@ end
 
 -- Feature loops installed. The welcome is scheduled when the interface is ready,
 -- so an unrelated later feature error cannot suppress it.
+
+end, function(err) return tostring(err) end)
+Library.OVXBuildFinished = true
+if Library.OVXLoadingStatus then pcall(function() Library.OVXLoadingStatus:Destroy() end); Library.OVXLoadingStatus = nil end
+if not startupOk then
+    Library.OVXStartupError = tostring(startupError)
+    local detail = "[OV-X] Initialization stopped in " .. tostring(Library.OVXStage) .. ": " .. tostring(startupError)
+    warn(detail)
+    local intro = getgenv().__OvertonightIntro
+    if intro and intro.destroy then pcall(intro.destroy) end
+    pcall(function()
+        local notice = Instance.new("TextLabel")
+        notice.Name = "OVXStartupError"
+        notice.Size, notice.Position = UDim2.new(1, -110, 0, 70), UDim2.fromOffset(90, 55)
+        notice.BackgroundColor3, notice.BorderColor3 = Color3.fromRGB(46, 22, 30), Color3.fromRGB(200, 80, 120)
+        notice.TextColor3, notice.TextSize, notice.Font = Color3.fromRGB(255, 225, 232), 14, Enum.Font.Code
+        notice.TextWrapped, notice.Text = true, detail .. "  Please send this message or the console error."
+        notice.ZIndex, notice.Parent = 10000, Library.UI.MainUI
+    end)
+end

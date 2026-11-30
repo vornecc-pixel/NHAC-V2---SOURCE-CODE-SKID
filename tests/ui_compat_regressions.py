@@ -302,3 +302,30 @@ try:
     subprocess.run([luau, path], check=True)
 finally:
     os.unlink(path)
+
+move_start = source.index('                function Tab:MoveSides(State)')
+move_source = source[move_start:source.index('                function Tab:Activate()', move_start)]
+move_test = '''
+local function dim(a,b,c,d) return {a,b,c,d} end
+local UDim2={new=dim}; local TweenInfo={new=function() return {} end}
+local Enum={EasingStyle={Exponential=1},EasingDirection={Out=1}}
+local threads={}; local task={spawn=function(f) local t=coroutine.create(f); table.insert(threads,t); assert(coroutine.resume(t)) end,wait=function() coroutine.yield() end}
+local Tab={Position='Bottom'}; local Left={AbsoluteSize={Y=500}}; local Right={AbsoluteSize={Y=500}}
+local SubSectionHolder={AbsoluteSize={Y=30}}; local SectionsHolder2={AbsoluteSize={Y=500}}
+local updates={}; local Library={UI={TweenSpeed=.15},TweenObject=function(_,obj,_,goal) obj.Position=goal.Position; table.insert(updates,{obj,goal.Position}) end}
+''' + move_source + '''
+Tab:MoveSides(false); assert(coroutine.status(threads[1])=='suspended')
+Tab:MoveSides(true); assert(#updates==3 and Left.Position[4]==0 and Right.Position[4]==0)
+assert(coroutine.resume(threads[1])); assert(#updates==3 and Left.Position[4]==0 and Right.Position[4]==0)
+print('PASS stale tab-hide transition cannot blank a reactivated tab')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(move_test)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+assert 'Initialization stopped in ' in source and 'OVXStartupError' in source
+assert 'OVXLogoHolder' in source and 'Size = UDim2.fromScale(2.1, 2.1)' in source
+assert 'Name = "TabIconBacking"' in source and 'Size = UDim2.fromOffset(50, 44)' in source

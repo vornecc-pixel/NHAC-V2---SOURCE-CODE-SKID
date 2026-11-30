@@ -256,7 +256,7 @@ local Library={UI={ScreenGUI={Parent=true}}}; env.Library=Library
 function Library:Notify(o) table.insert(notices,o.Message) end
 local function warn(msg) error(msg) end
 local task={spawn=function(f) f() end,delay=function(t,f) table.insert(scheduled,{t=t,fn=f}) end}
-''', fragment('task.spawn(function()\n    local intro, activeLibrary = getgenv().__OvertonightIntro, Library\n    local sent = false', '\n\nlocal '), '''
+''', fragment('task.spawn(function()\n    local intro, activeLibrary = getgenv().__OvertonightIntro, Library\n    local sent = false', '\n\nif Library then Library.OVXStage'), '''
 assert(intro.ready and #scheduled==1 and scheduled[1].t==8)
 intro.ready(); assert(intro.finished==1 and #scheduled==2)
 scheduled[1].fn(); scheduled[2].fn()
