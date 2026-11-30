@@ -8130,6 +8130,21 @@ function Lib._group(colFrame, title, tabRec, order0)
 		btn.MouseButton1Click:Connect(function() if enabled() then Lib:Sound("toggle") obj:Set(not obj.Value) end end)
 		btn.MouseEnter:Connect(function() if enabled() then tw(lbl, 0.12, {TextColor3 = T().Accent3}) end end)
 		btn.MouseLeave:Connect(function() tw(lbl, 0.12, {TextColor3 = T().Text}) end)
+		local extTracked = false
+		function obj:AddKeybind(default, options)
+			options = options or {}
+			if not extTracked then
+				extTracked = true
+				local function updateWidth()
+					local reserved = math.max(0, ext.AbsoluteSize.X) + 6
+					lbl.Size = UDim2.new(1, -x - 17 - reserved, 1, 0)
+					btn.Size = UDim2.new(1, -reserved, 1, 0)
+				end
+				ext:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateWidth)
+				updateWidth()
+			end
+			return Lib._keybind(ext, default, options.Flag, options.Callback, {name = text, hidden = options.Hidden, noMode = options.NoMode, keyboardOnly = options.KeyboardOnly, onMode = options.OnMode})
+		end
 		if o.Key ~= nil then Lib._keybind(ext, o.Key, o.Flag and (o.Flag .. "_key"), o.OnKey, {name = text, obj = obj}) end
 		if o.Color then obj.ColorPicker = Lib._color(ext, o.Color, o.Flag and (o.Flag .. "_color"), o.OnColor, o.ColorAlpha) end
 		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end
@@ -8826,6 +8841,7 @@ return function(native, legacy)
     local bridge = {}
     local sequence = 0
     local featureBindings = {}
+    local toggleWidgets = {}
     local function nextFlag(o)
         if o.Flag then return o.Flag end
         sequence += 1
@@ -8879,6 +8895,8 @@ return function(native, legacy)
             local flag = nextFlag(o)
             local control = register(flag, {ConfigType = "toggle"})
             local widget = group:Toggle(o.Name or "Toggle", {Flag = flag, Value = o.Default == true, Callback = function(v) callback(o, v) end})
+            toggleWidgets[flag] = widget
+            function control:GetName() return o.Name or flag end
             function control:Get() return widget.Value end
             function control:Set(v) if type(v) == "boolean" and v ~= widget.Value then widget:Set(v) end end
             attachExtras(group, control, o.Name or "Toggle")
@@ -8950,10 +8968,14 @@ return function(native, legacy)
                     value = name == "" and "None" or name
                     callback(o, value)
                 end
-                binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, {
-                    Flag = flag, Hidden = true, NoMode = false, Callback = changed,
-                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end,
-                })
+                local options = {Flag = flag, Hidden = true, NoMode = false, Callback = changed,
+                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end}
+                local target = toggleWidgets[flag:sub(13)]
+                if target and target.AddKeybind then
+                    binding.widget = target:AddKeybind(value == "None" and "" or value, options)
+                else
+                    binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, options)
+                end
                 function control:Get() return value end
                 function control:Set(v)
                     if type(v) ~= "string" then return end
@@ -9027,8 +9049,14 @@ return function(native, legacy)
                             local dest = options and type(options.Flag) == "string" and hotkeyTab(options.Flag)
                             local target
                             if dest then
-                                if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
-                                target = adapter.hotkeyGroups[dest]
+                                local key = options.Flag:match("^feature_key_mode_(.+)$") or options.Flag:match("^feature_key_(.+)$")
+                                if key and toggleWidgets[key] and toggleWidgets[key].AddKeybind then
+                                    if not adapter.inlineHotkeys then adapter.inlineHotkeys = bridge.section({}) end
+                                    target = adapter.inlineHotkeys
+                                else
+                                    if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
+                                    target = adapter.hotkeyGroups[dest]
+                                end
                             else
                                 if not original then original = bridge.section(getTab("Settings"):Group("Hotkey HUD", side)) end
                                 target = original
@@ -15535,35 +15563,40 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
             if not changed or not checked or result ~= true then entry.alwaysFailed = true end
         end
     end
+    function binds.rebuildIndex()
+        local index = {}
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" and not index[entry.key] then index[entry.key] = entry end
+        end
+        binds.keyIndex, binds.indexDirty = index, false
+    end
     function binds.begin(input, processed)
         if processed or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
         local key = binds.inputKey(input)
         if not key or key == Library.UI.CloseBind or binds.held[key] then return end
-        for _, entry in ipairs(binds.entries) do
-            local match = false
-            if entry.key ~= "None" then
-                if type(key) == "string" and key:match("^MB[1-5]$") then match = entry.key == key
-                else local ok, bound = pcall(function() return Enum.KeyCode[entry.key] end); match = ok and bound == key end
-            end
-            if match and entry.mode ~= "Always on" then
-                local flag = Library.Flags[entry.flag]
-                if not flag or not flag.Get or not flag.Set then return end
-                local ok, current = pcall(function() return flag:Get() end)
-                if not ok or type(current) ~= "boolean" then return end
-                if entry.mode == "Hold" then
-                    binds.held[key] = {flag = entry.flag, changed = not current}
-                    if not current then pcall(function() flag:Set(true) end) end
-                else pcall(function() flag:Set(not current) end) end
-                return -- deterministic first match if a key is assigned twice
-            elseif match then return end
-        end
+        if binds.indexDirty or not binds.keyIndex then binds.rebuildIndex() end
+        local name = type(key) == "string" and key or key.Name
+        local entry = name and binds.keyIndex[name]
+        if not entry or entry.mode == "Always on" then return end
+        local flag = Library.Flags[entry.flag]
+        if not flag or not flag.Get or not flag.Set then return end
+        local ok, current = pcall(function() return flag:Get() end)
+        if not ok or type(current) ~= "boolean" then return end
+        if entry.mode == "Hold" then
+            binds.held[key] = {flag = entry.flag, changed = not current}
+            if not current then pcall(function() flag:Set(true) end) end
+        else pcall(function() flag:Set(not current) end) end
     end
-    for _, spec in ipairs(actions) do
-        local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
+    binds.byFlag = {}
+    function binds.register(label, flag)
+        if binds.byFlag[flag] then return end
+        local entry = {label = label, flag = flag, key = "None", mode = "Toggle"}
+        binds.byFlag[flag] = entry
         table.insert(binds.entries, entry)
-        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
-        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
+        section:Dropdown({Name = label .. " key", Flag = "feature_key_" .. flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v; binds.indexDirty = true end})
+        section:Dropdown({Name = label .. " key mode", Flag = "feature_key_mode_" .. flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
     end
+    for _, spec in ipairs(actions) do binds.register(spec[1], spec[2]) end
     -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
     local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
     binds.panel = panel
@@ -15674,6 +15707,19 @@ local function restoreVisualProperties()
     end
 end
 Library:Init()
+;(function()
+    local names = {}
+    for flag, control in pairs(Library.Flags) do
+        if type(flag) == "string" and type(control) == "table" and control.ConfigType == "toggle" and control.GetName and not state.featureHotkeys.byFlag[flag] then
+            table.insert(names, flag)
+        end
+    end
+    table.sort(names)
+    for _, flag in ipairs(names) do
+        local control = Library.Flags[flag]
+        state.featureHotkeys.register(control:GetName(), flag)
+    end
+end)()
 do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
 local originalUnload = Library.Unload
 Library.Unload = function(self)

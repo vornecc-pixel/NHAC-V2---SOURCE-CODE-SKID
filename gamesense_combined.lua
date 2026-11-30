@@ -13784,33 +13784,34 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
             if not changed or not checked or result ~= true then entry.alwaysFailed = true end
         end
     end
+    function binds.rebuildIndex()
+        local index = {}
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" and not index[entry.key] then index[entry.key] = entry end
+        end
+        binds.keyIndex, binds.indexDirty = index, false
+    end
     function binds.begin(input, processed)
         if processed or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
         local key = binds.inputKey(input)
         if not key or key == Library.UI.CloseBind or binds.held[key] then return end
-        for _, entry in ipairs(binds.entries) do
-            local match = false
-            if entry.key ~= "None" then
-                if type(key) == "string" and key:match("^MB[1-5]$") then match = entry.key == key
-                else local ok, bound = pcall(function() return Enum.KeyCode[entry.key] end); match = ok and bound == key end
-            end
-            if match and entry.mode ~= "Always on" then
-                local flag = Library.Flags[entry.flag]
-                if not flag or not flag.Get or not flag.Set then return end
-                local ok, current = pcall(function() return flag:Get() end)
-                if not ok or type(current) ~= "boolean" then return end
-                if entry.mode == "Hold" then
-                    binds.held[key] = {flag = entry.flag, changed = not current}
-                    if not current then pcall(function() flag:Set(true) end) end
-                else pcall(function() flag:Set(not current) end) end
-                return -- deterministic first match if a key is assigned twice
-            elseif match then return end
-        end
+        if binds.indexDirty or not binds.keyIndex then binds.rebuildIndex() end
+        local name = type(key) == "string" and key or key.Name
+        local entry = name and binds.keyIndex[name]
+        if not entry or entry.mode == "Always on" then return end
+        local flag = Library.Flags[entry.flag]
+        if not flag or not flag.Get or not flag.Set then return end
+        local ok, current = pcall(function() return flag:Get() end)
+        if not ok or type(current) ~= "boolean" then return end
+        if entry.mode == "Hold" then
+            binds.held[key] = {flag = entry.flag, changed = not current}
+            if not current then pcall(function() flag:Set(true) end) end
+        else pcall(function() flag:Set(not current) end) end
     end
     for _, spec in ipairs(actions) do
         local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
         table.insert(binds.entries, entry)
-        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
+        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v; binds.indexDirty = true end})
         section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
     end
     -- Pin.Reta's keybind list, restyled using the shared draggable HUD.

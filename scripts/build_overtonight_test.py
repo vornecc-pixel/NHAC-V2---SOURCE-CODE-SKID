@@ -42,6 +42,40 @@ do
     Window = createBridge(native, Library).window(window)
 end'''
 once('local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})',setup)
+# Existing hotkeys keep their flags; register remaining toggle controls after
+# construction so each toggle has its own inline binding, unbound by default.
+old_registration = """    for _, spec in ipairs(actions) do
+        local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
+        table.insert(binds.entries, entry)
+        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v; binds.indexDirty = true end})
+        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
+    end"""
+new_registration = """    binds.byFlag = {}
+    function binds.register(label, flag)
+        if binds.byFlag[flag] then return end
+        local entry = {label = label, flag = flag, key = "None", mode = "Toggle"}
+        binds.byFlag[flag] = entry
+        table.insert(binds.entries, entry)
+        section:Dropdown({Name = label .. " key", Flag = "feature_key_" .. flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v; binds.indexDirty = true end})
+        section:Dropdown({Name = label .. " key mode", Flag = "feature_key_mode_" .. flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
+    end
+    for _, spec in ipairs(actions) do binds.register(spec[1], spec[2]) end"""
+once(old_registration, new_registration)
+once('Library:Init()\ndo local intro = getgenv().__OvertonightIntro;', """Library:Init()
+;(function()
+    local names = {}
+    for flag, control in pairs(Library.Flags) do
+        if type(flag) == "string" and type(control) == "table" and control.ConfigType == "toggle" and control.GetName and not state.featureHotkeys.byFlag[flag] then
+            table.insert(names, flag)
+        end
+    end
+    table.sort(names)
+    for _, flag in ipairs(names) do
+        local control = Library.Flags[flag]
+        state.featureHotkeys.register(control:GetName(), flag)
+    end
+end)()
+do local intro = getgenv().__OvertonightIntro;""")
 once('Unbound by default. Duplicate keys use the first action.',
      'Click a key to bind; right-click to select mode; Escape clears. Duplicate keys use the first action.')
 once('Callback = function(key) Library.UI.CloseBind = key end})',

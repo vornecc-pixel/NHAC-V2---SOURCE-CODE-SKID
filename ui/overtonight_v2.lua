@@ -800,6 +800,21 @@ function Lib._group(colFrame, title, tabRec, order0)
 		btn.MouseButton1Click:Connect(function() if enabled() then Lib:Sound("toggle") obj:Set(not obj.Value) end end)
 		btn.MouseEnter:Connect(function() if enabled() then tw(lbl, 0.12, {TextColor3 = T().Accent3}) end end)
 		btn.MouseLeave:Connect(function() tw(lbl, 0.12, {TextColor3 = T().Text}) end)
+		local extTracked = false
+		function obj:AddKeybind(default, options)
+			options = options or {}
+			if not extTracked then
+				extTracked = true
+				local function updateWidth()
+					local reserved = math.max(0, ext.AbsoluteSize.X) + 6
+					lbl.Size = UDim2.new(1, -x - 17 - reserved, 1, 0)
+					btn.Size = UDim2.new(1, -reserved, 1, 0)
+				end
+				ext:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateWidth)
+				updateWidth()
+			end
+			return Lib._keybind(ext, default, options.Flag, options.Callback, {name = text, hidden = options.Hidden, noMode = options.NoMode, keyboardOnly = options.KeyboardOnly, onMode = options.OnMode})
+		end
 		if o.Key ~= nil then Lib._keybind(ext, o.Key, o.Flag and (o.Flag .. "_key"), o.OnKey, {name = text, obj = obj}) end
 		if o.Color then obj.ColorPicker = Lib._color(ext, o.Color, o.Flag and (o.Flag .. "_color"), o.OnColor, o.ColorAlpha) end
 		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end

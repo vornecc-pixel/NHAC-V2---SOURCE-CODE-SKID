@@ -4,6 +4,7 @@ return function(native, legacy)
     local bridge = {}
     local sequence = 0
     local featureBindings = {}
+    local toggleWidgets = {}
     local function nextFlag(o)
         if o.Flag then return o.Flag end
         sequence += 1
@@ -57,6 +58,8 @@ return function(native, legacy)
             local flag = nextFlag(o)
             local control = register(flag, {ConfigType = "toggle"})
             local widget = group:Toggle(o.Name or "Toggle", {Flag = flag, Value = o.Default == true, Callback = function(v) callback(o, v) end})
+            toggleWidgets[flag] = widget
+            function control:GetName() return o.Name or flag end
             function control:Get() return widget.Value end
             function control:Set(v) if type(v) == "boolean" and v ~= widget.Value then widget:Set(v) end end
             attachExtras(group, control, o.Name or "Toggle")
@@ -128,10 +131,14 @@ return function(native, legacy)
                     value = name == "" and "None" or name
                     callback(o, value)
                 end
-                binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, {
-                    Flag = flag, Hidden = true, NoMode = false, Callback = changed,
-                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end,
-                })
+                local options = {Flag = flag, Hidden = true, NoMode = false, Callback = changed,
+                    OnMode = function(mode) if binding.onMode then binding.onMode(mode) end end}
+                local target = toggleWidgets[flag:sub(13)]
+                if target and target.AddKeybind then
+                    binding.widget = target:AddKeybind(value == "None" and "" or value, options)
+                else
+                    binding.widget = group:Keybind(o.Name or "Key", value == "None" and "" or value, options)
+                end
                 function control:Get() return value end
                 function control:Set(v)
                     if type(v) ~= "string" then return end
@@ -205,8 +212,14 @@ return function(native, legacy)
                             local dest = options and type(options.Flag) == "string" and hotkeyTab(options.Flag)
                             local target
                             if dest then
-                                if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
-                                target = adapter.hotkeyGroups[dest]
+                                local key = options.Flag:match("^feature_key_mode_(.+)$") or options.Flag:match("^feature_key_(.+)$")
+                                if key and toggleWidgets[key] and toggleWidgets[key].AddKeybind then
+                                    if not adapter.inlineHotkeys then adapter.inlineHotkeys = bridge.section({}) end
+                                    target = adapter.inlineHotkeys
+                                else
+                                    if not adapter.hotkeyGroups[dest] then adapter.hotkeyGroups[dest] = bridge.section(getTab(dest):Group("Feature hotkeys", 2)) end
+                                    target = adapter.hotkeyGroups[dest]
+                                end
                             else
                                 if not original then original = bridge.section(getTab("Settings"):Group("Hotkey HUD", side)) end
                                 target = original

@@ -38,7 +38,7 @@ local group={}
 local function widget(name,opts)
  local w={Value=opts.Value, Alpha=1}; function w:Set(v,silent,alpha) self.Value=v; if alpha then self.Alpha=alpha end; if not silent and opts.Callback then opts.Callback(v,alpha) end end; controls[name]=w; return w
 end
-function group:Toggle(n,o) return widget(n,o) end
+function group:Toggle(n,o) local w=widget(n,o); function w:AddKeybind(default,opts) local b={default=default,options=opts,owner=self}; function b:SetMode(v) self.mode=v; if opts.OnMode then opts.OnMode(v) end end; controls[n .. ' key']=b; native._set[opts.Flag]=function(v) opts.Callback(v) end; return b end; return w end
 function group:Slider(n,o) return widget(n,o) end
 function group:Dropdown(n,items,o) local w=widget(n,o); w.items=items; return w end
 function group:Textbox(n,o) local w=widget(n,o); function w:Set(v) self.Value=v end; return w end
@@ -58,13 +58,15 @@ local list=section:List({Flag='player'}); list:AddValue('P'); list:Set('P'); ass
 local text=section:TextBox({Name='Text',Flag='text',Default='x',Callback=function(v) values.text=v end}); text:Set('hello'); assert(text:Get()=='hello' and values.text=='hello')
 local label=section:Label({Message='Color'}); local c=label:ColorPicker({Flag='col',Default=Color3.fromHSV(0,1,1),Callback=function(v) values.color=v end}); c:Set({.1,.2,.3,.4}); assert(c:Get().Transparency==.4 and values.color.h==.1)
 local key=label:Keybind({Flag='key',Default=Enum.KeyCode.J,Callback=function(v) values.key=v end}); key:Set('K'); assert(key:Get()=='K' and values.key==Enum.KeyCode.K)
-local hk=section:Dropdown({Name='Rapid fire key',Flag='feature_key_gun_rapid',Content={'None','J','K'},Default='None',Callback=function(v) values.hotkey=v end}); assert(hk:Get()=='None' and values.hotkey=='None' and not controls['Rapid fire key'].options.KeyboardOnly and controls['Rapid fire key'].default=='')
+local rapid=section:Toggle({Name='Rapid fire',Flag='gun_rapid'}); local hk=section:Dropdown({Name='Rapid fire key',Flag='feature_key_gun_rapid',Content={'None','J','K'},Default='None',Callback=function(v) values.hotkey=v end}); assert(hk:Get()=='None' and values.hotkey=='None' and not controls['Rapid fire key'].options.KeyboardOnly and controls['Rapid fire key'].default=='' and controls['Rapid fire key'].owner==controls['Rapid fire'])
 controls['Rapid fire key'].options.Callback('J'); assert(hk:Get()=='J' and values.hotkey=='J'); hk:Set('K'); assert(hk:Get()=='K' and values.hotkey=='K'); hk:Set('not-a-key'); assert(hk:Get()=='K'); hk:Set('None'); assert(hk:Get()=='None' and values.hotkey=='None')
 local mode=section:Dropdown({Name='Rapid fire key mode',Flag='feature_key_mode_gun_rapid',Content={'Toggle','Hold'},Default='Toggle',Callback=function(v) values.mode=v end}); assert(mode:Get()=='Toggle' and not controls['Rapid fire key mode']); mode:Set('Hold'); assert(values.mode=='Hold'); controls['Rapid fire key'].options.OnMode('Always'); assert(mode:Get()=='Always on' and values.mode=='Always on'); hk:Set('MB4'); assert(hk:Get()=='MB4' and values.hotkey=='MB4')
 local groups={}; local fakeWindow={Tab=function(_,name) return {Group=function(_,title) table.insert(groups,{name,title}); return group end} end}
 local w=bridge.window(fakeWindow); local combat=w:CreateTab({Name='Combat'}); local players=w:CreateTab({Name='Players'}); local visual=w:CreateTab({Name='Visuals'}); local misc=w:CreateTab({Name='Misc'}); local settings=w:CreateTab({Name='Settings'}); w:CreateTab({Name='Configs'})
 misc:Section({Name='Movement'}); assert(groups[#groups][1]=='Player Exploits'); players:Section({Name='Inventory viewer'}); assert(groups[#groups][1]=='ESP'); players:Section({Name='Inventory sorting'}); assert(groups[#groups][1]=='Misc'); visual:Section({Name='World'}); assert(groups[#groups][1]=='Misc')
-local routed=settings:Section({Name='Feature hotkeys'}); routed:Dropdown({Name='Fly key',Flag='feature_key_fly',Default='None'}); assert(groups[#groups][1]=='Player Exploits'); routed:Dropdown({Name='Aim key',Flag='feature_key_aim_enabled',Default='None'}); assert(groups[#groups][1]=='Combat'); routed:Dropdown({Name='ESP key',Flag='feature_key_esp',Default='None'}); assert(groups[#groups][1]=='ESP'); routed:Dropdown({Name='Pickup key',Flag='feature_key_pickup_aura',Default='None'}); assert(groups[#groups][1]=='Misc')
+local combatGroup=combat:Section({Name='Aim'}); combatGroup:Toggle({Name='Aim',Flag='aim_enabled'}); local movement=misc:Section({Name='Movement'}); movement:Toggle({Name='Fly',Flag='fly'}); local esp=visual:Section({Name='Player ESP'}); esp:Toggle({Name='ESP',Flag='esp'}); local pickup=misc:Section({Name='Item actions'}); pickup:Toggle({Name='Pickup',Flag='pickup_aura'})
+local routed=settings:Section({Name='Feature hotkeys'}); local count=#groups; routed:Dropdown({Name='Fly key',Flag='feature_key_fly',Default='None'}); routed:Dropdown({Name='Aim key',Flag='feature_key_aim_enabled',Default='None'}); routed:Dropdown({Name='ESP key',Flag='feature_key_esp',Default='None'}); routed:Dropdown({Name='Pickup key',Flag='feature_key_pickup_aura',Default='None'}); assert(#groups==count and controls['Fly key'].owner==controls.Fly and controls['Aim key'].owner==controls.Aim and controls['ESP key'].owner==controls.ESP and controls['Pickup key'].owner==controls.Pickup)
+local missing=routed:Dropdown({Name='Missing key',Flag='feature_key_missing',Default='None'}); assert(#groups==count+1 and groups[#groups][2]=='Feature hotkeys' and missing:Get()=='None')
 print('PASS staged UI adapter control semantics')
 '''
 with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
@@ -104,6 +106,58 @@ print('PASS native key capture, mouse input, mode selection and cancellation')
 '''
 with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
     f.write(prelude_keybind + '\n' + keybind_source + '\n' + post_keybind)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+
+# Exercise the actual toggle row construction without a Roblox GUI. In
+# particular, the full-row button must no longer overlap the inline key.
+toggle_source = ui[ui.index('\tfunction G:Toggle(text, o)'):ui.index('\n\tfunction G:Slider(text, o)', ui.index('\tfunction G:Toggle(text, o)'))]
+toggle_prelude = '''
+local function signal() local s={}; function s:Connect(fn) self.fn=fn end; function s:fire() if self.fn then self.fn() end end; return s end
+local made={}; local function new(cls,props)
+ local obj=props or {}; obj.ClassName=cls; obj.AbsoluteSize={X=0}; obj.MouseButton1Click=signal(); obj.MouseEnter=signal(); obj.MouseLeave=signal(); obj.changed=signal()
+ function obj:GetPropertyChangedSignal() return self.changed end; table.insert(made,obj); return obj
+end
+local function row() return {} end; local function reg() end; local function af() end; local function skin() end; local function corner() end; local function bind(f) f() end
+local function label(p) return new('TextLabel',p) end; local function tip() end; local function tw(o,_,p) for k,v in pairs(p) do o[k]=v end end
+local UDim2={new=function(a,b,c,d) return {a=a,b=b,c=c,d=d} end,fromOffset=function(a,b) return {a=a,b=b} end,fromScale=function(a,b) return {a=a,b=b} end}; local Vector2={new=function() return {} end}; local UDim={new=function() return {} end}
+local Enum={AutomaticSize={X='X'},TextTruncate={AtEnd='AtEnd'},TextXAlignment={Left='Left'},FillDirection={Horizontal='H'},HorizontalAlignment={Right='R'},VerticalAlignment={Center='C'},ApplyStrokeMode={Border='Border'}}
+local ColorSequence={new=function() return {} end}; local WHITE={}; local function T() return {Accent='accent',Accent2='accent2',Accent3='accent3',Line2='line'} end
+local Lib={Flags={},_set={},Sound=function() end}; local attached; function Lib._keybind(parent,default,flag,callback,ctx) attached={parent=parent,flag=flag,ctx=ctx}; return attached end
+local G={}
+'''
+toggle_post = '''
+local toggle=G:Toggle('Rapid fire',{Flag='rapid'}); local btn, lbl, ext
+for _,o in ipairs(made) do if o.ClassName=='TextButton' then btn=o elseif o.ClassName=='TextLabel' then lbl=o elseif o.AutomaticSize=='X' then ext=o end end
+local bind=toggle:AddKeybind('',{Flag='feature_key_rapid',Hidden=true,OnMode=function() end}); assert(bind.parent==ext and bind.flag=='feature_key_rapid')
+ext.AbsoluteSize.X=84; ext.changed:fire(); assert(btn.Size.b==-90 and lbl.Size.b==-107); assert(not toggle.Value); btn.MouseButton1Click:fire(); assert(toggle.Value)
+print('PASS inline key shares toggle row and reserves its own click area')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(toggle_prelude + '\n' + toggle_source + '\n' + toggle_post)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+
+build = (root / 'gamesense_overtonight_test.lua').read_text()
+start = build.index(';(function()\n    local names = {}\n    for flag, control in pairs(Library.Flags) do', build.index('Library:Init()\n;(function()'))
+end = build.index('\ndo local intro = getgenv().__OvertonightIntro;', start)
+finalize = build[start:end]
+finalize_test = '''
+local added={}; local state={featureHotkeys={byFlag={existing=true},register=function(name,flag) table.insert(added,{name,flag}) end}}
+local function toggle(name) return {ConfigType='toggle',GetName=function() return name end} end
+local Library={Flags={existing=toggle('Existing'),b=toggle('Bee'),a=toggle('Ay'),slider={GetName=function() return 'slider' end}}}
+''' + finalize + '''
+assert(#added==2 and added[1][1]=='Ay' and added[1][2]=='a' and added[2][2]=='b')
+print('PASS unregistered toggles get one deterministic binding')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(finalize_test)
     path = f.name
 try:
     subprocess.run([luau, path], check=True)

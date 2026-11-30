@@ -876,3 +876,21 @@ and local self chams are under ESP. Legacy HUD and notifications still use the
 old style. Mock tests cover routing, key capture and the feature binding engine;
 actual input delivery, popup placement, animations, GUI layout, config round
 trips, and compatibility with Real 3.2.2 remain unverified in Roblox.
+
+### Inline toggle bindings
+
+In the experimental OverTonight build, the feature hotkey labels are attached
+to the right side of their corresponding toggle rows instead of appearing in
+separate feature-hotkey sections. After UI construction, remaining flagged
+toggles also receive an inline binding, unbound by default. The prior feature
+key and mode flags are retained for config compatibility; newly exposed
+bindings use the same naming convention. Right-click the inline key for its
+mode; Escape clears it. The standalone hotkey HUD remains optional under
+Settings. The toggle button's clickable width excludes the inline binding.
+
+The hotkey engine now builds a first-match index lazily after bindings change
+instead of scanning all entries for every input, preserving duplicate-key
+ordering and Hold/Toggle/Always on behavior. Tests mock row layout and click
+regions, dynamic registration, key selection, flags, and the hotkey engine.
+Actual placement, hit testing, side-button input and configuration restoration
+still require testing in Roblox/Real 3.2.2; no FPS gain has been measured.
