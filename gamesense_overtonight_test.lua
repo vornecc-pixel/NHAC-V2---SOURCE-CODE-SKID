@@ -11890,7 +11890,7 @@ end
 -- Backtrack-inspired health-bar presentation, opt-in except the existing background.
 do
     local health = {animate = false, duration = 0.2, background = true, backgroundColor = Color3.new(0, 0, 0), outline = false,
-        outlineColor = Color3.fromRGB(100, 100, 100), middleEnabled = false, middleColor = Color3.fromRGB(255, 255, 0), position = "Left", glowColorEnabled = false, glowColor = Color3.new(1, 1, 1)}
+        outlineColor = Color3.fromRGB(100, 100, 100), middleEnabled = false, middleColor = Color3.fromRGB(255, 255, 0), position = "Left", glowColorEnabled = false, glowColor = Color3.new(1, 1, 1), curve = false, easing = "Circular", direction = "InOut"}
     state.healthOptions = health
     function health.ratio(shapes, character, target, now)
         local cache = shapes.healthAnimation
@@ -11899,7 +11899,8 @@ do
             return target
         end
         local progress = math.clamp((now - cache.start) / math.max(health.duration, 0.01), 0, 1)
-        local current = cache.from + (cache.target - cache.from) * progress
+        local eased = health.curve and TweenService:GetValue(progress, Enum.EasingStyle[health.easing], Enum.EasingDirection[health.direction]) or progress
+        local current = cache.from + (cache.target - cache.from) * eased
         if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now
         elseif progress >= 1 then cache.preview = false end
         return current
@@ -11933,6 +11934,9 @@ do
     end
     visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
     visual:Slider({Name = "Health animation duration", Flag = "esp_health_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) health.duration = v end})
+    visual:Toggle({Name = "Custom health animation curve", Flag = "esp_health_curve", Callback = function(v) health.curve = v end})
+    visual:Dropdown({Name = "Health animation easing", Flag = "esp_health_curve_style", Content = {"Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Circular", Callback = function(v) health.easing = v end})
+    visual:Dropdown({Name = "Health animation direction", Flag = "esp_health_curve_direction", Content = {"In", "Out", "InOut"}, Default = "InOut", Callback = function(v) health.direction = v end})
     visual:Toggle({Name = "Health bar background", Flag = "esp_health_background", Default = true, Callback = function(v) health.background = v end})
     visual:Label({Message = "Health background color"}):ColorPicker({Flag = "esp_health_background_color", Default = health.backgroundColor, Callback = function(v) health.backgroundColor = v end})
     visual:Toggle({Name = "Health bar outline", Flag = "esp_health_bar_outline", Callback = function(v) health.outline = v end})
@@ -15271,7 +15275,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)

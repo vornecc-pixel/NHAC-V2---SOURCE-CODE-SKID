@@ -1656,10 +1656,17 @@ local function color(value) return {value=value,Lerp=function(self,other,t) retu
 local Color3={new=function() return color(0) end,fromRGB=function(r,g,b) return color((r+g+b)/255) end}; local controls={}; local state={espHealthThickness=2}
 local playerShapes={}; local visual={Button=function(_,o) controls[o.Name]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 local created={}; local function drawing(kind,props) table.insert(created,props); return props end
+local Enum={EasingStyle={Circular='circular',Quad='quad'},EasingDirection={InOut='inout',In='in'}}; local received
+local TweenService={GetValue=function(_,p,style,direction) received={style,direction}; return p*p end}
 ''', fragment('-- Backtrack-inspired health-bar presentation', '-- Player material chams'), '''
 local health=state.healthOptions; local shapes={healthBack={From='top',To='bottom'}}; local char={}; assert(health.ratio(shapes,char,1,0)==1)
 controls.esp_health_animate(true); assert(health.ratio(shapes,char,0,1)==1); assert(math.abs(health.ratio(shapes,char,0,1.1)-0.5)<0.001); assert(health.ratio(shapes,char,0,1.3)==0)
 assert(health.ratio(shapes,{},0.7,1.4)==0.7); controls.esp_health_animate(false); assert(health.ratio(shapes,char,0.3,2)==0.3)
+controls.esp_health_curve(true); controls.esp_health_curve_style('Quad'); controls.esp_health_curve_direction('In'); controls.esp_health_animate(true)
+local curved={}; assert(health.ratio(curved,char,1,3)==1); assert(health.ratio(curved,char,0,3)==1)
+assert(math.abs(health.ratio(curved,char,0,3.1)-0.75)<0.001 and received[1]=='quad' and received[2]=='in')
+assert(math.abs(health.ratio(curved,char,0.5,3.1)-0.75)<0.001); assert(math.abs(health.ratio(curved,char,0.5,3.2)-0.6875)<0.001)
+controls.esp_health_curve(false); controls.esp_health_animate(false)
 local low,mid,high=color(0),color(0.8),color(1); controls.esp_health_middle_color(mid); controls.esp_health_middle(true); assert(health.color(low,high,0.5).value==0.8)
 controls.esp_health_bar_outline(true); health.updateOutline(shapes,true); assert(#created==1 and created[1].Visible and created[1].From=='top' and created[1].Thickness==6)
 controls.esp_health_bar_outline(false); health.updateOutline(shapes,true); assert(not created[1].Visible); controls.esp_health_background(false); assert(not health.background)
@@ -2273,16 +2280,16 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag}}
+local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and hudDrag.value and not hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and hudDrag.value and not hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''

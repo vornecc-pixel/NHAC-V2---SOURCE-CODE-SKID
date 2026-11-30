@@ -1133,3 +1133,6 @@ The picker now retains the supplied logo and uses a black/purple halo, tier card
 
 ### Incremental watermark and HUD snapping comparison
 The watermark now averages frame intervals instead of using the instantaneous reciprocal of one frame, inspired by Backtrack's interval-based FPS counter; existing watermark controls remain V1 and inherited by V2/V3. Tomboy also has a draggable watermark. The existing V2 opt-in HUD snap now includes the target panel (V3 inherits it), after the same 0.75-second threshold used for shared panels. No snap ghost, menu resizing, or watermark snapping is included. Actual FPS display, dragging and viewport/inset behavior require Roblox testing; this is not a complete source comparison.
+
+### Incremental ESP health-bar comparison
+Backtrack supplies easing style and direction for its category-specific animated health bars; the inspected Pin.Reta and Tomboy drawing paths instead calculate the current fraction for segmented bars. V2 retains existing linear health animation; V3 adds an opt-in easing curve with direction and several built-in styles. V1 retains basic ESP. The merged controls are shared for player/NPC rendering and are not a full Backtrack implementation. Mocks cover interpolation, interruption and tier gating; live rendering is not verified. Further source features and tier assignments remain under review.
