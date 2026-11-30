@@ -15153,6 +15153,67 @@ local function createHudPanel(title, x, y, onMove)
     end, title .. " drag end")
     return frame, header, text, scroll
 end
+-- Backtrack's session-data panel adapted to the existing shared HUD. Values
+-- are replicated lifetime statistics, not newly measured session-only kills.
+;(function()
+    local ok, err = pcall(function()
+        local session = {enabled = false, fields = {"K/D", "Kills", "Deaths"}, x = 20, y = 70, last = -math.huge}
+        state.sessionData = session
+        local section = Misc:Section({Name = "Session data", Side = "Right", Fill = false})
+        session.panel, session.header, session.text = createHudPanel("Session data", session.x, session.y, function(x, y) session.x, session.y = x, y end)
+        session.panel.Size = UDim2.fromOffset(220, 155)
+        function session.timeText(value)
+            if type(value) ~= "number" or value ~= value or value < 0 or value >= math.huge then return "--" end
+            local seconds = math.floor(value * 60) % 86400
+            return string.format("%02d:%02d:%02d", math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
+        end
+        function session.update(now)
+            session.panel.Visible = session.enabled
+            if not session.enabled or now - session.last < 1 then return end
+            session.last = now
+            session.panel.Position = UDim2.fromOffset(session.x, session.y)
+            local selected = {}; for _, value in ipairs(session.fields or {}) do selected[value] = true end
+            local values = {}
+            if selected["Player count"] then values["Player count"] = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers) end
+            if selected["Server time"] or selected.Weather then
+                local weather = Lighting:FindFirstChild("WeatherStatus")
+                local minutes = weather and weather:FindFirstChild("MinutesAfterMidnight")
+                values["Server time"] = minutes and minutes:IsA("NumberValue") and session.timeText(minutes.Value) or "--"
+                local value = weather and weather:GetAttribute("Weather")
+                values.Weather = (type(value) == "string" and value ~= "") and value or "--"
+            end
+            if selected["K/D"] or selected.Kills or selected.Deaths then
+                local data = ReplicatedStorage:FindFirstChild("Players")
+                data = data and data:FindFirstChild(Client.Name)
+                local status = data and data:FindFirstChild("Status")
+                local journey = status and status:FindFirstChild("Journey")
+                local statistics = journey and journey:FindFirstChild("Statistics")
+                local function number(key)
+                    local value = statistics and tonumber(statistics:GetAttribute(key))
+                    if value and value == value and value >= 0 and value <= 1000000000 then return math.floor(value) end
+                end
+                local kills, deaths = number("K_PVP"), number("D_PVP")
+                values.Kills, values.Deaths = kills and tostring(kills) or "--", deaths and tostring(deaths) or "--"
+                values["K/D"] = kills and deaths and string.format("%.2f", kills / math.max(1, deaths)) or "--"
+            end
+            local lines = {}
+            for _, name in ipairs({"Player count", "Server time", "Weather", "K/D", "Kills", "Deaths"}) do
+                if selected[name] then table.insert(lines, name .. ": " .. (values[name] or "--")) end
+            end
+            session.text.Text = #lines > 0 and table.concat(lines, "\n") or "No fields selected"
+        end
+        section:Toggle({Name = "Show session data", Flag = "session_data", Callback = function(v) session.enabled = v; session.last = -math.huge; session.update(os.clock()) end})
+        section:MultiBox({Name = "Session data fields", Flag = "session_fields", Content = {"Player count", "Server time", "Weather", "K/D", "Kills", "Deaths"}, Default = {"K/D", "Kills", "Deaths"}, Callback = function(v) session.fields = v; session.last = -math.huge end})
+        section:Label({Message = "Kills and deaths are replicated lifetime totals, not session-only."})
+        Library:Connection(RunService.Heartbeat, function() if session.enabled then session.update(os.clock()) end end, "session data HUD")
+    end)
+    if not ok then
+        local session = state.sessionData
+        if session and session.panel then pcall(function() session.panel:Destroy() end) end
+        state.sessionData = nil
+        warn("[OV-X] Session data setup: " .. tostring(err))
+    end
+end)()
 -- Backtrack's look indicator uses a horizontal dot product; this is an
 -- observation of replicated facing, not proof that someone is aiming at you.
 do
@@ -16100,7 +16161,7 @@ end)()
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
     local v3 = {"esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
     local basic = {
@@ -16390,6 +16451,7 @@ Library.Unload = function(self)
     if state.worldEsp then for model in pairs(state.worldEsp.icons) do state.worldEsp.clearIcon(model) end end
     inventoryPanel:Destroy()
     finderPanel:Destroy()
+    if state.sessionData and state.sessionData.panel then state.sessionData.panel:Destroy(); state.sessionData = nil end
     if state.lookIndicator then state.lookIndicator.panel:Destroy() end
     if targetCircle then pcall(function() targetCircle:Remove() end) end
     if targeting.fovStyle then targeting.fovStyle.clear() end

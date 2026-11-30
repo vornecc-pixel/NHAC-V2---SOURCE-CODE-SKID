@@ -2386,7 +2386,7 @@ local Library={UI={ScreenGUI={},NewFont='font'},Theme={Default={Accent='purple'}
 function Library:AddTheme() end
 function Library:Connection(signal,fn) signal.fn=fn end
 local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
-''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('local function createHudPanel(title, x, y, onMove)', "-- Backtrack's look indicator uses a horizontal dot product"), '''
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('local function createHudPanel(title, x, y, onMove)', "-- Backtrack's session-data panel adapted"), '''
 local moved={}; local frame,header=createHudPanel('Test',0,0,function(x,y) table.insert(moved,{x,y}) end)
 header.InputBegan.fn({UserInputType='down',Position=vec(0,0)})
 UserInputService.InputChanged.fn({UserInputType='move',Position=vec(10,0)}); assert(#moved==1 and moved[1][1]==16)
@@ -2769,3 +2769,32 @@ local objects={}; local ctx={clone=r6,botColor='npc',object=function(k) objects[
 registered.skeleton(ctx,{espSkeleton=true}); assert(objects['1'].Visible and objects['5'].Visible and objects['5'].BackgroundColor3=='npc' and math.abs(objects['5'].BackgroundTransparency-0.3)<0.0001 and not objects['6'])
 ctx.clone=r15; ctx.botColor=nil; registered.skeleton(ctx,{espSkeleton=true}); assert(objects['14'].Visible and objects['14'].BackgroundColor3=='player')
 ''')
+
+run('Backtrack session data fields and missing replication', r"""
+local state={}; local controls={}; local section={}
+function section:Toggle(o) controls[o.Flag]=o.Callback end
+function section:MultiBox(o) controls[o.Flag]=o.Callback end
+function section:Label() end
+local Misc={Section=function() return section end}
+local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end
+local UDim2={fromOffset=function(x,y) return {x,y} end}
+local function obj(children,attrs,cls,value)
+ local o={children=children or {},attrs=attrs or {},cls=cls,Value=value}
+ function o:FindFirstChild(k) return self.children[k] end
+ function o:GetAttribute(k) return self.attrs[k] end
+ function o:IsA(k) return self.cls==k end
+ return o
+end
+local stats=obj(nil,{K_PVP=8,D_PVP=2}); local data=obj({Status=obj({Journey=obj({Statistics=stats})})})
+local ReplicatedStorage=obj({Players=obj({Me=data})}); local Client={Name='Me'}
+local Lighting=obj({WeatherStatus=obj({MinutesAfterMidnight=obj(nil,nil,'NumberValue',90.5)},{Weather='Rain'})})
+local Players={MaxPlayers=40,GetPlayers=function() return {1,2} end}; local RunService={Heartbeat={}}
+local callback; local Library={Connection=function(_,_,fn) callback=fn end}; local os={clock=function() return 10 end}; local warn=function(e) error(e) end
+""", fragment("-- Backtrack's session-data panel adapted", "-- Backtrack's look indicator uses a horizontal dot product"), r"""
+controls.session_fields({'Player count','Server time','Weather','K/D','Kills','Deaths'}); controls.session_data(true)
+assert(panel.Visible and text.Text:find('Player count: 2/40',1,true) and text.Text:find('Server time: 01:30:30',1,true) and text.Text:find('K/D: 4.00',1,true))
+ReplicatedStorage.children={}; Lighting.children={}; state.sessionData.last=-math.huge; callback()
+assert(text.Text:find('Kills: --',1,true) and text.Text:find('Weather: --',1,true))
+controls.session_data(false); assert(not panel.Visible)
+assert(state.sessionData.timeText(-1)=='--' and state.sessionData.timeText(1440)=='00:00:00')
+""")

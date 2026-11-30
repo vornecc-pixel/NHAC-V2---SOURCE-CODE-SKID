@@ -164,7 +164,7 @@ Pin.Reta,pin.reta.txt,3238,AddColorPicker,Border,inv_border_color,no exact candi
 Pin.Reta,pin.reta.txt,3239,AddColorPicker,Accent,inv_accent_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3240,AddColorPicker,Glow,inv_glow_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3242,AddSlider,Glow Intensity,inv_glow_intensity,no exact candidate,
-Pin.Reta,pin.reta.txt,3263,AddDropdown,Items to Find,inv_item_finder,same name candidate,Items to find [finder_items] (line 15486)
+Pin.Reta,pin.reta.txt,3263,AddDropdown,Items to Find,inv_item_finder,same name candidate,Items to find [finder_items] (line 15547)
 Pin.Reta,pin.reta.txt,3264,AddToggle,Enable Item Finder,inv_finder_enabled,no exact candidate,
 Pin.Reta,pin.reta.txt,3267,AddSlider,neon glow size,inv_finder_glow_size,no exact candidate,
 Pin.Reta,pin.reta.txt,3270,AddColorPicker,neon glow color,inv_finder_glow_color,no exact candidate,
@@ -262,7 +262,7 @@ Backtrack,backtrack_v1.7c.txt,2478,dropdown,Tweening Direction,tweening_directio
 Backtrack,backtrack_v1.7c.txt,2488,slider,Tweening Time,tweening_time,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2501,toggle,Pointer Design,pointer_design,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2525,toggle,Keybind List,keybind_list,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2535,toggle,Watermark,watermark,same flag candidate,Watermark [watermark] (line 15576)
+Backtrack,backtrack_v1.7c.txt,2535,toggle,Watermark,watermark,same flag candidate,Watermark [watermark] (line 15637)
 Backtrack,backtrack_v1.7c.txt,2544,dropdown,Watermark Elements,watermark_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2569,textbox,Custom Watermark,custom_watermark,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2606,toggle,UI Management,ui_mangement,no exact candidate,
@@ -270,12 +270,12 @@ Backtrack,backtrack_v1.7c.txt,2617,toggle,Aero Snap,aero_snap,no exact candidate
 Backtrack,backtrack_v1.7c.txt,2629,dropdown,Click Sound Style,click_style,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2639,slider,Click Sound Volume,click_volume,same name candidate,Click sound volume [ui_sound_volume] (line 13840)
 Backtrack,backtrack_v1.7c.txt,2651,slider,Animation Frequency,animation_frequency,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2665,slider,Animation Speed,animation_speed,same flag candidate,Animation speed [animation_speed] (line 15573)
-Backtrack,backtrack_v1.7c.txt,2678,slider,Blur Size,menu_blur_size,same flag candidate,Menu blur size [menu_blur_size] (line 15564)
+Backtrack,backtrack_v1.7c.txt,2665,slider,Animation Speed,animation_speed,same flag candidate,Animation speed [animation_speed] (line 15634)
+Backtrack,backtrack_v1.7c.txt,2678,slider,Blur Size,menu_blur_size,same flag candidate,Menu blur size [menu_blur_size] (line 15625)
 Backtrack,backtrack_v1.7c.txt,2692,slider,FPS Cap,fps_cap,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2707,button,Copy JobId,,same name candidate,Copy JobId [] (line 15606)
-Backtrack,backtrack_v1.7c.txt,2714,button,Copy PlaceId,,same name candidate,Copy PlaceId [] (line 15607)
-Backtrack,backtrack_v1.7c.txt,2721,button,Copy Join Script,,same name candidate,Copy join script [] (line 15608)
+Backtrack,backtrack_v1.7c.txt,2707,button,Copy JobId,,same name candidate,Copy JobId [] (line 15667)
+Backtrack,backtrack_v1.7c.txt,2714,button,Copy PlaceId,,same name candidate,Copy PlaceId [] (line 15668)
+Backtrack,backtrack_v1.7c.txt,2721,button,Copy Join Script,,same name candidate,Copy join script [] (line 15669)
 Backtrack,backtrack_v1.7c.txt,2730,button,Test Notification,,same name candidate,Test notification [] (line 14740)
 Backtrack,backtrack_v1.7c.txt,2743,button,Test Flashing Notification,,same name candidate,Test flashing notification [] (line 14744)
 Backtrack,backtrack_v1.7c.txt,2758,button,Rejoin Server,,no exact candidate,
@@ -286,7 +286,7 @@ Backtrack,backtrack_v1.7c.txt,2830,button,Load,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2857,button,Save,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2881,button,Refresh Configurations,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2903,button,Unload Configuration,,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2924,button,Unload,,same name candidate,Unload [] (line 15611)
+Backtrack,backtrack_v1.7c.txt,2924,button,Unload,,same name candidate,Unload [] (line 15672)
 Backtrack,backtrack_v1.7c.txt,2961,dropdown,Priority,PLAYERLIST_DROPDOWN,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2987,button,Clear Output,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,4209,slider,Override Value,,no exact candidate,
@@ -730,11 +730,11 @@ Backtrack,backtrack_v1.7c.txt,20621,toggle,Enable Removals,screen_removals,no ex
 Backtrack,backtrack_v1.7c.txt,20630,dropdown,Removals,remove_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20643,toggle,Override Whiz Volume,override_whiz,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20652,slider,,whiz_volume,same flag candidate,Bullet whiz volume [whiz_volume] (line 13372)
-Backtrack,backtrack_v1.7c.txt,20667,toggle,Look Indicator,look_indicator,same flag candidate,Show look indicator [look_indicator] (line 15214)
-Backtrack,backtrack_v1.7c.txt,20673,colorpicker,Text Color,look_text_color,same flag candidate,look_text_color [look_text_color] (line 15216)
-Backtrack,backtrack_v1.7c.txt,20680,colorpicker,Outline Color,look_outline_color,same flag candidate,look_outline_color [look_outline_color] (line 15217)
-Backtrack,backtrack_v1.7c.txt,20689,slider,Threshold,look_threshold,same flag candidate,Facing threshold [look_threshold] (line 15215)
-Backtrack,backtrack_v1.7c.txt,20702,toggle,Session Data,session_data,no exact candidate,
+Backtrack,backtrack_v1.7c.txt,20667,toggle,Look Indicator,look_indicator,same flag candidate,Show look indicator [look_indicator] (line 15275)
+Backtrack,backtrack_v1.7c.txt,20673,colorpicker,Text Color,look_text_color,same flag candidate,look_text_color [look_text_color] (line 15277)
+Backtrack,backtrack_v1.7c.txt,20680,colorpicker,Outline Color,look_outline_color,same flag candidate,look_outline_color [look_outline_color] (line 15278)
+Backtrack,backtrack_v1.7c.txt,20689,slider,Threshold,look_threshold,same flag candidate,Facing threshold [look_threshold] (line 15276)
+Backtrack,backtrack_v1.7c.txt,20702,toggle,Session Data,session_data,same flag candidate,Show session data [session_data] (line 15205)
 Backtrack,backtrack_v1.7c.txt,20708,keybind,Session Data,session_data_bind,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20716,dropdown,Data Elements,data_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20737,toggle,Spoof Client Data,spoof_client_data,no exact candidate,
@@ -781,8 +781,8 @@ Backtrack,backtrack_v1.7c.txt,21174,slider,Notification Volume,supply_volume,sam
 Backtrack,backtrack_v1.7c.txt,21186,toggle,Flashing Notifications,notification_flashing,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21194,slider,Notification Duration,notification_duration,same name candidate,Notification duration [notify_duration] (line 14708)
 Tomboy,tomboy_hook_2.txt,5184,Button,Rejoin,,no exact candidate,
-Tomboy,tomboy_hook_2.txt,5188,Button,Unload,,same name candidate,Unload [] (line 15611)
-Tomboy,tomboy_hook_2.txt,5195,Toggle,Watermark,Watermark,same flag candidate,Watermark [watermark] (line 15576)
+Tomboy,tomboy_hook_2.txt,5188,Button,Unload,,same name candidate,Unload [] (line 15672)
+Tomboy,tomboy_hook_2.txt,5195,Toggle,Watermark,Watermark,same flag candidate,Watermark [watermark] (line 15637)
 Tomboy,tomboy_hook_2.txt,5204,Toggle,Keybind List,Keybind list,no exact candidate,
 Tomboy,tomboy_hook_2.txt,5213,Toggle,Moderator List,Moderator list,no exact candidate,
 Tomboy,tomboy_hook_2.txt,5224,Keybind,Menu Keybind,MenuKeybind,no exact candidate,
@@ -914,7 +914,7 @@ Tomboy,tomboy_hook_2.txt,7783,Toggle,Show Value,inv_value,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7784,Toggle,Check Corpse,inv_corpse,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7785,Toggle,Enable Dragging,inv_drag,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7786,Slider,Size,inv_scale,no exact candidate,
-Tomboy,tomboy_hook_2.txt,7803,Dropdown,Items To Find,inv_finder_item,same name candidate,Items to find [finder_items] (line 15486)
+Tomboy,tomboy_hook_2.txt,7803,Dropdown,Items To Find,inv_finder_item,same name candidate,Items to find [finder_items] (line 15547)
 Tomboy,tomboy_hook_2.txt,7804,Toggle,Enable Item Finder,inv_finder_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7804,Colorpicker,,inv_finder_col,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7805,Slider,Glow Size,inv_finder_glow,no exact candidate,
