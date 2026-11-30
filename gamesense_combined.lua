@@ -2427,6 +2427,21 @@ do -- Library
         return Keybind
     end
     --
+    -- Close an open dropdown on an outside click, including a click on its
+    -- anchor when a misplaced popup overlaps it. Do not consume the click.
+    function Library:OVXDismissPopupsAt(point)
+        local function contains(gui)
+            if not gui or not gui.Parent then return false end
+            local p, size = gui.AbsolutePosition, gui.AbsoluteSize
+            return point.X >= p.X and point.X < p.X + size.X and point.Y >= p.Y and point.Y < p.Y + size.Y
+        end
+        for _, popup in ipairs(self.Popups) do
+            if popup.Open and popup.OVXAnchor and popup.OVXPopup then
+                local onAnchor, onPopup = contains(popup.OVXAnchor), contains(popup.OVXPopup)
+                if not onPopup and not onAnchor or (onAnchor and onPopup) then popup:Toggle(true) end
+            end
+        end
+    end
     function Library:MultiBox(Options)
         Options = Library:Validate({
             Default = "None",
@@ -2611,6 +2626,7 @@ do -- Library
             Parent = MultiBoxMainOutline
         })
         --
+        MultiBox.OVXAnchor, MultiBox.OVXPopup = MultiBoxOutline_5, MultiBoxMainOutline
         MultiBoxMainOutline.BackgroundTransparency = 1
         MultiBoxMain.BackgroundTransparency = 1
         --
@@ -3151,6 +3167,7 @@ do -- Library
             Parent = DropdownMainOutline
         })
         --
+        Dropdown.OVXAnchor, Dropdown.OVXPopup = DropdownOutline_5, DropdownMainOutline
         DropdownMainOutline.BackgroundTransparency = 1
         DropdownMain.BackgroundTransparency = 1
         --
@@ -7835,6 +7852,13 @@ end
 -- Standalone integration: this file does not load either supplied script remotely.
 do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OV-X interface...", 0.35) end end
 local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
+Library:Connection(UserInputService.InputBegan, function(input)
+    if input.KeyCode == Enum.KeyCode.Escape then
+        for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1 and Library.OVXDismissPopupsAt then
+        Library:OVXDismissPopupsAt(UserInputService:GetMouseLocation())
+    end
+end, "dismiss dropdowns on outside click")
 do local intro = getgenv().__OvertonightIntro; if intro and intro.bindLogo then pcall(intro.bindLogo, Library) end end
 -- Keep the cursor above the menu in its own ScreenGui, as in the supplied UI.
 -- If Roblox cannot load the asset, retain the system pointer instead of hiding it.
@@ -14433,15 +14457,14 @@ do
         return name
     end
     function filters.appendAttachments(rows, folder, depth, category, itemList)
-        if not folder or depth > 6 or #rows >= 200 then return end
+        if not folder or depth > 32 then return end
         for _, attachment in ipairs(filters.children(folder)) do
-            if #rows >= 200 then break end
             if attachment:IsA("ObjectValue") then
                 local name = attachment.Value and attachment.Value.Name or attachment.Name
                 local ref = itemList and itemList:FindFirstChild(name)
                 local props = ref and ref:FindFirstChild("ItemProperties")
                 local title = filters.displayName(name, props)
-                table.insert(rows, {text = string.rep("  ", depth) .. "↳ " .. title, category = category, role = "attachment"})
+                table.insert(rows, {text = string.rep("  ", depth) .. "> " .. title, category = category, role = "attachment"})
                 filters.appendAttachments(rows, attachment:FindFirstChild("Attachments"), depth + 1, category, itemList)
             end
         end
@@ -14650,7 +14673,16 @@ inventorySection:Slider({Name = "Icons per row", Flag = "inventory_columns", Min
 inventorySection:Slider({Name = "Maximum icon rows", Flag = "inventory_rows", Min = 1, Max = 6, Default = 4, Callback = function(v) state.inventoryRows = v end})
 local inventoryLayout = Instance.new("UIGridLayout")
 inventoryLayout.SortOrder, inventoryLayout.CellSize, inventoryLayout.CellPadding, inventoryLayout.Parent = Enum.SortOrder.LayoutOrder, UDim2.fromOffset(40, 40), UDim2.fromOffset(3, 3), inventoryScroll
-inventoryScroll.AutomaticCanvasSize, inventoryScroll.ScrollingEnabled, inventoryScroll.ScrollBarThickness = Enum.AutomaticSize.None, false, 0
+inventoryScroll.AutomaticCanvasSize, inventoryScroll.ScrollingEnabled, inventoryScroll.ScrollBarThickness = Enum.AutomaticSize.None, true, 4
+inventoryScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+inventoryScroll.Size = UDim2.new(1, -12, 1, -58)
+inventoryHeader.TextTruncate = Enum.TextTruncate.AtEnd
+local inventoryHint = Instance.new("TextLabel")
+inventoryHint.Name, inventoryHint.BackgroundTransparency = "InventoryItemHint", 1
+inventoryHint.Position, inventoryHint.Size = UDim2.new(0, 8, 1, -20), UDim2.new(1, -16, 0, 16)
+inventoryHint.Text, inventoryHint.TextSize, inventoryHint.FontFace = "Hover an item for its name", 12, Library.UI.NewFont
+inventoryHint.TextColor3, inventoryHint.TextXAlignment, inventoryHint.TextTruncate = Color3.fromRGB(185, 185, 185), Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
+inventoryHint.ZIndex, inventoryHint.Parent = 103, inventoryScroll.Parent
 inventoryText.Parent = inventoryScroll.Parent
 inventoryText.Position = UDim2.fromOffset(8, 31)
 local inventoryRows = {}
@@ -14659,7 +14691,7 @@ local function renderInventoryRows(items, message)
     inventoryText.Text = message or ""
     local shown = 0
     for _, item in ipairs(items) do
-        if item.role ~= "section" and shown < state.inventoryColumns * state.inventoryRows then
+        if item.role ~= "section" then
         shown += 1
         local index = shown
         local row = inventoryRows[index]
@@ -14673,20 +14705,40 @@ local function renderInventoryRows(items, message)
             local label = Instance.new("TextLabel")
             label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(2, 2), UDim2.new(1, -4, 1, -4), 1
             label.FontFace, label.TextSize, label.TextColor3 = Library.UI.NewFont, 13, Color3.fromRGB(220, 220, 220)
-            label.TextXAlignment, label.TextTruncate, label.ZIndex, label.Parent = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 104, frame
+            label.TextXAlignment, label.TextWrapped, label.TextScaled, label.ZIndex, label.Parent = Enum.TextXAlignment.Center, true, true, 104, frame
             label.RichText = true
-            row = {frame = frame, icon = icon, label = label}
+            local textLimit = Instance.new("UITextSizeConstraint")
+            textLimit.MinTextSize, textLimit.MaxTextSize, textLimit.Parent = 8, 12, label
+            local amount = Instance.new("TextLabel")
+            amount.Size, amount.Position, amount.BackgroundTransparency = UDim2.new(1, -4, 0, 14), UDim2.new(0, 2, 1, -15), 1
+            amount.TextXAlignment, amount.TextSize, amount.FontFace = Enum.TextXAlignment.Right, 12, Library.UI.NewFont
+            amount.TextColor3, amount.TextStrokeTransparency, amount.ZIndex, amount.Parent = Color3.new(1, 1, 1), 0, 105, frame
+            row = {frame = frame, icon = icon, label = label, amount = amount}
+            Library:Connection(frame.MouseEnter, function() inventoryHint.Text = row.hint or "" end, "inventory item hover")
+            Library:Connection(frame.MouseLeave, function() inventoryHint.Text = "Hover an item for its name" end, "inventory item hover end")
             inventoryRows[index] = row
         end
         row.frame.LayoutOrder, row.frame.Visible = index, true
         local colors = state.inventoryFilters
         row.icon.Image = item.icon or ""
-        row.label.Visible = row.icon.Image == ""
+        row.label.Visible = row.icon.Image == "" or not row.icon.IsLoaded
         row.label.Text = colors.renderText(item)
+        row.hint = item.text or item.displayName or ""
+        local amount = item.totalAmount or item.amount or 1
+        row.amount.Text, row.amount.Visible = amount > 1 and ("x" .. tostring(amount)) or "", amount > 1 and not row.label.Visible
         row.label.TextColor3 = item.role == "section" and colors.sectionColor or (item.role == "attachment" and colors.attachmentColor or colors.itemColor)
         end
     end
     for index = shown + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
+    local gridRows = math.ceil(shown / math.max(1, state.inventoryColumns))
+    local padding = 3 * state.inventorySpacing
+    local canvasHeight = gridRows > 0 and gridRows * 40 + (gridRows - 1) * padding or 0
+    inventoryScroll.CanvasSize = UDim2.fromOffset(0, canvasHeight)
+    -- CanvasPosition and CanvasSize are unscaled offsets; AbsoluteSize is
+    -- screen-scaled when the inventory UIScale is not one.
+    local visibleHeight = state.inventoryRows * (40 + padding)
+    local maxY = math.max(0, canvasHeight - visibleHeight)
+    if inventoryScroll.CanvasPosition.Y > maxY then inventoryScroll.CanvasPosition = Vector2.new(0, maxY) end
 end
 
 -- Pin.Reta targets the current aim target, falling back to the closest
@@ -14711,7 +14763,7 @@ local function nearestInventoryCharacter(camera, wantCorpse)
     end
     return best
 end
-local lastInventoryUpdate = 0
+local lastInventoryUpdate, lastInventoryCharacter = 0, nil
 Library:Connection(RunService.Heartbeat, function()
     inventoryPanel.Visible = state.inventory
     if not state.inventory or os.clock() - lastInventoryUpdate < (state.performance and state.performance.interval("inventory", state.inventoryDelay) or state.inventoryDelay) then return end
@@ -14720,7 +14772,7 @@ Library:Connection(RunService.Heartbeat, function()
     state.inventoryScaleObject.Scale = state.inventoryScale
     inventoryLayout.CellPadding = UDim2.fromOffset(3 * state.inventorySpacing, 3 * state.inventorySpacing)
     inventoryLayout.FillDirectionMaxCells = state.inventoryColumns
-    inventoryPanel.Size = UDim2.fromOffset(16 + state.inventoryColumns * (40 + 3 * state.inventorySpacing), 38 + state.inventoryRows * (40 + 3 * state.inventorySpacing))
+    inventoryPanel.Size = UDim2.fromOffset(16 + state.inventoryColumns * (40 + 3 * state.inventorySpacing), 60 + state.inventoryRows * (40 + 3 * state.inventorySpacing))
     local camera = Workspace.CurrentCamera
     if not camera then inventoryHeader.Text = "Inventory"; renderInventoryRows({}, "Waiting for camera"); return end
     local character, player
@@ -14734,6 +14786,11 @@ Library:Connection(RunService.Heartbeat, function()
         character = target and target.Parent
         player = character and Players:GetPlayerFromCharacter(character)
         if not player then character = nearestInventoryCharacter(camera, false); player = character and Players:GetPlayerFromCharacter(character) end
+    end
+    if character ~= lastInventoryCharacter then
+        lastInventoryCharacter = character
+        inventoryScroll.CanvasPosition = Vector2.new(0, 0)
+        inventoryHint.Text = "Hover an item for its name"
     end
     if not character and not player then
         inventoryHeader.Text = "Inventory"
@@ -14766,7 +14823,7 @@ Library:Connection(RunService.Heartbeat, function()
         local filter = state.inventoryFilters
         local title = filter.displayName(name, properties)
         local nested, attachments = item:FindFirstChild("Inventory"), item:FindFirstChild("Attachments")
-        if showItem and #items < 200 then
+        if showItem then
             table.insert(items, {text = string.rep("  ", depth) .. title .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon, category = category, role = "item", rawName = name, displayName = title, depth = depth, amount = amount, scope = item.Parent, stackable = not nested and not attachments})
         end
         if showItem and filter.attachments then filter.appendAttachments(items, attachments, depth + 1, category, itemList) end
@@ -14780,7 +14837,7 @@ Library:Connection(RunService.Heartbeat, function()
             elseif kind == "Medical" then value += price * 0.75
             else value += price end
         end
-        if state.inventoryFull and depth < 4 then
+        if state.inventoryFull and depth < 32 then
             if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers"), "Containers") end end
         end
     end
