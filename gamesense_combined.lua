@@ -11680,6 +11680,9 @@ end
 -- remains authoritative. World objects and advanced effects need adapters.
 ;(function()
     if Library.NewUI then return end
+    -- Preview is optional: failure to create a viewport must not abort the
+    -- remaining ESP controls, feature initialization, or loading screen.
+    local ok, err = pcall(function()
     local preview = {enabled = false, kind = "Player", elapsed = 0, angle = 0, speed = 20, zoom = 1, resources = {}, featureState = {}, source = nil, clone = nil, listeners = {}, features = {}, order = {}}
     Library.ESPPreview = preview
 
@@ -11736,6 +11739,7 @@ end
         Name = "ESPPreview", Size = UDim2.fromOffset(220, 290), BackgroundColor3 = Color3.fromRGB(21, 17, 29),
         BorderColor3 = Color3.fromRGB(111, 65, 154), Visible = false, ZIndex = 200, Parent = Library.UI.ScreenGUI,
     }, true)
+    preview.panel = panel
     local title = Instance.new("TextLabel")
     title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -12, 0, 20), UDim2.fromOffset(6, 4), 1
     title.Text, title.TextSize, title.TextColor3, title.Font, title.ZIndex, title.Parent = "ESP PREVIEW", 12, Color3.fromRGB(222, 205, 240), Enum.Font.GothamBold, 201, panel
@@ -12020,6 +12024,16 @@ end
             end
         end
     end, "ESP preview")
+    end)
+    if not ok then
+        local failed = Library.ESPPreview
+        if failed then
+            failed.destroyed = true
+            if failed.panel then pcall(function() failed.panel:Destroy() end) end
+            Library.ESPPreview = nil
+        end
+        warn("[OV-X] ESP preview initialization failed; other features will continue: " .. tostring(err))
+    end
 end)()
 visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
 visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})

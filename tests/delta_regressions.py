@@ -2467,3 +2467,17 @@ state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(k
 registered.box.renderPreview(ctx,settings); assert(objects.top.Visible and objects.top.BackgroundColor3=='green' and objects.fill==nil)
 settings.espBox=false; settings.espBoxFill=true; objects.top.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.top.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
 ''')
+
+run('ESP preview initialization failure does not abort the rest of the script', '''
+local warnings={}; local warn=function(message) table.insert(warnings,message) end
+local Library={NewUI=false,UI={ScreenGUI={}}}; local controls={}
+function controls:Toggle() end; function controls:Dropdown() end; function controls:Slider() end; function controls:Label() end
+local Visuals={Section=function() return controls end}
+local panel={Destroy=function(self) self.destroyed=true end}
+function Library:CreateObject() return panel end
+local UDim2={fromOffset=function() return {} end}; local Color3={fromRGB=function() return {} end}
+local Instance={new=function() error('unsupported viewport') end}
+''', fragment(';(function()\n    if Library.NewUI then return end\n    -- Preview is optional', 'visual:Toggle({Name = "Infinite range"'), '''
+assert(Library.ESPPreview==nil and panel.destroyed and #warnings==1)
+assert(string.find(warnings[1], 'unsupported viewport', 1, true))
+''')

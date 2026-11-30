@@ -62,3 +62,7 @@ end
 ## Verification and outstanding work
 
 Mock regressions cover registry validation, duplicate rejection, removal/cleanup/events, projection math, and several adapter setting changes/resource reuse. Existing Luau compiler and regression suites are also run. There is no Roblox runtime in this workspace: clone permissions, ViewportFrame/WorldModel rendering, camera projection, R6/R15/NPC/custom rigs, full toggle/color parity, tab visibility, resource cleanup and performance still require in-game validation. Full source inspection, an exhaustive architecture/settings inventory, a registration bridge from all live ESP implementations, remaining preview adapters, dynamic feature removal in a live session, and live tests are outstanding. Do not treat this as a complete universal ESP preview.
+
+
+### Initialization isolation
+Viewport setup is optional and protected: if it throws during startup, the partially created preview panel is destroyed, the error is logged with `[OV-X] ESP preview initialization failed`, and the remaining UI and ESP initialization continue. This protects startup from a preview initialization failure; it does not identify or fix unrelated failures.
