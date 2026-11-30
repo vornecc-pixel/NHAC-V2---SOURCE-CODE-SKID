@@ -12359,7 +12359,9 @@ visual:Dropdown({Name = "ESP font", Flag = "esp_font", Content = {"UI", "System"
 end})
 visual:Slider({Name = "Font size", Flag = "esp_size", Min = 10, Max = 30, Default = 14, Callback = function(v) state.fontSize = v end})
 visual:Slider({Name = "Render distance", Flag = "esp_range", Min = 50, Max = 3000, Default = 1000, Callback = function(v) state.maxDistance = v end})
-visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 20, Max = 500, Default = 50, Callback = function(v) state.refresh = v / 1000 end})
+-- Backtrack allows up to 240 Hz; 4.1 ms is the closest 0.1 ms setting.
+-- Rendering remains bounded by the actual frame rate and adaptive throttling.
+visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 4.1, Max = 500, Decimal = 0.1, Default = 50, Callback = function(v) state.refresh = v / 1000 end})
 visual:Dropdown({Name = "Box sizing", Flag = "esp_box_sizing", Content = {"Legacy", "Static", "Dynamic"}, Default = "Legacy", Callback = function(v) state.espBoxSizing = v end})
 visual:Slider({Name = "Static box width", Flag = "esp_static_width", Min = 2, Max = 4, Decimal = 0.1, Default = 3.6, Callback = function(v) state.espStaticWidth = v end})
 visual:Slider({Name = "Static box height", Flag = "esp_static_height", Min = 5, Max = 6, Decimal = 0.1, Default = 5, Callback = function(v) state.espStaticHeight = v end})
@@ -12376,7 +12378,12 @@ function state.espBoundingBox(camera, character, root)
         return Vector2.new((top.X + bottom.X - width) / 2, (top.Y + bottom.Y - height) / 2 + 2), Vector2.new(width, height)
     elseif state.espBoxSizing == "Dynamic" then
         local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-        for _, name in ipairs({"HeadTopHitBox", "Head", "LeftUpperArm", "RightUpperArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand"}) do
+        -- Preserve Backtrack's R15 extremities; use R6 limbs for models with
+        -- a Torso instead of projecting only their head. Applies to NPCs too.
+        local r6 = not character:FindFirstChild("UpperTorso") and character:FindFirstChild("Torso")
+        local names = r6 and {"Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"}
+            or {"HeadTopHitBox", "Head", "LeftUpperArm", "RightUpperArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand"}
+        for _, name in ipairs(names) do
             local part = character:FindFirstChild(name)
             if part and part:IsA("BasePart") then
                 local half = part.Size * (0.5 * (state.espDynamicPadding or 1))

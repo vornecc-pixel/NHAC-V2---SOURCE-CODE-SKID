@@ -40,7 +40,7 @@ Pin.Reta,pin.reta.txt,1942,AddColorPicker,fov color,silentaim_fov_color,no exact
 Pin.Reta,pin.reta.txt,1945,AddToggle,fov outline,silentaim_fov_outline,same name candidate,FOV outline [aim_fov_outline] (line 9580)
 Pin.Reta,pin.reta.txt,1948,AddSlider,target fov,silentaim_fov_size,no exact candidate,
 Pin.Reta,pin.reta.txt,1951,AddSlider,glow intensity,silentaim_fov_glow_intensity,no exact candidate,
-Pin.Reta,pin.reta.txt,2206,AddDropdown,esp font,espfont,same flag candidate,ESP font [esp_font] (line 12357); esp_font_ [esp_font_] (line 12445)
+Pin.Reta,pin.reta.txt,2206,AddDropdown,esp font,espfont,same flag candidate,ESP font [esp_font] (line 12357); esp_font_ [esp_font_] (line 12452)
 Pin.Reta,pin.reta.txt,2209,AddSlider,esp font size,espfontsize,no exact candidate,
 Pin.Reta,pin.reta.txt,2212,AddToggle,infinite range,espinfinite,same flag candidate,Infinite range [esp_infinite] (line 12234)
 Pin.Reta,pin.reta.txt,2215,AddToggle,enable esp,espswitch,no exact candidate,
@@ -106,43 +106,43 @@ Pin.Reta,pin.reta.txt,2383,AddToggle,outline (name + distance),corpseespoutline,
 Pin.Reta,pin.reta.txt,2386,AddColorPicker,outline color,corpseespoutlinecolor,no exact candidate,
 Pin.Reta,pin.reta.txt,2417,AddDropdown,crosshiar font,cursorfont,no exact candidate,
 Pin.Reta,pin.reta.txt,2420,AddToggle,enable crosshair,crosshairenable,no exact candidate,
-Pin.Reta,pin.reta.txt,2422,AddColorPicker,crosshair color,crosshaircolor,same flag candidate,crosshair_color [crosshair_color] (line 12865)
-Pin.Reta,pin.reta.txt,2425,AddSlider,speed,crosshairspeed,same flag candidate,Rotation speed [crosshair_speed] (line 12976)
-Pin.Reta,pin.reta.txt,2428,AddSlider,radius,crosshairradius,same flag candidate,Radius [crosshair_radius] (line 12962)
-Pin.Reta,pin.reta.txt,2431,AddSlider,thickness,crosshairthickness,same flag candidate,Thickness [crosshair_thickness] (line 12977)
+Pin.Reta,pin.reta.txt,2422,AddColorPicker,crosshair color,crosshaircolor,same flag candidate,crosshair_color [crosshair_color] (line 12872)
+Pin.Reta,pin.reta.txt,2425,AddSlider,speed,crosshairspeed,same flag candidate,Rotation speed [crosshair_speed] (line 12983)
+Pin.Reta,pin.reta.txt,2428,AddSlider,radius,crosshairradius,same flag candidate,Radius [crosshair_radius] (line 12969)
+Pin.Reta,pin.reta.txt,2431,AddSlider,thickness,crosshairthickness,same flag candidate,Thickness [crosshair_thickness] (line 12984)
 Pin.Reta,pin.reta.txt,2434,AddSlider,gap,crosshairgapsize,no exact candidate,
 Pin.Reta,pin.reta.txt,2437,AddToggle,math divide gap,crosshairenablegap,no exact candidate,
 Pin.Reta,pin.reta.txt,2440,AddToggle,outline,crosshairenableoutline,no exact candidate,
 Pin.Reta,pin.reta.txt,2443,AddToggle,resize animation,crosshairenableresize,no exact candidate,
 Pin.Reta,pin.reta.txt,2446,AddToggle,dot,crosshairenabledot,no exact candidate,
 Pin.Reta,pin.reta.txt,2449,AddToggle,sussy,crosshairenablenazi,no exact candidate,
-Pin.Reta,pin.reta.txt,2452,AddToggle,rainbow,crosshairenablefaggot,same name candidate,Rainbow [crosshair_rainbow] (line 12950)
+Pin.Reta,pin.reta.txt,2452,AddToggle,rainbow,crosshairenablefaggot,same name candidate,Rainbow [crosshair_rainbow] (line 12957)
 Pin.Reta,pin.reta.txt,2455,AddToggle,text logo,crosshairtextLogo,no exact candidate,
-Pin.Reta,pin.reta.txt,2457,AddColorPicker,logo color,crosshairlogocolor,same flag candidate,crosshair_logo_color [crosshair_logo_color] (line 12955)
+Pin.Reta,pin.reta.txt,2457,AddColorPicker,logo color,crosshairlogocolor,same flag candidate,crosshair_logo_color [crosshair_logo_color] (line 12962)
 Pin.Reta,pin.reta.txt,2460,AddToggle,text name,crosshairtextName,no exact candidate,
-Pin.Reta,pin.reta.txt,2462,AddColorPicker,text color,crosshairtextcolor,same flag candidate,crosshair_text_color [crosshair_text_color] (line 12958)
-Pin.Reta,pin.reta.txt,2465,AddSlider,logo fade offset,crosshairlogooffset,same name candidate,Logo fade offset [crosshair_logo_fade] (line 12956)
+Pin.Reta,pin.reta.txt,2462,AddColorPicker,text color,crosshairtextcolor,same flag candidate,crosshair_text_color [crosshair_text_color] (line 12965)
+Pin.Reta,pin.reta.txt,2465,AddSlider,logo fade offset,crosshairlogooffset,same name candidate,Logo fade offset [crosshair_logo_fade] (line 12963)
 Pin.Reta,pin.reta.txt,2995,AddToggle,enable time changer,enabletimechanger,no exact candidate,
 Pin.Reta,pin.reta.txt,2998,AddSlider,time changer,timechanger,no exact candidate,
 Pin.Reta,pin.reta.txt,3001,AddToggle,enable ambient,ambientswitch,no exact candidate,
 Pin.Reta,pin.reta.txt,3003,AddColorPicker,ambient color1,ambientcolor,no exact candidate,
 Pin.Reta,pin.reta.txt,3005,AddColorPicker,ambient color2,ambientcolor1,no exact candidate,
-Pin.Reta,pin.reta.txt,3008,AddToggle,no fog,fogswitch,same name candidate,No fog [world_fog] (line 13648)
+Pin.Reta,pin.reta.txt,3008,AddToggle,no fog,fogswitch,same name candidate,No fog [world_fog] (line 13655)
 Pin.Reta,pin.reta.txt,3015,AddToggle,no grass,grassswitch,no exact candidate,
 Pin.Reta,pin.reta.txt,3025,AddToggle,custom muzzle flash,custommuzzleflash,no exact candidate,
 Pin.Reta,pin.reta.txt,3030,AddColorPicker,muzzle flash color,muzzleflashcolor,no exact candidate,
-Pin.Reta,pin.reta.txt,3033,AddToggle,no shadows,shadowswitch,same name candidate,No shadows [world_shadows] (line 13649)
+Pin.Reta,pin.reta.txt,3033,AddToggle,no shadows,shadowswitch,same name candidate,No shadows [world_shadows] (line 13656)
 Pin.Reta,pin.reta.txt,3052,AddToggle,no leafs,no_leafs,no exact candidate,
-Pin.Reta,pin.reta.txt,3158,AddToggle,fov enabled,fov_enabled,same flag candidate,Override FOV [fov_enabled] (line 12978)
+Pin.Reta,pin.reta.txt,3158,AddToggle,fov enabled,fov_enabled,same flag candidate,Override FOV [fov_enabled] (line 12985)
 Pin.Reta,pin.reta.txt,3163,AddToggle,zoom enabled,zoom_enabled,no exact candidate,
 Pin.Reta,pin.reta.txt,3167,AddKeyPicker,zoom bind,zoom_bind,no exact candidate,
 Pin.Reta,pin.reta.txt,3175,AddSlider,zoom size,zoom_size,no exact candidate,
 Pin.Reta,pin.reta.txt,3178,AddSlider,fov size,fov_size,no exact candidate,
 Pin.Reta,pin.reta.txt,3181,AddToggle,no screen effects,noscreenfx,no exact candidate,
-Pin.Reta,pin.reta.txt,3182,AddToggle,remove muzzle flash,nomuzzleflash,same name candidate,Remove muzzle flash [vm_no_muzzle] (line 13247)
+Pin.Reta,pin.reta.txt,3182,AddToggle,remove muzzle flash,nomuzzleflash,same name candidate,Remove muzzle flash [vm_no_muzzle] (line 13254)
 Pin.Reta,pin.reta.txt,3183,AddToggle,hit / kill effect (stars),killeffect,no exact candidate,
 Pin.Reta,pin.reta.txt,3184,AddSlider,hit effect stars amount,killeffect_amount,no exact candidate,
-Pin.Reta,pin.reta.txt,3187,AddToggle,Hit Logs,hitlogs_enabled,same name candidate,Hit logs [hitlogs] (line 14514)
+Pin.Reta,pin.reta.txt,3187,AddToggle,Hit Logs,hitlogs_enabled,same name candidate,Hit logs [hitlogs] (line 14521)
 Pin.Reta,pin.reta.txt,3188,AddColorPicker,Valid Hit,hitlogs_valid_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3189,AddColorPicker,Invalid Hit,hitlogs_invalid_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3190,AddDropdown,Hit Logs Font,hitlogs_font,no exact candidate,
@@ -153,8 +153,8 @@ Pin.Reta,pin.reta.txt,3225,AddToggle,Show Full Inventory,inventoryviewer_full,no
 Pin.Reta,pin.reta.txt,3226,AddToggle,Show Inventory Value,inventoryviewer_value,no exact candidate,
 Pin.Reta,pin.reta.txt,3227,AddToggle,Inventory Check Corpse,inventoryviewer_corpse,no exact candidate,
 Pin.Reta,pin.reta.txt,3228,AddToggle,Enable Dragging,inventoryviewer_drag,no exact candidate,
-Pin.Reta,pin.reta.txt,3229,AddSlider,X Position,inventoryviewer_x,same name candidate,X position [inventory_x] (line 15110)
-Pin.Reta,pin.reta.txt,3230,AddSlider,Y Position,inventoryviewer_y,same name candidate,Y position [inventory_y] (line 15111)
+Pin.Reta,pin.reta.txt,3229,AddSlider,X Position,inventoryviewer_x,same name candidate,X position [inventory_x] (line 15117)
+Pin.Reta,pin.reta.txt,3230,AddSlider,Y Position,inventoryviewer_y,same name candidate,Y position [inventory_y] (line 15118)
 Pin.Reta,pin.reta.txt,3231,AddSlider,Icon Scale,inventoryviewer_scale,no exact candidate,
 Pin.Reta,pin.reta.txt,3232,AddSlider,Spacing,inventoryviewer_spacing,no exact candidate,
 Pin.Reta,pin.reta.txt,3233,AddSlider,Refresh Delay,inventoryviewer_d,no exact candidate,
@@ -164,7 +164,7 @@ Pin.Reta,pin.reta.txt,3238,AddColorPicker,Border,inv_border_color,no exact candi
 Pin.Reta,pin.reta.txt,3239,AddColorPicker,Accent,inv_accent_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3240,AddColorPicker,Glow,inv_glow_color,no exact candidate,
 Pin.Reta,pin.reta.txt,3242,AddSlider,Glow Intensity,inv_glow_intensity,no exact candidate,
-Pin.Reta,pin.reta.txt,3263,AddDropdown,Items to Find,inv_item_finder,same name candidate,Items to find [finder_items] (line 15579)
+Pin.Reta,pin.reta.txt,3263,AddDropdown,Items to Find,inv_item_finder,same name candidate,Items to find [finder_items] (line 15586)
 Pin.Reta,pin.reta.txt,3264,AddToggle,Enable Item Finder,inv_finder_enabled,no exact candidate,
 Pin.Reta,pin.reta.txt,3267,AddSlider,neon glow size,inv_finder_glow_size,no exact candidate,
 Pin.Reta,pin.reta.txt,3270,AddColorPicker,neon glow color,inv_finder_glow_color,no exact candidate,
@@ -173,10 +173,10 @@ Pin.Reta,pin.reta.txt,3275,AddSlider,Finder Y Position,inv_finder_y,no exact can
 Pin.Reta,pin.reta.txt,3407,AddSlider,X,viewmodel_x,no exact candidate,
 Pin.Reta,pin.reta.txt,3408,AddSlider,Y,viewmodel_y,no exact candidate,
 Pin.Reta,pin.reta.txt,3409,AddSlider,Z,viewmodel_z,no exact candidate,
-Pin.Reta,pin.reta.txt,3410,AddToggle,arm chams,ac,same name candidate,Arm chams [vm_arm_chams] (line 13094)
+Pin.Reta,pin.reta.txt,3410,AddToggle,arm chams,ac,same name candidate,Arm chams [vm_arm_chams] (line 13101)
 Pin.Reta,pin.reta.txt,3410,AddColorPicker,arm chams color,acc,no exact candidate,
 Pin.Reta,pin.reta.txt,3411,AddToggle,remove arms (viewmodel),noarms,no exact candidate,
-Pin.Reta,pin.reta.txt,3414,AddToggle,gun chams,gm,same name candidate,Gun chams [vm_gun_chams] (line 13095)
+Pin.Reta,pin.reta.txt,3414,AddToggle,gun chams,gm,same name candidate,Gun chams [vm_gun_chams] (line 13102)
 Pin.Reta,pin.reta.txt,3414,AddColorPicker,gun chams color,gcc,no exact candidate,
 Pin.Reta,pin.reta.txt,3415,AddDropdown,arm chams material,acm,no exact candidate,
 Pin.Reta,pin.reta.txt,3416,AddDropdown,gun chams material,gcm,no exact candidate,
@@ -198,11 +198,11 @@ Pin.Reta,pin.reta.txt,4037,AddSlider,panel transparency,tipanel_transparency,no 
 Pin.Reta,pin.reta.txt,4040,AddToggle,target line,silentaim_targetline,same name candidate,Target line [target_line] (line 9898); Target line [target_line_] (line 9963)
 Pin.Reta,pin.reta.txt,4043,AddSlider,panel X,tipanel_x,no exact candidate,
 Pin.Reta,pin.reta.txt,4046,AddSlider,panel Y,tipanel_y,no exact candidate,
-Pin.Reta,pin.reta.txt,4075,AddToggle,custom hit sound,custom_hitsound_enable,same name candidate,Custom hit sound [hitsound_enabled] (line 13875)
+Pin.Reta,pin.reta.txt,4075,AddToggle,custom hit sound,custom_hitsound_enable,same name candidate,Custom hit sound [hitsound_enabled] (line 13882)
 Pin.Reta,pin.reta.txt,4078,AddDropdown,hit sound,custom_hitsound_select,no exact candidate,
 Pin.Reta,pin.reta.txt,4081,AddSlider,hit sound volume,custom_hitsound_vol,no exact candidate,
-Pin.Reta,pin.reta.txt,4112,AddToggle,custom gun sound,custom_gunsound_enable,same name candidate,Custom gun sound [gunsound_enabled] (line 13960)
-Pin.Reta,pin.reta.txt,4115,AddDropdown,gun sound,custom_gunsound_select,same name candidate,Gun sound [gunsound_name] (line 13961)
+Pin.Reta,pin.reta.txt,4112,AddToggle,custom gun sound,custom_gunsound_enable,same name candidate,Custom gun sound [gunsound_enabled] (line 13967)
+Pin.Reta,pin.reta.txt,4115,AddDropdown,gun sound,custom_gunsound_select,same name candidate,Gun sound [gunsound_name] (line 13968)
 Pin.Reta,pin.reta.txt,4118,AddSlider,gun sound volume,custom_gunsound_vol,no exact candidate,
 Pin.Reta,pin.reta.txt,4242,AddSlider,gun sounds volume,gun_sounds_volume,no exact candidate,
 Pin.Reta,pin.reta.txt,4250,AddSlider,hitmarker sounds volume,hitmarker_sounds_volume,no exact candidate,
@@ -262,22 +262,22 @@ Backtrack,backtrack_v1.7c.txt,2478,dropdown,Tweening Direction,tweening_directio
 Backtrack,backtrack_v1.7c.txt,2488,slider,Tweening Time,tweening_time,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2501,toggle,Pointer Design,pointer_design,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2525,toggle,Keybind List,keybind_list,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2535,toggle,Watermark,watermark,same flag candidate,Watermark [watermark] (line 15669)
+Backtrack,backtrack_v1.7c.txt,2535,toggle,Watermark,watermark,same flag candidate,Watermark [watermark] (line 15676)
 Backtrack,backtrack_v1.7c.txt,2544,dropdown,Watermark Elements,watermark_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2569,textbox,Custom Watermark,custom_watermark,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2606,toggle,UI Management,ui_mangement,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2617,toggle,Aero Snap,aero_snap,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2629,dropdown,Click Sound Style,click_style,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2639,slider,Click Sound Volume,click_volume,same name candidate,Click sound volume [ui_sound_volume] (line 13872)
+Backtrack,backtrack_v1.7c.txt,2639,slider,Click Sound Volume,click_volume,same name candidate,Click sound volume [ui_sound_volume] (line 13879)
 Backtrack,backtrack_v1.7c.txt,2651,slider,Animation Frequency,animation_frequency,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2665,slider,Animation Speed,animation_speed,same flag candidate,Animation speed [animation_speed] (line 15666)
-Backtrack,backtrack_v1.7c.txt,2678,slider,Blur Size,menu_blur_size,same flag candidate,Menu blur size [menu_blur_size] (line 15657)
+Backtrack,backtrack_v1.7c.txt,2665,slider,Animation Speed,animation_speed,same flag candidate,Animation speed [animation_speed] (line 15673)
+Backtrack,backtrack_v1.7c.txt,2678,slider,Blur Size,menu_blur_size,same flag candidate,Menu blur size [menu_blur_size] (line 15664)
 Backtrack,backtrack_v1.7c.txt,2692,slider,FPS Cap,fps_cap,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2707,button,Copy JobId,,same name candidate,Copy JobId [] (line 15699)
-Backtrack,backtrack_v1.7c.txt,2714,button,Copy PlaceId,,same name candidate,Copy PlaceId [] (line 15700)
-Backtrack,backtrack_v1.7c.txt,2721,button,Copy Join Script,,same name candidate,Copy join script [] (line 15701)
-Backtrack,backtrack_v1.7c.txt,2730,button,Test Notification,,same name candidate,Test notification [] (line 14772)
-Backtrack,backtrack_v1.7c.txt,2743,button,Test Flashing Notification,,same name candidate,Test flashing notification [] (line 14776)
+Backtrack,backtrack_v1.7c.txt,2707,button,Copy JobId,,same name candidate,Copy JobId [] (line 15706)
+Backtrack,backtrack_v1.7c.txt,2714,button,Copy PlaceId,,same name candidate,Copy PlaceId [] (line 15707)
+Backtrack,backtrack_v1.7c.txt,2721,button,Copy Join Script,,same name candidate,Copy join script [] (line 15708)
+Backtrack,backtrack_v1.7c.txt,2730,button,Test Notification,,same name candidate,Test notification [] (line 14779)
+Backtrack,backtrack_v1.7c.txt,2743,button,Test Flashing Notification,,same name candidate,Test flashing notification [] (line 14783)
 Backtrack,backtrack_v1.7c.txt,2758,button,Rejoin Server,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2781,textbox,,config_name_text_box,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2784,button,Create,,no exact candidate,
@@ -286,7 +286,7 @@ Backtrack,backtrack_v1.7c.txt,2830,button,Load,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2857,button,Save,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2881,button,Refresh Configurations,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2903,button,Unload Configuration,,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,2924,button,Unload,,same name candidate,Unload [] (line 15704)
+Backtrack,backtrack_v1.7c.txt,2924,button,Unload,,same name candidate,Unload [] (line 15711)
 Backtrack,backtrack_v1.7c.txt,2961,dropdown,Priority,PLAYERLIST_DROPDOWN,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,2987,button,Clear Output,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,4209,slider,Override Value,,no exact candidate,
@@ -328,7 +328,7 @@ Backtrack,backtrack_v1.7c.txt,12403,toggle,Render Outline,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12411,colorpicker,Outline Color,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12421,colorpicker,Text Color,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12434,slider,Gradient Layers,,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,12447,slider,Thickness,,same name candidate,Thickness [crosshair_thickness] (line 12977)
+Backtrack,backtrack_v1.7c.txt,12447,slider,Thickness,,same name candidate,Thickness [crosshair_thickness] (line 12984)
 Backtrack,backtrack_v1.7c.txt,12463,toggle,Animate,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12484,dropdown,Easing Style,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12495,dropdown,Direction,,no exact candidate,
@@ -368,7 +368,7 @@ Backtrack,backtrack_v1.7c.txt,12834,toggle,Visible,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12843,toggle,Render Outline,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12851,colorpicker,Outline Color,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12861,colorpicker,Text Color,,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,12872,dropdown,Flag Font,,same name candidate,Flag font [esp_flag_font] (line 12457)
+Backtrack,backtrack_v1.7c.txt,12872,dropdown,Flag Font,,same name candidate,Flag font [esp_flag_font] (line 12464)
 Backtrack,backtrack_v1.7c.txt,12886,toggle,Chams,,same name candidate,Chams [esp_chams] (line 12268)
 Backtrack,backtrack_v1.7c.txt,12893,colorpicker,Cham Color,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,12904,toggle,Glow Chams,,no exact candidate,
@@ -428,11 +428,11 @@ Backtrack,backtrack_v1.7c.txt,17067,colorpicker,Attachment Color,attachment_colo
 Backtrack,backtrack_v1.7c.txt,17076,colorpicker,Stack Color,stack_color,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17085,colorpicker,Item Name Color,item_name_color,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17094,colorpicker,Amount Color,amount_color,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17105,dropdown,Inventory Sections,inventory_viewer_sections,same name candidate,Inventory sections [inventory_sections] (line 15099)
+Backtrack,backtrack_v1.7c.txt,17105,dropdown,Inventory Sections,inventory_viewer_sections,same name candidate,Inventory sections [inventory_sections] (line 15106)
 Backtrack,backtrack_v1.7c.txt,17117,slider,Delay,inventory_viewer_delay,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17128,keybind,Inventory Viewer,inventory_viewer_bind,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17140,toggle,Enable FOV,fov_enabled,same flag candidate,Override FOV [fov_enabled] (line 12978)
-Backtrack,backtrack_v1.7c.txt,17148,slider,Thickness,fov_thickness,same name candidate,Thickness [crosshair_thickness] (line 12977)
+Backtrack,backtrack_v1.7c.txt,17140,toggle,Enable FOV,fov_enabled,same flag candidate,Override FOV [fov_enabled] (line 12985)
+Backtrack,backtrack_v1.7c.txt,17148,slider,Thickness,fov_thickness,same name candidate,Thickness [crosshair_thickness] (line 12984)
 Backtrack,backtrack_v1.7c.txt,17161,toggle,Outline,fov_outline,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17168,colorpicker,Outline Color,fov_outline_color,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17180,toggle,FOV Fill,fov_fill,same name candidate,FOV fill [aim_fov_fill] (line 9566)
@@ -448,19 +448,19 @@ Backtrack,backtrack_v1.7c.txt,17268,colorpicker,Gradient Color Right,fov_gradien
 Backtrack,backtrack_v1.7c.txt,17280,toggle,Enable Snapline,snapline_enabled,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17288,toggle,Outline,snapline_outline,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17295,colorpicker,Outline Color,snapline_outline_color,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17307,slider,Thickness,snapline_thickness,same name candidate,Thickness [crosshair_thickness] (line 12977)
+Backtrack,backtrack_v1.7c.txt,17307,slider,Thickness,snapline_thickness,same name candidate,Thickness [crosshair_thickness] (line 12984)
 Backtrack,backtrack_v1.7c.txt,17319,colorpicker,Gradient Color Mouse,snapline_gradient_mouse,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17329,colorpicker,Gradient Color Target,snapline_gradient_target,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17343,toggle,Override Headshot Hitsound,enable_head_hitsound,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17350,dropdown,Sound,head_hitsound_type,same name candidate,Sound [hitsound_name] (line 13876)
+Backtrack,backtrack_v1.7c.txt,17350,dropdown,Sound,head_hitsound_type,same name candidate,Sound [hitsound_name] (line 13883)
 Backtrack,backtrack_v1.7c.txt,17365,slider,Volume,head_hitsound_volume,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17377,slider,Pitch,head_hitsound_pitch,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17390,toggle,Override Body Hitsound,enable_body_hitsound,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17397,dropdown,Sound,body_hitsound_type,same name candidate,Sound [hitsound_name] (line 13876)
+Backtrack,backtrack_v1.7c.txt,17397,dropdown,Sound,body_hitsound_type,same name candidate,Sound [hitsound_name] (line 13883)
 Backtrack,backtrack_v1.7c.txt,17412,slider,Volume,body_hitsound_volume,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17424,slider,Pitch,body_hitsound_pitch,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17439,toggle,Override Killsound,enable_kill_sound,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17446,dropdown,Sound,killsound_type,same name candidate,Sound [hitsound_name] (line 13876)
+Backtrack,backtrack_v1.7c.txt,17446,dropdown,Sound,killsound_type,same name candidate,Sound [hitsound_name] (line 13883)
 Backtrack,backtrack_v1.7c.txt,17461,slider,Volume,killsound_volume,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17473,slider,Pitch,killsound_pitch,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17492,toggle,Override Shoot Sound,enable_custom_shoot_sound,no exact candidate,
@@ -479,11 +479,11 @@ Backtrack,backtrack_v1.7c.txt,17627,slider,Lifetime,bullet_tracer_lifetime,no ex
 Backtrack,backtrack_v1.7c.txt,17639,colorpicker,Color 1,bullet_tracer_color_1,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17648,colorpicker,Color 2,bullet_tracer_color_2,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17659,toggle,Hitmarkers,enable_hitmarkers,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17666,toggle,Outline,hitmarker_outline,same flag candidate,Hitmarker outline [hitmarker_outline] (line 14601)
-Backtrack,backtrack_v1.7c.txt,17672,colorpicker,Outline Color,hitmarker_outline_color,same flag candidate,hitmarker_outline_color [hitmarker_outline_color] (line 14602)
+Backtrack,backtrack_v1.7c.txt,17666,toggle,Outline,hitmarker_outline,same flag candidate,Hitmarker outline [hitmarker_outline] (line 14608)
+Backtrack,backtrack_v1.7c.txt,17672,colorpicker,Outline Color,hitmarker_outline_color,same flag candidate,hitmarker_outline_color [hitmarker_outline_color] (line 14609)
 Backtrack,backtrack_v1.7c.txt,17683,dropdown,Image,hitmarker_image,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17693,slider,Lifetime,hitmarker_lifetime,same flag candidate,Hitmarker lifetime [hitmarker_lifetime] (line 14527)
-Backtrack,backtrack_v1.7c.txt,17705,colorpicker,Instance Color,hitmarker_color,same flag candidate,hitmarker_color [hitmarker_color] (line 14528)
+Backtrack,backtrack_v1.7c.txt,17693,slider,Lifetime,hitmarker_lifetime,same flag candidate,Hitmarker lifetime [hitmarker_lifetime] (line 14534)
+Backtrack,backtrack_v1.7c.txt,17705,colorpicker,Instance Color,hitmarker_color,same flag candidate,hitmarker_color [hitmarker_color] (line 14535)
 Backtrack,backtrack_v1.7c.txt,17716,toggle,Bullet Impacts,enable_bullet_impacts,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17723,dropdown,Material,bullet_impact_material,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17733,slider,Lifetime,bullet_impact_lifetime,no exact candidate,
@@ -491,8 +491,8 @@ Backtrack,backtrack_v1.7c.txt,17745,colorpicker,Instance Color,bullet_impact_col
 Backtrack,backtrack_v1.7c.txt,17756,toggle,Hit VFX,enable_hit_vfx,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17763,dropdown,Particles,hit_vfx_texture,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17774,slider,Rate,hit_vfx_rate,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,17786,slider,Lifetime,hit_vfx_lifetime,same flag candidate,Hit particle lifetime [hit_vfx_lifetime] (line 14608)
-Backtrack,backtrack_v1.7c.txt,17798,colorpicker,VFX Color,hit_vfx_color,same flag candidate,hit_vfx_color [hit_vfx_color] (line 14607)
+Backtrack,backtrack_v1.7c.txt,17786,slider,Lifetime,hit_vfx_lifetime,same flag candidate,Hit particle lifetime [hit_vfx_lifetime] (line 14615)
+Backtrack,backtrack_v1.7c.txt,17798,colorpicker,VFX Color,hit_vfx_color,same flag candidate,hit_vfx_color [hit_vfx_color] (line 14614)
 Backtrack,backtrack_v1.7c.txt,17812,toggle,Instant Aim,instant_aim,same name candidate,Instant aim [gun_instant_aim] (line 8792)
 Backtrack,backtrack_v1.7c.txt,17820,toggle,Instant Bullet,instant_bullet,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,17828,toggle,Instant Equip,instant_equip,same name candidate,Instant equip [gun_instant_equip] (line 8802)
@@ -584,7 +584,7 @@ Backtrack,backtrack_v1.7c.txt,18679,slider,Static Width,size_static_x,no exact c
 Backtrack,backtrack_v1.7c.txt,18691,slider,Static Height,size_static_y,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,18705,toggle,Display Measurement Unit,esp_measurement_unit_enabled,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,18714,dropdown,Measurement Unit,esp_measurement_unit,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,18728,dropdown,Font Case,esp_text_case,same flag candidate,ESP text case [esp_text_case] (line 12401)
+Backtrack,backtrack_v1.7c.txt,18728,dropdown,Font Case,esp_text_case,same flag candidate,ESP text case [esp_text_case] (line 12408)
 Backtrack,backtrack_v1.7c.txt,18743,slider,Update Rate,esp_update_rate,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,18760,button,Test Healthbar Animation,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,18797,toggle,Flyhack,flyhack,no exact candidate,
@@ -670,12 +670,12 @@ Backtrack,backtrack_v1.7c.txt,19636,button,Spawn UAZ,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,19647,dropdown,Traders,selected_traders,same name candidate,Traders [trader_selected] (line 11204)
 Backtrack,backtrack_v1.7c.txt,19660,button,Teleport Traders,,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,19669,button,Unlock Traders,,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,19958,button,Sort Inventory,,same name candidate,Sort inventory [] (line 14989)
-Backtrack,backtrack_v1.7c.txt,19967,button,Sort Vault,,same name candidate,Sort vault [] (line 14990)
+Backtrack,backtrack_v1.7c.txt,19958,button,Sort Inventory,,same name candidate,Sort inventory [] (line 14996)
+Backtrack,backtrack_v1.7c.txt,19967,button,Sort Vault,,same name candidate,Sort vault [] (line 14997)
 Backtrack,backtrack_v1.7c.txt,19991,toggle,Remove Grass,remove_grass,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,19999,toggle,Remove Foliage,remove_foliage,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20008,toggle,Remove Trees,remove_trees,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20045,toggle,Override Ambient,override_ambient,same name candidate,Override ambient [world_ambient] (line 13449)
+Backtrack,backtrack_v1.7c.txt,20045,toggle,Override Ambient,override_ambient,same name candidate,Override ambient [world_ambient] (line 13456)
 Backtrack,backtrack_v1.7c.txt,20052,colorpicker,Ambient Color,ambient_color,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20061,colorpicker,Outdoor Ambient Color,outdoor_ambient_color,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20074,toggle,Override Brightness,override_brightness,no exact candidate,
@@ -715,26 +715,26 @@ Backtrack,backtrack_v1.7c.txt,20436,slider,Y Offset,viewmodel_y,no exact candida
 Backtrack,backtrack_v1.7c.txt,20449,slider,Z Offset,viewmodel_z,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20467,toggle,Third Person,third_person,same flag candidate,Third person [third_person] (line 11479)
 Backtrack,backtrack_v1.7c.txt,20476,slider,Distance,third_person_distance,same flag candidate,Third person distance [third_person_distance] (line 11485)
-Backtrack,backtrack_v1.7c.txt,20489,toggle,Visualize Pitch,visualize_pitch,same flag candidate,Visualize pitch (third person) [visualize_pitch] (line 13024)
+Backtrack,backtrack_v1.7c.txt,20489,toggle,Visualize Pitch,visualize_pitch,same flag candidate,Visualize pitch (third person) [visualize_pitch] (line 13031)
 Backtrack,backtrack_v1.7c.txt,20497,keybind,Third Person,third_person_bind,same name candidate,Third person [third_person] (line 11479)
-Backtrack,backtrack_v1.7c.txt,20509,toggle,Self Chams,self_chams,same flag candidate,Self chams (local) [self_chams] (line 13216)
-Backtrack,backtrack_v1.7c.txt,20517,dropdown,Material,self_chams_material,same flag candidate,Self chams material [self_chams_material] (line 13218)
-Backtrack,backtrack_v1.7c.txt,20528,toggle,Remove Clothing,self_remove_clothing,same flag candidate,Self chams hide equipped clothing [self_remove_clothing] (line 13217)
-Backtrack,backtrack_v1.7c.txt,20536,colorpicker,Instance Color,self_chams_color,same flag candidate,self_chams_color [self_chams_color] (line 13219)
+Backtrack,backtrack_v1.7c.txt,20509,toggle,Self Chams,self_chams,same flag candidate,Self chams (local) [self_chams] (line 13223)
+Backtrack,backtrack_v1.7c.txt,20517,dropdown,Material,self_chams_material,same flag candidate,Self chams material [self_chams_material] (line 13225)
+Backtrack,backtrack_v1.7c.txt,20528,toggle,Remove Clothing,self_remove_clothing,same flag candidate,Self chams hide equipped clothing [self_remove_clothing] (line 13224)
+Backtrack,backtrack_v1.7c.txt,20536,colorpicker,Instance Color,self_chams_color,same flag candidate,self_chams_color [self_chams_color] (line 13226)
 Backtrack,backtrack_v1.7c.txt,20549,toggle,Aspect Ratio,aspect_ratio,same name candidate,Aspect ratio [camera_aspect] (line 8135)
 Backtrack,backtrack_v1.7c.txt,20557,slider,Vertical,ratio_vertical,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20571,slider,Horizontal,ratio_horizontal,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20588,toggle,Override FOV,override_fov,same name candidate,Override FOV [fov_enabled] (line 12978)
+Backtrack,backtrack_v1.7c.txt,20588,toggle,Override FOV,override_fov,same name candidate,Override FOV [fov_enabled] (line 12985)
 Backtrack,backtrack_v1.7c.txt,20603,slider,FOV Value,fov_value,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20621,toggle,Enable Removals,screen_removals,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20630,dropdown,Removals,remove_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20643,toggle,Override Whiz Volume,override_whiz,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20652,slider,,whiz_volume,same flag candidate,Bullet whiz volume [whiz_volume] (line 13404)
-Backtrack,backtrack_v1.7c.txt,20667,toggle,Look Indicator,look_indicator,same flag candidate,Show look indicator [look_indicator] (line 15307)
-Backtrack,backtrack_v1.7c.txt,20673,colorpicker,Text Color,look_text_color,same flag candidate,look_text_color [look_text_color] (line 15309)
-Backtrack,backtrack_v1.7c.txt,20680,colorpicker,Outline Color,look_outline_color,same flag candidate,look_outline_color [look_outline_color] (line 15310)
-Backtrack,backtrack_v1.7c.txt,20689,slider,Threshold,look_threshold,same flag candidate,Facing threshold [look_threshold] (line 15308)
-Backtrack,backtrack_v1.7c.txt,20702,toggle,Session Data,session_data,same flag candidate,Show session data [session_data] (line 15237)
+Backtrack,backtrack_v1.7c.txt,20652,slider,,whiz_volume,same flag candidate,Bullet whiz volume [whiz_volume] (line 13411)
+Backtrack,backtrack_v1.7c.txt,20667,toggle,Look Indicator,look_indicator,same flag candidate,Show look indicator [look_indicator] (line 15314)
+Backtrack,backtrack_v1.7c.txt,20673,colorpicker,Text Color,look_text_color,same flag candidate,look_text_color [look_text_color] (line 15316)
+Backtrack,backtrack_v1.7c.txt,20680,colorpicker,Outline Color,look_outline_color,same flag candidate,look_outline_color [look_outline_color] (line 15317)
+Backtrack,backtrack_v1.7c.txt,20689,slider,Threshold,look_threshold,same flag candidate,Facing threshold [look_threshold] (line 15315)
+Backtrack,backtrack_v1.7c.txt,20702,toggle,Session Data,session_data,same flag candidate,Show session data [session_data] (line 15244)
 Backtrack,backtrack_v1.7c.txt,20708,keybind,Session Data,session_data_bind,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20716,dropdown,Data Elements,data_elements,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20737,toggle,Spoof Client Data,spoof_client_data,no exact candidate,
@@ -743,30 +743,30 @@ Backtrack,backtrack_v1.7c.txt,20762,dropdown,Removals,client_info_removals,no ex
 Backtrack,backtrack_v1.7c.txt,20777,toggle,Hide UI,hide_ui,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20784,keybind,Hide UI,hide_ui_bind,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20796,dropdown,Hide Elements,hide_elements,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20823,toggle,Enable Crosshair,crosshair,same flag candidate,Crosshair [crosshair] (line 12813)
+Backtrack,backtrack_v1.7c.txt,20823,toggle,Enable Crosshair,crosshair,same flag candidate,Crosshair [crosshair] (line 12820)
 Backtrack,backtrack_v1.7c.txt,20830,colorpicker,Outer Gradient Color,crosshair_color_outer,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20839,colorpicker,Inner Gradient Color,crosshair_color_inner,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20850,toggle,Outline,crosshair_outline,same flag candidate,Outline [crosshair_outline] (line 12946)
-Backtrack,backtrack_v1.7c.txt,20858,colorpicker,Outline Color,crosshair_outline_color,same flag candidate,crosshair_outline_color [crosshair_outline_color] (line 12943)
-Backtrack,backtrack_v1.7c.txt,20869,dropdown,Position,crosshair_position,same flag candidate,Crosshair position [crosshair_position] (line 12815)
-Backtrack,backtrack_v1.7c.txt,20880,slider,Gap,crosshair_gap,same flag candidate,Gap [crosshair_gap] (line 12961)
+Backtrack,backtrack_v1.7c.txt,20850,toggle,Outline,crosshair_outline,same flag candidate,Outline [crosshair_outline] (line 12953)
+Backtrack,backtrack_v1.7c.txt,20858,colorpicker,Outline Color,crosshair_outline_color,same flag candidate,crosshair_outline_color [crosshair_outline_color] (line 12950)
+Backtrack,backtrack_v1.7c.txt,20869,dropdown,Position,crosshair_position,same flag candidate,Crosshair position [crosshair_position] (line 12822)
+Backtrack,backtrack_v1.7c.txt,20880,slider,Gap,crosshair_gap,same flag candidate,Gap [crosshair_gap] (line 12968)
 Backtrack,backtrack_v1.7c.txt,20893,slider,Length,crosshair_length,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20906,slider,Width,crosshair_width,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20919,slider,Rotation,crosshair_rotation,same flag candidate,Rotation angle [crosshair_rotation] (line 12963)
+Backtrack,backtrack_v1.7c.txt,20919,slider,Rotation,crosshair_rotation,same flag candidate,Rotation angle [crosshair_rotation] (line 12970)
 Backtrack,backtrack_v1.7c.txt,20932,toggle,Spin,crosshair_spin,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20941,slider,Spin Speed,crosshair_spin_speed,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,20954,toggle,Resize,crosshair_resize,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,20962,toggle,Animate Length,crosshair_animate_length,same flag candidate,Animate length (Gamesense geometry) [crosshair_animate_length] (line 12964)
-Backtrack,backtrack_v1.7c.txt,20970,slider,Value,crosshair_length_value,same flag candidate,Animated length [crosshair_length_value] (line 12965)
-Backtrack,backtrack_v1.7c.txt,20984,toggle,Animate Gap,crosshair_animate_gap,same flag candidate,Animate gap (Gamesense geometry) [crosshair_animate_gap] (line 12966)
-Backtrack,backtrack_v1.7c.txt,20992,slider,Value,crosshair_gap_value,same flag candidate,Animated gap [crosshair_gap_value] (line 12967)
-Backtrack,backtrack_v1.7c.txt,21006,slider,Speed,crosshair_animation_speed,same flag candidate,Crosshair animation speed [crosshair_animation_speed] (line 12975)
+Backtrack,backtrack_v1.7c.txt,20962,toggle,Animate Length,crosshair_animate_length,same flag candidate,Animate length (Gamesense geometry) [crosshair_animate_length] (line 12971)
+Backtrack,backtrack_v1.7c.txt,20970,slider,Value,crosshair_length_value,same flag candidate,Animated length [crosshair_length_value] (line 12972)
+Backtrack,backtrack_v1.7c.txt,20984,toggle,Animate Gap,crosshair_animate_gap,same flag candidate,Animate gap (Gamesense geometry) [crosshair_animate_gap] (line 12973)
+Backtrack,backtrack_v1.7c.txt,20992,slider,Value,crosshair_gap_value,same flag candidate,Animated gap [crosshair_gap_value] (line 12974)
+Backtrack,backtrack_v1.7c.txt,21006,slider,Speed,crosshair_animation_speed,same flag candidate,Crosshair animation speed [crosshair_animation_speed] (line 12982)
 Backtrack,backtrack_v1.7c.txt,21019,toggle,Report Notifications,report_notify,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,21026,toggle,Sound,report_sound,same name candidate,Sound [hitsound_name] (line 13876)
+Backtrack,backtrack_v1.7c.txt,21026,toggle,Sound,report_sound,same name candidate,Sound [hitsound_name] (line 13883)
 Backtrack,backtrack_v1.7c.txt,21034,slider,Volume,report_volume,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21046,toggle,Flashing,report_flashing,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21054,slider,Duration,report_notification_duration,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,21069,button,Show Current Reports,,same name candidate,Show current reports [] (line 14794)
+Backtrack,backtrack_v1.7c.txt,21069,button,Show Current Reports,,same name candidate,Show current reports [] (line 14801)
 Backtrack,backtrack_v1.7c.txt,21083,toggle,Enable Join Notifications,join_notify,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21090,toggle,Display KD,join_kd,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21098,toggle,Display Hours Played,join_time,no exact candidate,
@@ -774,15 +774,15 @@ Backtrack,backtrack_v1.7c.txt,21106,slider,Duration,join_notification_duration,n
 Backtrack,backtrack_v1.7c.txt,21120,toggle,Enable Leave Notifications,leave_notify,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21127,slider,Duration,leave_notification_duration,no exact candidate,
 Backtrack,backtrack_v1.7c.txt,21140,toggle,Flashing Notifications,player_notification_flashing,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,21150,toggle,Flare Calls,flare_calls,same name candidate,Flare calls [notify_flare] (line 14738)
-Backtrack,backtrack_v1.7c.txt,21158,toggle,Supply Drops,supply_drops,same name candidate,Supply drops [notify_drops] (line 14739)
-Backtrack,backtrack_v1.7c.txt,21166,toggle,Notification Sound,supply_sound,same name candidate,Notification sound [notify_sound] (line 14741)
-Backtrack,backtrack_v1.7c.txt,21174,slider,Notification Volume,supply_volume,same name candidate,Notification volume [notify_volume] (line 14742)
+Backtrack,backtrack_v1.7c.txt,21150,toggle,Flare Calls,flare_calls,same name candidate,Flare calls [notify_flare] (line 14745)
+Backtrack,backtrack_v1.7c.txt,21158,toggle,Supply Drops,supply_drops,same name candidate,Supply drops [notify_drops] (line 14746)
+Backtrack,backtrack_v1.7c.txt,21166,toggle,Notification Sound,supply_sound,same name candidate,Notification sound [notify_sound] (line 14748)
+Backtrack,backtrack_v1.7c.txt,21174,slider,Notification Volume,supply_volume,same name candidate,Notification volume [notify_volume] (line 14749)
 Backtrack,backtrack_v1.7c.txt,21186,toggle,Flashing Notifications,notification_flashing,no exact candidate,
-Backtrack,backtrack_v1.7c.txt,21194,slider,Notification Duration,notification_duration,same name candidate,Notification duration [notify_duration] (line 14740)
+Backtrack,backtrack_v1.7c.txt,21194,slider,Notification Duration,notification_duration,same name candidate,Notification duration [notify_duration] (line 14747)
 Tomboy,tomboy_hook_2.txt,5184,Button,Rejoin,,no exact candidate,
-Tomboy,tomboy_hook_2.txt,5188,Button,Unload,,same name candidate,Unload [] (line 15704)
-Tomboy,tomboy_hook_2.txt,5195,Toggle,Watermark,Watermark,same flag candidate,Watermark [watermark] (line 15669)
+Tomboy,tomboy_hook_2.txt,5188,Button,Unload,,same name candidate,Unload [] (line 15711)
+Tomboy,tomboy_hook_2.txt,5195,Toggle,Watermark,Watermark,same flag candidate,Watermark [watermark] (line 15676)
 Tomboy,tomboy_hook_2.txt,5204,Toggle,Keybind List,Keybind list,no exact candidate,
 Tomboy,tomboy_hook_2.txt,5213,Toggle,Moderator List,Moderator list,no exact candidate,
 Tomboy,tomboy_hook_2.txt,5224,Keybind,Menu Keybind,MenuKeybind,no exact candidate,
@@ -855,7 +855,7 @@ Tomboy,tomboy_hook_2.txt,7481,Toggle,Show Charge Bar,tpkill_bar,same flag candid
 Tomboy,tomboy_hook_2.txt,7482,Slider,Height Offset,tpkill_h,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7492,Toggle,Auto Look At Target,tpkill_autolook,same flag candidate,Auto look [tpkill_auto_look] (line 10842)
 Tomboy,tomboy_hook_2.txt,7493,Toggle,Auto Triggerbot,tpkill_autotbot,no exact candidate,
-Tomboy,tomboy_hook_2.txt,7611,Dropdown,Font,esp_font,same flag candidate,ESP font [esp_font] (line 12357); esp_font_ [esp_font_] (line 12445)
+Tomboy,tomboy_hook_2.txt,7611,Dropdown,Font,esp_font,same flag candidate,ESP font [esp_font] (line 12357); esp_font_ [esp_font_] (line 12452)
 Tomboy,tomboy_hook_2.txt,7612,Slider,Font Size,esp_fontsize,same name candidate,Font size [esp_size] (line 12360)
 Tomboy,tomboy_hook_2.txt,7613,Toggle,Force Render All,ov_forcerender,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7643,Keybind,,ov_forcerender_key,no exact candidate,
@@ -905,8 +905,8 @@ Tomboy,tomboy_hook_2.txt,7680,Colorpicker,,cesp_outcol,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7695,Toggle,Enable,ch_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7695,Colorpicker,,ch_col,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7696,Slider,Speed,ch_speed,no exact candidate,
-Tomboy,tomboy_hook_2.txt,7697,Slider,Radius,ch_radius,same name candidate,Radius [crosshair_radius] (line 12962)
-Tomboy,tomboy_hook_2.txt,7698,Slider,Thickness,ch_thick,same name candidate,Thickness [crosshair_thickness] (line 12977)
+Tomboy,tomboy_hook_2.txt,7697,Slider,Radius,ch_radius,same name candidate,Radius [crosshair_radius] (line 12969)
+Tomboy,tomboy_hook_2.txt,7698,Slider,Thickness,ch_thick,same name candidate,Thickness [crosshair_thickness] (line 12984)
 Tomboy,tomboy_hook_2.txt,7699,Slider,Gap,ch_gap,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7781,Toggle,Inventory Checker,inv_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7782,Toggle,Show Full Inventory,inv_full,no exact candidate,
@@ -914,7 +914,7 @@ Tomboy,tomboy_hook_2.txt,7783,Toggle,Show Value,inv_value,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7784,Toggle,Check Corpse,inv_corpse,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7785,Toggle,Enable Dragging,inv_drag,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7786,Slider,Size,inv_scale,no exact candidate,
-Tomboy,tomboy_hook_2.txt,7803,Dropdown,Items To Find,inv_finder_item,same name candidate,Items to find [finder_items] (line 15579)
+Tomboy,tomboy_hook_2.txt,7803,Dropdown,Items To Find,inv_finder_item,same name candidate,Items to find [finder_items] (line 15586)
 Tomboy,tomboy_hook_2.txt,7804,Toggle,Enable Item Finder,inv_finder_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7804,Colorpicker,,inv_finder_col,no exact candidate,
 Tomboy,tomboy_hook_2.txt,7805,Slider,Glow Size,inv_finder_glow,no exact candidate,
@@ -924,11 +924,11 @@ Tomboy,tomboy_hook_2.txt,8182,Toggle,Time Changer,w_timeon,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8183,Slider,Time,w_time,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8184,Toggle,Ambient,w_ambient,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8184,Colorpicker,,w_ambcol1,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8185,Toggle,No Fog,w_nofog,same name candidate,No fog [world_fog] (line 13648)
+Tomboy,tomboy_hook_2.txt,8185,Toggle,No Fog,w_nofog,same name candidate,No fog [world_fog] (line 13655)
 Tomboy,tomboy_hook_2.txt,8186,Toggle,No Grass,w_nograss,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8188,Toggle,No Clouds,w_noclouds,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8199,Dropdown,Custom Skybox,w_skybox,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8200,Toggle,No Shadows,w_noshadow,same name candidate,No shadows [world_shadows] (line 13649)
+Tomboy,tomboy_hook_2.txt,8200,Toggle,No Shadows,w_noshadow,same name candidate,No shadows [world_shadows] (line 13656)
 Tomboy,tomboy_hook_2.txt,8201,Toggle,No Leafs,w_noleafs,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8210,Toggle,Extreme Potato Mode,ov_potato,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8366,Toggle,Show Extractions,w_extractions,no exact candidate,
@@ -939,24 +939,24 @@ Tomboy,tomboy_hook_2.txt,8481,Toggle,Zoom,ov_zoom,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8481,Keybind,,ov_zoomkey,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8482,Slider,Zoom Size,ov_zoomsize,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8483,Toggle,No Screen Effects,ov_noscreenfx,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8484,Toggle,Remove Muzzle Flash,ov_nomuzzle,same name candidate,Remove muzzle flash [vm_no_muzzle] (line 13247)
+Tomboy,tomboy_hook_2.txt,8484,Toggle,Remove Muzzle Flash,ov_nomuzzle,same name candidate,Remove muzzle flash [vm_no_muzzle] (line 13254)
 Tomboy,tomboy_hook_2.txt,8485,Toggle,Hit/Kill Effect,killeffect,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8486,Slider,Hit Effect Stars,killeffect_amount,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8538,Toggle,Hit Logs,hl_on,same name candidate,Hit logs [hitlogs] (line 14514)
+Tomboy,tomboy_hook_2.txt,8538,Toggle,Hit Logs,hl_on,same name candidate,Hit logs [hitlogs] (line 14521)
 Tomboy,tomboy_hook_2.txt,8538,Colorpicker,,hl_valcol,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8539,Colorpicker,,hl_invcol,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8540,Dropdown,Font,hl_font,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8541,Slider,Text Size,hl_size,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8542,Slider,Y Position,hl_y,same name candidate,Y position [inventory_y] (line 15111)
+Tomboy,tomboy_hook_2.txt,8542,Slider,Y Position,hl_y,same name candidate,Y position [inventory_y] (line 15118)
 Tomboy,tomboy_hook_2.txt,8549,Slider,X Offset,vm_x,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8550,Slider,Y Offset,vm_y,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8551,Slider,Z Offset,vm_z,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8553,Toggle,Arm Chams,vm_armchams,same flag candidate,Arm chams [vm_arm_chams] (line 13094)
+Tomboy,tomboy_hook_2.txt,8553,Toggle,Arm Chams,vm_armchams,same flag candidate,Arm chams [vm_arm_chams] (line 13101)
 Tomboy,tomboy_hook_2.txt,8553,Colorpicker,,vm_armcol,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8554,Dropdown,Arm Material,vm_armmat,same name candidate,Arm material [vm_arm_material] (line 13103)
-Tomboy,tomboy_hook_2.txt,8555,Toggle,Gun Chams,vm_gunchams,same flag candidate,Gun chams [vm_gun_chams] (line 13095)
+Tomboy,tomboy_hook_2.txt,8554,Dropdown,Arm Material,vm_armmat,same name candidate,Arm material [vm_arm_material] (line 13110)
+Tomboy,tomboy_hook_2.txt,8555,Toggle,Gun Chams,vm_gunchams,same flag candidate,Gun chams [vm_gun_chams] (line 13102)
 Tomboy,tomboy_hook_2.txt,8555,Colorpicker,,vm_guncol,no exact candidate,
-Tomboy,tomboy_hook_2.txt,8556,Dropdown,Gun Material,vm_gunmat,same name candidate,Gun material [vm_gun_material] (line 13104)
+Tomboy,tomboy_hook_2.txt,8556,Dropdown,Gun Material,vm_gunmat,same name candidate,Gun material [vm_gun_material] (line 13111)
 Tomboy,tomboy_hook_2.txt,8558,Toggle,Unlock All Skins,vm_unlockskins,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8878,Toggle,Freecam,fc_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,8892,Keybind,,fc_key,no exact candidate,
@@ -973,13 +973,13 @@ Tomboy,tomboy_hook_2.txt,9128,Toggle,Fly Hack,fly_on,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9128,Keybind,,fly_key,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9129,Slider,Speed,fly_speed,same flag candidate,Fly speed [fly_speed] (line 10977)
 Tomboy,tomboy_hook_2.txt,9130,Slider,Y Speed,fly_yspeed,no exact candidate,
-Tomboy,tomboy_hook_2.txt,9222,Toggle,Custom Hit Sound,snd_hs_on,same name candidate,Custom hit sound [hitsound_enabled] (line 13875)
+Tomboy,tomboy_hook_2.txt,9222,Toggle,Custom Hit Sound,snd_hs_on,same name candidate,Custom hit sound [hitsound_enabled] (line 13882)
 Tomboy,tomboy_hook_2.txt,9223,Dropdown,Hit Sound,snd_hs_pick,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9224,Slider,Hit Volume,snd_hs_vol,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9225,Button,Test Hit Sound,snd_hs_test,no exact candidate,
-Tomboy,tomboy_hook_2.txt,9226,Toggle,Custom Gun Sound,snd_gs_on,same name candidate,Custom gun sound [gunsound_enabled] (line 13960)
-Tomboy,tomboy_hook_2.txt,9227,Dropdown,Gun Sound,snd_gs_pick,same name candidate,Gun sound [gunsound_name] (line 13961)
-Tomboy,tomboy_hook_2.txt,9228,Slider,Gun Volume,snd_gs_vol,same name candidate,Gun volume [gunsound_volume] (line 13964)
+Tomboy,tomboy_hook_2.txt,9226,Toggle,Custom Gun Sound,snd_gs_on,same name candidate,Custom gun sound [gunsound_enabled] (line 13967)
+Tomboy,tomboy_hook_2.txt,9227,Dropdown,Gun Sound,snd_gs_pick,same name candidate,Gun sound [gunsound_name] (line 13968)
+Tomboy,tomboy_hook_2.txt,9228,Slider,Gun Volume,snd_gs_vol,same name candidate,Gun volume [gunsound_volume] (line 13971)
 Tomboy,tomboy_hook_2.txt,9229,Button,Test Gun Sound,snd_gs_test,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9276,Toggle,Mod Detector,det_mod,no exact candidate,
 Tomboy,tomboy_hook_2.txt,9277,Toggle,Cheater Detector,det_cheat,no exact candidate,

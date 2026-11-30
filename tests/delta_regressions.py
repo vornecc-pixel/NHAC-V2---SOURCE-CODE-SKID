@@ -463,6 +463,20 @@ local char={FindFirstChild=function(_,name) return name=='Head' and part or nil 
 local pos,size=state.espBoundingBox(camera,char,root); assert(math.abs(size.Y-6)<0.001 and math.abs(size.X-4.32)<0.001)
 state.espBoxSizing='Dynamic'; state.espDynamicPadding=1; pos,size=state.espBoundingBox(camera,char,root)
 assert(pos.X==99 and pos.Y==99 and size.X==2 and size.Y==4)
+local function limb(x,y)
+ local center=Vector3.new(x,y,10)
+ return {Size=Vector3.new(2,2,2),CFrame={PointToWorldSpace=function(_,v) return center+v end},IsA=function(_,kind) return kind=='BasePart' end}
+end
+local parts={Head=limb(100,104),Torso=limb(100,101),['Left Arm']=limb(96,101),['Right Arm']=limb(104,101),['Left Leg']=limb(98,97),['Right Leg']=limb(102,97)}
+local rig={FindFirstChild=function(_,n) return parts[n] end}
+for _,kind in ipairs({'player','NPC'}) do
+ pos,size=state.espBoundingBox(camera,rig,root); assert(pos.X==95 and pos.Y==96 and size.X==10 and size.Y==9,kind)
+end
+parts['Right Arm']=nil; pos,size=state.espBoundingBox(camera,rig,root); assert(pos.X==95 and size.X==8)
+parts.UpperTorso=limb(100,100); parts.LeftFoot=limb(99,96)
+pos,size=state.espBoundingBox(camera,rig,root); assert(pos.X==98 and pos.Y==95 and size.X==3 and size.Y==10)
+local invisible={WorldToViewportPoint=function(_,p) return p,false end}; assert(state.espBoundingBox(invisible,rig,root)==nil)
+state.espBoxSizing='Legacy'; assert(state.espBoundingBox(camera,rig,root)==nil)
 assert(state.formatEspDistance(300)=='99m'); state.espDistanceUnit='Studs'; state.espDistanceSuffix=false; assert(state.formatEspDistance(300)=='300')
 ''')
 
@@ -2809,4 +2823,12 @@ ReplicatedStorage.children={}; Lighting.children={}; state.sessionData.last=-mat
 assert(text.Text:find('Kills: --',1,true) and text.Text:find('Weather: --',1,true))
 controls.session_data(false); assert(not panel.Visible)
 assert(state.sessionData.timeText(-1)=='--' and state.sessionData.timeText(1440)=='00:00:00')
+""")
+
+run('ESP update interval retains default and supports high refresh', """
+local state={}; local selected; local visual={Slider=function(_,options) selected=options end}
+""", fragment('visual:Slider({Name = "Update interval (ms)"', '\nvisual:Dropdown({Name = "Box sizing"'), """
+assert(selected.Flag=='esp_interval' and selected.Min==4.1 and selected.Max==500 and selected.Default==50)
+selected.Callback(selected.Min); assert(math.abs(state.refresh-0.0041)<0.000001)
+selected.Callback(selected.Default); assert(state.refresh==0.05)
 """)

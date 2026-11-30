@@ -73,3 +73,5 @@ Weapon name lookup is shared with live ESP: a character Tool, Holding object, an
 
 ### R6 skeleton compatibility
 The existing player/NPC skeleton now selects R6 links when a model has a Torso and no UpperTorso; otherwise it retains the prior R15 links. The preview uses the same selection. The live Drawing pool hides unused R15 lines when a rig changes to R6, and an NPC without a HumanoidRootPart may use Torso as a final root fallback. This is a compatibility extension to the existing ESP, not a source-derived separate feature; it does not discover arbitrary NPCs or handle every custom rig. Mocks cover player/NPC-style colors, both rigs, missing limbs, line reuse, disabled state and the preview adapter. Actual Roblox models and performance still require verification.
+
+The live dynamic bounding-box helper also supports basic R6 Head/Torso/limbs alongside its original R15 extremities. This does **not** add box-sizing simulation to the 3D preview; its box remains an approximation. Custom rigs and live player/NPC projection still require Roblox testing.
