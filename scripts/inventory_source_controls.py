@@ -75,7 +75,7 @@ for label, filename in sources:
     source_info.append((label,filename,len(controls),counts,hashlib.sha256(path.read_bytes()).hexdigest()))
 output = root/'docs/source-control-inventory.csv'
 with output.open('w',newline='',encoding='utf-8') as f:
-    writer=csv.DictWriter(f,fieldnames=list(rows[0])); writer.writeheader(); writer.writerows(rows)
+    writer=csv.DictWriter(f,fieldnames=list(rows[0]),lineterminator="\n"); writer.writeheader(); writer.writerows(rows)
 lines = ['# Source control inventory', '', 'This is a literal declaration inventory, **not a count of missing features** or proof of parity. Same-name/flag candidates require manual behavior review; no-exact-candidate rows can be implemented under another name, dynamically generated, deliberately excluded, or genuinely missing. Duplicates and settings are counted separately. Dynamic declarations and feature behavior without a UI declaration are not exhaustively counted.', '', 'Scope: the three requested feature scripts (Pin.Reta, Backtrack and Tomboy). Gamesense/UI/Draw/Library and the modular Targeting/Visuals/Util/UidBackend files provide UI or support code and are not separately counted as standalone feature-control sets. The experimental UI is not the current build. Source paths are shown in the CSV; row line numbers refer to the supplied original text files.', '', '| Source | Literal declarations | Same flag candidate | Same name candidate | No exact candidate |', '| --- | ---: | ---: | ---: | ---: |']
 for label,filename,total,c,sha in source_info:
     lines.append(f"| {label} | {total} | {c['same flag candidate']} | {c['same name candidate']} | {c['no exact candidate']} |")

@@ -9437,6 +9437,83 @@ targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Mi
 targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
 targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
 targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
+-- Pin.Reta target weapon strip: only replicated item/attachment icons are used.
+do
+    local strip = {enabled = false, slots = {}, last = -math.huge, character = nil, data = nil}
+    targeting.weaponStrip = strip
+    function strip.icon(items, name)
+        local ref = items and name and items:FindFirstChild(name)
+        local properties = ref and ref:FindFirstChild("ItemProperties")
+        local value = properties and properties:FindFirstChild("ItemIcon")
+        if not value then return "" end
+        local ok, image = pcall(function()
+            if value:IsA("ImageLabel") or value:IsA("ImageButton") then return value.Image end
+            if value:IsA("StringValue") then return value.Value end
+        end)
+        return ok and type(image) == "string" and image or ""
+    end
+    function strip.collect(character, data, items)
+        local inventory = character and character:FindFirstChild("Inventory")
+        if not inventory or #inventory:GetChildren() == 0 then inventory = data and data:FindFirstChild("Inventory") end
+        local result = {}
+        if not inventory or not items then return result end
+        local positions = {Magazine = 1, Sight = 2, Muzzle = 3, Extra = 4}
+        for _, item in ipairs(inventory:GetChildren()) do
+            if #result >= 3 then break end
+            local slot, attachments = item:GetAttribute("Slot"), item:FindFirstChild("Attachments")
+            if type(slot) == "string" and not slot:find("Clothing", 1, true) and attachments then
+                local weapon = {image = strip.icon(items, item.Name), attachments = {}}
+                for _, attachment in ipairs(attachments:GetChildren()) do
+                    local index = positions[attachment:GetAttribute("Slot")]
+                    if index then weapon.attachments[index] = strip.icon(items, attachment.Name) end
+                end
+                table.insert(result, weapon)
+            end
+        end
+        return result
+    end
+    for i = 1, 3 do
+        local frame = Instance.new("Frame")
+        frame.Size, frame.Position, frame.BorderColor3 = UDim2.fromOffset(50, 50), UDim2.new(0.5, (i - 2) * 55 - 25, 0, -57), Color3.fromRGB(55, 55, 55)
+        frame.BackgroundColor3, frame.ZIndex, frame.Visible, frame.Parent = Color3.fromRGB(27, 27, 27), 104, false, targetInfo
+        local icon = Instance.new("ImageLabel")
+        icon.Size, icon.BackgroundTransparency, icon.ScaleType, icon.ZIndex, icon.Parent = UDim2.fromScale(1, 1), 1, Enum.ScaleType.Fit, 105, frame
+        local attachments = {}
+        for j = 1, 4 do
+            local image = Instance.new("ImageLabel")
+            image.Size, image.Position, image.BackgroundColor3 = UDim2.fromOffset(12, 12), UDim2.fromOffset((j - 1) * 12 + 1, 37), Color3.fromRGB(42, 30, 50)
+            image.BorderSizePixel, image.ScaleType, image.ZIndex, image.Visible, image.Parent = 0, Enum.ScaleType.Fit, 106, false, frame
+            attachments[j] = image
+        end
+        strip.slots[i] = {frame = frame, icon = icon, attachments = attachments}
+    end
+    function strip.clear()
+        for _, slot in ipairs(strip.slots) do slot.frame.Visible = false end
+    end
+    function strip.update(character, data, now)
+        if not strip.enabled or not character then strip.character, strip.data, strip.last = nil, nil, -math.huge; strip.clear(); return end
+        if character == strip.character and data == strip.data and now - strip.last < 0.5 then return end
+        strip.character, strip.data, strip.last = character, data, now
+        local items = ReplicatedStorage:FindFirstChild("ItemsList")
+        local weapons = strip.collect(character, data, items)
+        local count = #weapons
+        for index, slot in ipairs(strip.slots) do
+            local weapon = weapons[index]
+            slot.frame.Visible = weapon ~= nil and weapon.image ~= ""
+            if weapon then
+                slot.frame.Position = UDim2.new(0.5, (index - (count + 1) / 2) * 55 - 25, 0, -57)
+                slot.icon.Image = weapon.image
+                for j, image in ipairs(slot.attachments) do
+                    image.Image = weapon.attachments[j] or ""
+                    image.Visible = image.Image ~= ""
+                end
+            end
+        end
+    end
+    targetingSection:Toggle({Name = "Target weapon icons", Flag = "target_info_weapon_icons", Callback = function(v)
+        strip.enabled = v; strip.last = -math.huge; if not v then strip.clear() end
+    end})
+end
 -- Pin.Reta's target panel includes replicated K/D and played hours. Avoid its
 -- unbounded recursive search by checking the source's known replicated paths.
 do
@@ -10295,7 +10372,11 @@ end, "target line drawing")
 -- error cannot permanently stop the panel from refreshing.
 Library:Connection(RunService.RenderStepped, function()
     local camera = Workspace.CurrentCamera
-    if not camera or not targeting.indicator then targetInfo.Visible = false; return end
+    if not camera or not targeting.indicator then
+        targetInfo.Visible = false
+        if targeting.weaponStrip then targeting.weaponStrip.update(nil, nil, os.clock()) end
+        return
+    end
     local infoPart = targeting.currentTarget
     if not infoPart or not infoPart.Parent then infoPart = targeting.indicator and findAimTarget(camera, true) or nil end
     targetInfo.Visible = targeting.indicator
@@ -10305,6 +10386,7 @@ Library:Connection(RunService.RenderStepped, function()
         targetAvatar.Image, targetAvatarId = "", 0
         targetBar.Size = UDim2.new(0, 0, 1, -2)
         if targeting.hudStats then targeting.hudStats.update(nil, os.clock()) end
+        if targeting.weaponStrip then targeting.weaponStrip.update(nil, nil, os.clock()) end
     end
     if targeting.indicator and infoPart then
         local part = infoPart
@@ -10321,6 +10403,7 @@ Library:Connection(RunService.RenderStepped, function()
         local data = player and ReplicatedStorage:FindFirstChild("Players")
         data = data and data:FindFirstChild(player.Name)
         if targeting.hudStats then targeting.hudStats.update(data, os.clock()) end
+        if targeting.weaponStrip then targeting.weaponStrip.update(character, data, os.clock()) end
         local status = data and data:FindFirstChild("Status")
         local vars = status and status:FindFirstChild("GameplayVariables")
         local equipped = vars and vars:FindFirstChild("EquippedTool")
@@ -15013,7 +15096,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)
