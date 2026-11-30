@@ -4114,7 +4114,7 @@ do -- Library
             --
             -- Attached after all color pickers have been created, so the key
             -- reserves its own click area instead of covering their controls.
-            function Toggle:AttachFeatureOptions(offset, stateBinds)
+            function Toggle:AttachFeatureOptions(offset, stateBinds, isMaster)
                 if Toggle.OVXGear then return end
                 offset = offset or 0
                 Button_9.Size = UDim2.new(1, -(offset + 17), 1, 0)
@@ -4124,14 +4124,14 @@ do -- Library
                     Name = "FeatureGear", AnchorPoint = Vector2.new(1, 0),
                     Position = UDim2.new(1, -offset, 0, -2), Size = UDim2.fromOffset(16, 14),
                     BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(190, 165, 220),
-                    TextSize = 14, Font = Enum.Font.Code, Text = "+", ZIndex = 6, Parent = PreviewToggle,
+                    TextSize = 14, Font = Enum.Font.Code, Text = isMaster and "⚙" or "+", ZIndex = 6, Parent = PreviewToggle,
                 })
                 Toggle.OVXGear = gear
                 function Toggle:OVXSetGroupOpen(open)
                     if not Toggle.OVXGroup or Toggle.OVXGroup.open == open then return end
                     local group = Toggle.OVXGroup
                     group.open = open
-                    Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and 45 or 0})
+                    Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and (isMaster and 90 or 45) or 0})
                     if stateBinds and stateBinds.closePopup then stateBinds.closePopup() end
                     for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
                     for _, child in ipairs(group.children) do
@@ -4162,7 +4162,7 @@ do -- Library
                     TextSize = 10, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right,
                     Text = "[-]", ZIndex = 6, Parent = PreviewToggle,
                 })
-                Toggle:AttachFeatureOptions(offset + 44, binds)
+                Toggle:AttachFeatureOptions(offset + 44, binds, true)
                 function entry.refresh()
                     button.Text = binds.capturing == entry and "[...]" or (entry.key == "None" and "[-]" or "[" .. entry.key .. "]")
                 end
@@ -11690,6 +11690,33 @@ do
     end
     visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
 end
+-- Share the replicated equipped-item and icon lookup with the preview and live ESP.
+function state.espWeaponName(character, player, isNpc)
+    local tool = character:FindFirstChildOfClass("Tool")
+    local name = tool and tool.Name
+    local holding = character:FindFirstChild("Holding")
+    if holding and holding:IsA("ObjectValue") and holding.Value then name = holding.Value.Name end
+    local players = not isNpc and player and ReplicatedStorage:FindFirstChild("Players")
+    local data = players and players:FindFirstChild(player.Name)
+    local status = data and data:FindFirstChild("Status")
+    local vars = status and status:FindFirstChild("GameplayVariables")
+    local equipped = vars and vars:FindFirstChild("EquippedTool")
+    if equipped and equipped:IsA("ObjectValue") and equipped.Value then name = equipped.Value.Name end
+    return name
+end
+function state.espWeaponIconAsset(weaponName)
+    local list = weaponName and ReplicatedStorage:FindFirstChild("ItemsList")
+    local item = list and list:FindFirstChild(weaponName)
+    local props = item and item:FindFirstChild("ItemProperties")
+    local image = props and props:FindFirstChild("ItemIcon")
+    if image then
+        local ok, asset = pcall(function()
+            if image:IsA("ImageLabel") or image:IsA("ImageButton") then return image.Image end
+            if image:IsA("StringValue") then return image.Value end
+        end)
+        if ok then return asset end
+    end
+end
 -- A local, illustrative preview: it never creates a player or changes ESP state.
 -- Registry-backed preview adapters read the existing state; the live renderer
 -- remains authoritative. World objects and advanced effects need adapters.
@@ -11862,7 +11889,7 @@ end
     end
     local function text(ctx, key, value, x, y)
         local label = ctx.object(key, "TextLabel")
-        local styleKey = key == "secondaryName" and "name" or key
+        local styleKey = key
         local style = state.espStyles and state.espStyles[styleKey]
         label.BackgroundTransparency, label.Size, label.Position = 1, UDim2.fromOffset(160, 18), UDim2.fromOffset(x - 80, y)
         label.Text = state.formatEspCase and state.formatEspCase(value) or value
@@ -11960,10 +11987,22 @@ end
         if settings.health and (not state.espHealthDamagedOnly or human.Health < human.MaxHealth) then text(ctx, "health", tostring(math.floor(human.Health)), r.x - 10, r.y + r.h * (1 - ratio)) end
     end)
     register("weapon", "Weapon", function(ctx, settings)
-        local tool = ctx.entity.Model:FindFirstChildOfClass("Tool")
-        local holding = ctx.entity.Model:FindFirstChild("Holding")
-        local weapon = holding and holding:IsA("ObjectValue") and holding.Value or tool
-        if settings.weapon and weapon then text(ctx, "weapon", weapon.Name, ctx.bounds.x + ctx.bounds.w / 2, ctx.bounds.y + ctx.bounds.h + (settings.distance and 20 or 2)) end
+        local weaponName = state.espWeaponName(ctx.entity.Model, ctx.entity.Player, ctx.entity.EntityType == "NPC")
+        local r = ctx.bounds
+        local y = r.y + r.h + (settings.distance and (state.fontSize + 1) or 2)
+        if settings.weapon and weaponName then text(ctx, "weapon", weaponName, r.x + r.w / 2, y) end
+        if state.espWeaponIcon and weaponName then
+            local asset = state.espWeaponIconAsset(weaponName)
+            if asset and asset ~= "" then
+                local icon = ctx.object("weaponIcon", "ImageLabel")
+                local size = state.espWeaponIconSize or 22
+                icon.BackgroundTransparency, icon.BorderSizePixel = 1, 0
+                icon.Image, icon.ImageColor3, icon.ImageTransparency = asset, state.espWeaponIconColor, 1 - state.espWeaponIconOpacity
+                icon.Size, icon.Position = UDim2.fromOffset(size, size), UDim2.fromOffset(r.x + r.w / 2 - size / 2, y + (settings.weapon and (state.fontSize + 1) or 1))
+                icon.ResampleMode = state.espWeaponIconPixelated and Enum.ResamplerMode.Pixelated or Enum.ResamplerMode.Default
+                icon.Visible = true
+            end
+        end
     end)
     register("chams", "Chams", function(ctx, settings)
         if not settings.espChams then preview.restoreTint(); return end
@@ -12147,17 +12186,7 @@ do
     visual:Label({Message = "Weapon icon color"}):ColorPicker({Flag = "esp_weapon_icon_color", Default = state.espWeaponIconColor, Callback = function(v) state.espWeaponIconColor = v end})
     visual:Toggle({Name = "Pixelated weapon icon", Flag = "esp_weapon_icon_pixelated", Callback = function(v) state.espWeaponIconPixelated = v end})
     function state.updateWeaponIcon(shapes, weaponName, visible, x, y)
-        local icon
-        if state.espWeaponIcon and visible and weaponName then
-            local list = ReplicatedStorage:FindFirstChild("ItemsList")
-            local item = list and list:FindFirstChild(weaponName)
-            local props = item and item:FindFirstChild("ItemProperties")
-            local image = props and props:FindFirstChild("ItemIcon")
-            if image then pcall(function()
-                if image:IsA("ImageLabel") or image:IsA("ImageButton") then icon = image.Image
-                elseif image:IsA("StringValue") then icon = image.Value end
-            end) end
-        end
+        local icon = state.espWeaponIcon and visible and state.espWeaponIconAsset(weaponName) or nil
         if not icon or icon == "" then if shapes.weaponIcon then shapes.weaponIcon.Visible = false end; return end
         if not shapes.weaponIcon then
             local image = Instance.new("ImageLabel")
@@ -15343,7 +15372,7 @@ if Library then Library.OVXStage = "interface organization" end
         {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
         {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_fly", "feature_key_mode_fly", "feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
     })
-    local binds = {entries = {}, held = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
+    local binds = {entries = {}, held = {}, pressed = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
     local choices = {"None", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
     local actions = {
@@ -15412,9 +15441,12 @@ if Library then Library.OVXStage = "interface organization" end
         binds.keyIndex, binds.indexDirty = index, false
     end
     function binds.begin(input, processed)
-        if processed or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        -- Roblox marks ordinary gameplay keys as processed too. Ignore them
+        -- only while typing/menu capture is active, not during gameplay.
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() or binds.capturing then return end
         local key = binds.inputKey(input)
-        if not key or key == Library.UI.CloseBind or binds.held[key] then return end
+        if not key or key == Library.UI.CloseBind or binds.pressed[key] then return end
+        binds.pressed[key] = true
         if binds.indexDirty or not binds.keyIndex then binds.rebuildIndex() end
         local name = type(key) == "string" and key or key.Name
         local entry = name and binds.keyIndex[name]
@@ -15536,8 +15568,8 @@ if Library then Library.OVXStage = "interface organization" end
     section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
     section:Label({Message = "Click a toggle key to bind; right-click for mode; Escape clears. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
-    Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.release(key) end end, "feature hotkey release")
-    Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
+    Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.pressed[key] = nil; binds.release(key) end end, "feature hotkey release")
+    Library:Connection(UserInputService.WindowFocusReleased, function() table.clear(binds.pressed); binds.releaseAll() end, "feature hotkey focus release")
     Library:Connection(RunService.Heartbeat, function()
         if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
         if Library.UI.Faded and binds.closePopup then
@@ -16243,16 +16275,10 @@ Library:Connection(RunService.RenderStepped, function()
                     objects.name.Visible = cfg.names
                     objects.secondaryName.Text = state.espRealName and player.DisplayName or player.Name
                     objects.secondaryName.Visible = not not (state.espBothNames and (not cfg.names or player.Name ~= player.DisplayName))
-                    local tool = character:FindFirstChildOfClass("Tool")
-                    local weaponName = tool and tool.Name
-                    local holding = character:FindFirstChild("Holding")
-                    if holding and holding:IsA("ObjectValue") and holding.Value then weaponName = holding.Value.Name end
+                    local weaponName = state.espWeaponName(character, player, isNpc)
                     local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
                     local dataPlayer = not isNpc and dataPlayers and dataPlayers:FindFirstChild(player.Name)
                     local status = dataPlayer and dataPlayer:FindFirstChild("Status")
-                    local variables = status and status:FindFirstChild("GameplayVariables")
-                    local equipped = variables and variables:FindFirstChild("EquippedTool")
-                    if equipped and equipped:IsA("ObjectValue") and equipped.Value then weaponName = equipped.Value.Name end
                     objects.weapon.Text, objects.weapon.Visible = weaponName or "", cfg.weapon and weaponName ~= nil
                     objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), cfg.distance
                     objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)

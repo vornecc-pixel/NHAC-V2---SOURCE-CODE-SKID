@@ -594,7 +594,7 @@ local item={FindFirstChild=function(_,key) return key=='ItemProperties' and prop
 local list={FindFirstChild=function(_,key) return key=='Rifle' and item end}
 local ReplicatedStorage={FindFirstChild=function(_,key) return key=='ItemsList' and list end}
 local shapes={}
-''', fragment('    function state.updateWeaponIcon(', '\nend\nvisual:Toggle({Name = "Text outline"'), '''
+''', fragment('function state.espWeaponIconAsset(weaponName)', '-- A local, illustrative preview:') + fragment('    function state.updateWeaponIcon(', '\nend\nvisual:Toggle({Name = "Text outline"'), '''
 state.updateWeaponIcon(shapes,'Rifle',true,100,200); assert(made==0)
 state.espWeaponIcon=true; state.updateWeaponIcon(shapes,'Rifle',true,100,200)
 assert(made==1 and shapes.weaponIcon.Visible and shapes.weaponIcon.Image=='rbxassetid://123' and shapes.weaponIcon.ImageTransparency==0.25)
@@ -674,6 +674,7 @@ local a,b=objects(),objects(); local overlay={[bad]=b,[good]=a}; local playerSha
 local style={opacity=1,outline=true,outlineColor='black',visibleOutlineColor='black'}
 local styles={name=style,secondaryName=style,distance=style,weapon=style,health=style,flagKd={enabled=false,opacity=1,outline=true},flagVisible={enabled=false,opacity=1,outline=true},flagDesync={enabled=false,opacity=1,outline=true},flagTransparent={enabled=false,opacity=1,outline=true},boxOutline=style,skeleton=style}
 local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={},names=true,distance=true,health=true,weapon=true,outline=true,espStyles=styles,espFont=0,fontSize=14,maxDistance=1000,espBox=true,espHealthBar=true,espHealthThickness=2,espBoxAlpha=1,espFillAlpha=0.5,espColor=function() return 'color' end,formatEspDistance=function() return '10' end,updateWeaponIcon=function() end,updateEspBoxGradient=function() end,updateEspBoxGlow=function() end,updateHealthGlow=function() end,updateHealthGradient=function() end}
+state.espWeaponName=function() return nil end
 local camera={CFrame={Position=v},WorldToViewportPoint=function(_,p) return {X=100,Y=(p==v and 100 or 110),Z=10},true end}; local Workspace={CurrentCamera=camera}
 -- Distinguish projected top and bottom to produce a valid box.
 local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2 and 80 or i%3==0 and 120 or 100),Z=10},true end
@@ -1698,10 +1699,9 @@ end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
 local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
-controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
-h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
+controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
-controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); Library.Flags.aim_enabled:Set(false)
+controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false)
 controls.feature_key_mode_aim_enabled('Hold'); h.begin({UserInputType='keyboard',KeyCode='A'},false); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
 controls.feature_key_esp('B'); controls.feature_key_mode_esp('Hold'); h.begin({UserInputType='keyboard',KeyCode='B'},false); callbacks.focus(); assert(Library.Flags.esp:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},false); Library.UI.Faded=false; callbacks.heartbeat(); assert(not Library.Flags.aim_enabled:Get())
@@ -2088,7 +2088,11 @@ mode:Set('Hold'); assert(mode:Get()=='Hold'); mode:Set('invalid'); assert(mode:G
 Library.UI.Faded=true; h.begin({UserInputType={Name='MouseButton4'}},false); assert(Library.Flags.aim_enabled:Get()); fire(UserInputService.InputEnded,{UserInputType={Name='MouseButton4'}}); assert(not Library.Flags.aim_enabled:Get())
 Library.UI.Faded=false; h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A}); assert(key:Get()=='A' and not h.capturing)
 h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.Escape}); assert(key:Get()=='None')
-mode:Set('Always on'); assert(Library.Flags.aim_enabled:Get())
+key:Set('A'); mode:Set('Toggle'); Library.UI.Faded=true
+h.begin({UserInputType='keyboard',KeyCode=Enum.KeyCode.A},true); assert(Library.Flags.aim_enabled:Get())
+h.begin({UserInputType='keyboard',KeyCode=Enum.KeyCode.A},true); assert(Library.Flags.aim_enabled:Get())
+fire(UserInputService.InputEnded,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A}); h.begin({UserInputType='keyboard',KeyCode=Enum.KeyCode.A},true); assert(not Library.Flags.aim_enabled:Get())
+fire(UserInputService.WindowFocusReleased); mode:Set('Always on'); assert(Library.Flags.aim_enabled:Get())
 ''')
 
 run('restored toggle inline key reserves row and opens mode menu', '''
@@ -2097,13 +2101,13 @@ local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEn
 local TweenInfo={new=function(...) return {...} end}
 local UDim2={new=function(...) return {...} end,fromOffset=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}
 local Library={UI={Faded=false},Popups={}}; function Library:TweenObject(obj,_,p) obj.Rotation=p.Rotation end; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); if props.Name=="FeatureKey" then self.button=props else self.gear=props end; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
-''', fragment('            function Toggle:AttachFeatureOptions(offset, stateBinds)', '            function Toggle:ColorPicker(Options)'), '''
+''', fragment('            function Toggle:AttachFeatureOptions(offset, stateBinds, isMaster)', '            function Toggle:ColorPicker(Options)'), '''
 local entry={key='None'}; local binds; binds={closePopup=function() end,openPopup=function(e,button) assert(e==entry and button==Library.button); binds.opened=true end}
 Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-105 and textRow.Size[2]==-105 and Library.button.Position[2]==-44)
 calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
 calls[Library.button.MouseButton2Click](); assert(binds.opened)
 local child={OVXRow={},SetVisible=function(self,v) self.visible=v end}; Toggle.OVXGroup={open=false,children={child}}
-calls[Library.gear.MouseButton1Click](); assert(Toggle.OVXGroup.open and child.visible and Library.gear.Rotation==45)
+calls[Library.gear.MouseButton1Click](); assert(Toggle.OVXGroup.open and child.visible and Library.gear.Rotation==90)
 Toggle:OVXSetGroupOpen(false); assert(not Toggle.OVXGroup.open and not child.visible and Library.gear.Rotation==0)
 ''')
 
@@ -2457,7 +2461,7 @@ assert(preview.project({X=0,Y=0,Z=1})==nil); viewport.AbsoluteSize.X=0; assert(p
 run('ESP preview adapters read current settings and reuse objects', '''
 local registered={}; local preview={}; function preview:RegisterFeature(spec) registered[spec.id]=spec end
 local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}; local Color3={new=function() return 'black' end,fromRGB=function(r,g,b) return {r,g,b} end}
-local Enum={Font={SourceSans='font',Arial='arial',Code='code'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
+local Enum={Font={SourceSans='font',Arial='arial',Code='code'},ResamplerMode={Default='default',Pixelated='pixel'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},secondaryName={opacity=1},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
 local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true}
 local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice',Model={Name='Alice'}},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
 ''', fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
@@ -2465,9 +2469,15 @@ assert(registered.name and registered.box and registered.distance and registered
 registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.Text=='Alice' and objects.name.TextColor3=='purple')
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
 ctx.botColor='npcColor'; registered.name.renderPreview(ctx,settings); assert(objects.name.TextColor3=='npcColor'); registered.box.renderPreview(ctx,settings); assert(objects.top.BackgroundColor3=='npcColor'); ctx.botColor=nil
-state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(key) assert(key=='name'); return 'named' end; ctx.entity.Player={Name='Account',DisplayName='Alice'}; registered.name.renderPreview(ctx,settings); assert(objects.secondaryName.TextColor3=='named'); state.espColor=nil; state.espSeparateColors=false
+state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(key) return key=='secondaryName' and 'secondary' or 'named' end; ctx.entity.Player={Name='Account',DisplayName='Alice'}; registered.name.renderPreview(ctx,settings); assert(objects.secondaryName.TextColor3=='secondary'); state.espColor=nil; state.espSeparateColors=false
 registered.box.renderPreview(ctx,settings); assert(objects.top.Visible and objects.top.BackgroundColor3=='green' and objects.fill==nil)
 settings.espBox=false; settings.espBoxFill=true; objects.top.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.top.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
+state.espWeaponName=function(model,player,isNpc) assert(model==ctx.entity.Model); return isNpc and 'NPC Rifle' or 'Rifle' end
+state.espWeaponIconAsset=function(name) return name=='Rifle' and 'image' or 'npcImage' end
+state.espWeaponIcon=true; state.espWeaponIconColor='white'; state.espWeaponIconOpacity=0.6; state.espWeaponIconSize=22; state.espWeaponIconPixelated=true
+settings.weapon=true; ctx.entity.EntityType='Player'; registered.weapon.renderPreview(ctx,settings); assert(objects.weapon.Text=='Rifle' and objects.weaponIcon.Image=='image' and objects.weaponIcon.Visible and objects.weaponIcon.ResampleMode=='pixel')
+ctx.entity.EntityType='NPC'; settings.weapon=false; registered.weapon.renderPreview(ctx,settings); assert(objects.weaponIcon.Image=='npcImage' and objects.weaponIcon.ImageTransparency==0.4)
+
 ''')
 
 run('ESP preview initialization failure does not abort the rest of the script', '''
@@ -2526,3 +2536,15 @@ local popupRecord={POPUP,properties,false}
 assert(not POPUP.Visible and Library.Objects[POPUP][2]==properties and Library.Objects[POPUP][3])
 assert(Library.Popups[1]==CONTROL)
 '''.replace('POPUP',prefix+'MainOutline').replace('CONTROL',prefix))
+
+run('ESP weapon lookup follows replicated player equipment and NPC holding', '''
+local state={}
+local function node(children) return {FindFirstChild=function(_,name) return children and children[name] end} end
+local function holding(name) return {Value={Name=name},IsA=function(_,kind) return kind=='ObjectValue' end} end
+local equipped=holding('Replicated Rifle'); local vars=node({EquippedTool=equipped}); local status=node({GameplayVariables=vars}); local data=node({Status=status}); local players=node({Alice=data})
+local ReplicatedStorage=node({Players=players}); local character=node({Holding=holding('Held Rifle')}); function character:FindFirstChildOfClass() return {Name='Tool Rifle'} end
+''', fragment('function state.espWeaponName(character, player, isNpc)', 'function state.espWeaponIconAsset(weaponName)'), '''
+assert(state.espWeaponName(character,{Name='Alice'},false)=='Replicated Rifle')
+assert(state.espWeaponName(character,nil,true)=='Held Rifle')
+equipped.Value=nil; assert(state.espWeaponName(character,{Name='Alice'},false)=='Held Rifle')
+''')

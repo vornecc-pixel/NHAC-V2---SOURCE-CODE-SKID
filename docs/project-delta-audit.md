@@ -1164,3 +1164,7 @@ The ESP appearance grouping is now isolated during initialization: on an error i
 
 ### Inventory initialization popup record failure
 A user reported `Initialization stopped in inventory: loadstring:2980: attempt to index nil with number`. The referenced line dereferenced a missing MultiBox popup fade record, aborting all remaining initialization. MultiBox and Dropdown now retain their original fade record as a fallback during initialization and subsequent open/close; mocks simulate the missing record. Each execution also captures its own library instead of having asynchronous callbacks resolve a replaced global library during a rerun. The precise reason the record went missing in the reported session is not established; these changes address the observed nil access and a possible cross-run race. Roblox validation is still required.
+
+
+### Hotkey, icon and preview follow-up
+Bound gameplay keys can now activate when Roblox marks input as processed (still blocked while typing, capturing, or the menu is open), with repeat presses suppressed until release and hold release on focus loss. Master options use the gear; component appearance options use plus. The preview shares weapon/equipped-item and icon lookup with live ESP, and supports weapon icon presentation and independent second-name color. See `docs/esp-preview-architecture.md` for remaining preview limitations; complete parity and actual executor input behavior are not verified.
