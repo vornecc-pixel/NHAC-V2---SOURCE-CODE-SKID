@@ -9514,6 +9514,31 @@ do
         strip.enabled = v; strip.last = -math.huge; if not v then strip.clear() end
     end})
 end
+-- Pin.Reta exposes target panel background, border, accent and glow colors.
+-- Customization remains opt-in to retain the existing Gamesense appearance.
+do
+    local style = {custom = false, background = Color3.fromRGB(15, 15, 15), border = Color3.fromRGB(45, 45, 45), accent = Color3.fromRGB(120, 110, 180), glow = Color3.fromRGB(120, 110, 180), glowSize = 0}
+    targeting.hudStyle = style
+    local outline = Instance.new("UIStroke")
+    outline.Color, outline.Thickness, outline.Transparency, outline.Parent = style.glow, 1, 1, targetInfo
+    function style.apply()
+        targetInfo.BackgroundColor3 = style.custom and style.background or Color3.fromRGB(18, 18, 18)
+        targetInner.BackgroundColor3 = style.custom and style.background or Color3.fromRGB(27, 27, 27)
+        targetInfo.BorderColor3 = style.custom and style.border or Color3.fromRGB(5, 5, 5)
+        targetInner.BorderColor3 = style.custom and style.border or Color3.fromRGB(55, 55, 55)
+        targetAccent.BackgroundColor3 = style.custom and style.accent or Library.Theme.Default.Accent
+        targetTitle.TextColor3 = style.custom and style.accent or Library.Theme.Default.Accent
+        outline.Color = style.glow
+        outline.Thickness = math.max(1, style.glowSize)
+        outline.Transparency = style.custom and style.glowSize > 0 and 0.55 or 1
+    end
+    targetingSection:Toggle({Name = "Custom target panel colors", Flag = "target_info_style_custom", Callback = function(v) style.custom = v; style.apply() end})
+    for _, spec in ipairs({{"Background", "background"}, {"Border", "border"}, {"Accent", "accent"}, {"Glow", "glow"}}) do
+        local label, key = spec[1], spec[2]
+        targetingSection:Label({Message = "Target panel " .. label .. " color"}):ColorPicker({Flag = "target_info_style_" .. key, Default = style[key], Callback = function(v) style[key] = v; style.apply() end})
+    end
+    targetingSection:Slider({Name = "Target panel glow", Flag = "target_info_style_glow_size", Min = 0, Max = 10, Decimal = 0.1, Default = 0, Callback = function(v) style.glowSize = v; style.apply() end})
+end
 -- Pin.Reta's target panel includes replicated K/D and played hours. Avoid its
 -- unbounded recursive search by checking the source's known replicated paths.
 do
@@ -10397,7 +10422,9 @@ Library:Connection(RunService.RenderStepped, function()
         local hp, maxHp = humanoid and humanoid.Health or 0, humanoid and humanoid.MaxHealth or 100
         targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
         targetTitle.Text = player and player.Name or character.Name
-        targetTitle.TextColor3 = Library.Theme.Default.Accent
+        local hudStyle = targeting.hudStyle
+        targetTitle.TextColor3 = hudStyle and hudStyle.custom and hudStyle.accent or Library.Theme.Default.Accent
+        if hudStyle and hudStyle.custom then targetAccent.BackgroundColor3 = hudStyle.accent end
         targetDetails.Text = string.format("%dm  |  %s", distance, visibleTarget(camera, character, part) and "visible" or "occluded")
         local tool = character:FindFirstChildOfClass("Tool")
         local data = player and ReplicatedStorage:FindFirstChild("Players")
@@ -10414,7 +10441,7 @@ Library:Connection(RunService.RenderStepped, function()
         local healthStyle = targeting.healthStyle
         if healthStyle and healthStyle.ratio then fraction = healthStyle.ratio(character, fraction, os.clock()) end
         targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
-        targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or Library.Theme.Default.Accent
+        targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or (hudStyle and hudStyle.custom and hudStyle.accent or Library.Theme.Default.Accent)
         local uid = player and player.UserId or 0
         if uid ~= targetAvatarId then
             targetAvatarId, targetAvatar.Image = uid, ""
@@ -15151,7 +15178,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)

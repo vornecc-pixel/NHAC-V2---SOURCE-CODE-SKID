@@ -1118,3 +1118,6 @@ Added opt-in Pin.Reta-inspired target weapon icons, up to three weapons and four
 
 ### Backtrack menu behavior continuation
 Added opt-in, V2 shared-HUD edge/center snap on release after a 0.75-second drag, keeping live dragging responsive; unlike Backtrack this does not include ghost preview, menu-window snapping or resize snapping. Added opt-in V2 menu click audio in the unified Audio section with an explicit Roblox asset ID and volume; no external audio is automatically downloaded and original Backtrack click presets are not bundled. Mocks cover snap math, click asset validation, menu bounds, throttle and tier gating; actual dragging, GUI insets and audio playback require Roblox verification. The full three-source comparison and remaining integration are still unfinished.
+
+### Pin.Reta target panel colors
+Added optional target-panel background, border, accent and glow color/size controls based on Pin.Reta, assigned to V3 and grouped under Target info. Default theme and existing transparency are preserved; health gradients retain priority when enabled. The glow is an approximation using a UIStroke instead of the source's six Drawing outlines. Focused mocks cover opt-in application, theme restoration and tier gating; live Roblox rendering and full source comparison remain unverified.

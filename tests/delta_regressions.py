@@ -1221,6 +1221,24 @@ targeting.multiParts=false; targeting.randomPart=true; aimParts[1]='HeadTopHitBo
 c1.FindFirstChild=function(_,name) if name=='HeadTopHitBox' then return p1 end end; targeting.randomPart=false; targeting.part='HeadTopHitbox'; assert(findAimTarget(camera)==p1)
 ''')
 
+run('Pin.Reta target panel appearance is opt-in and reversible', '''
+local function color(r,g,b) return r..','..g..','..b end
+local Color3={fromRGB=color}; local created={}
+local Instance={new=function(kind) local o={kind=kind}; table.insert(created,o); return o end}
+local targetInfo,targetInner,targetAccent,targetTitle={},{},{},{}
+local targeting={}; local Library={Theme={Default={Accent='theme'}}}; local controls={}
+local section={}; function section:Toggle(o) controls[o.Flag]=o.Callback end
+function section:Slider(o) controls[o.Flag]=o.Callback end
+function section:Label() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end
+local targetingSection=section
+''', fragment('-- Pin.Reta exposes target panel background, border, accent and glow colors.', "-- Pin.Reta's target panel includes replicated K/D and played hours."), '''
+local style=targeting.hudStyle; style.apply(); assert(targetInfo.BackgroundColor3=='18,18,18' and targetInner.BorderColor3=='55,55,55' and targetAccent.BackgroundColor3=='theme' and created[1].Transparency==1)
+controls.target_info_style_custom(true); controls.target_info_style_background('background'); controls.target_info_style_border('border'); controls.target_info_style_accent('accent'); controls.target_info_style_glow('glow'); controls.target_info_style_glow_size(4)
+assert(targetInfo.BackgroundColor3=='background' and targetInner.BorderColor3=='border' and targetAccent.BackgroundColor3=='accent' and targetTitle.TextColor3=='accent')
+assert(created[1].Color=='glow' and created[1].Thickness==4 and created[1].Transparency==0.55)
+Library.Theme.Default.Accent='new-theme'; controls.target_info_style_custom(false); assert(targetInfo.BackgroundColor3=='18,18,18' and targetAccent.BackgroundColor3=='new-theme' and created[1].Transparency==1)
+''')
+
 run('target HUD health gradient and themed default', '''
 local vec={}; vec.__index=function(_,k) if k=='Magnitude' then return 30 end end; vec.__sub=function() return setmetatable({},vec) end
 local camera={CFrame={Position=setmetatable({},vec)}}; local Workspace={CurrentCamera=camera}
@@ -2243,16 +2261,16 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap')
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap}}
+local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom')
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); manipulation:Set(true); assert(uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); assert(weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); manipulation:Set(true); assert(uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
