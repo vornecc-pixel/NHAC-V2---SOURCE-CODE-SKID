@@ -10253,32 +10253,19 @@ targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callb
     if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
--- Manipulation follows the selected feature version; it cannot be changed by
--- old configs independently of the active tier. V1 retains its legacy range.
-local manipDistance = targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v)
-    local limit = manipulation.method == "V2" and 15 or 50
-    manipulation.distance = math.clamp(v, 5, limit)
-    manipulation.distances = manipulation.distances or {}
-    manipulation.distances[manipulation.method] = manipulation.distance
-    manipulation.origin, manipulation.cursor = nil, 1
-end})
+-- The active feature version owns both method and fixed search distance.
 function manipulation.selectVersion(version)
     local nextVersion = ({V1="V1", V2="V2", V3="V3"})[version] or "V3"
-    if manipulation.method == nextVersion and manipulation.versionApplied then return end
-    manipulation.distances = manipulation.distances or {}
-    if manipulation.versionApplied then manipulation.distances[manipulation.method] = manipulation.distance end
-    manipulation.method, manipulation.origin, manipulation.lastTarget, manipulation.cursor, manipulation.lastScan = nextVersion, nil, nil, 1, 0
+    local distance = ({V1=5, V2=15, V3=50})[nextVersion]
+    if manipulation.method == nextVersion and manipulation.versionApplied and manipulation.distance == distance then return end
+    manipulation.method, manipulation.distance = nextVersion, distance
+    manipulation.origin, manipulation.lastTarget, manipulation.cursor, manipulation.lastScan = nil, nil, 1, 0
     manipulation.versionApplied = true
     if bulletHook then bulletHook.origin, bulletHook.aimOriginMode = nil, nextVersion end
     if instantHitHook then instantHitHook.origin = nil end
-    local maximum = nextVersion == "V2" and 15 or 50
-    local distance = math.clamp(manipulation.distances[nextVersion] or 5, 5, maximum)
-    manipulation.distance = distance
-    if manipDistance.SetRange then manipDistance:SetRange(5, maximum, distance)
-    elseif manipDistance.Set then manipDistance:Set(distance) end
 end
 Library.OVXApplyManipulationVersion = manipulation.selectVersion
-targetingSection:Label({Message = "Manipulation follows the selected feature version; requires silent aim."})
+targetingSection:Label({Message = "Manipulation follows version: V1 5, V2 15, V3 50 studs. Requires silent aim."})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
 -- Tomboy's wider, target-sorted offset search with cached-origin validation.
 -- Work is bounded per scan and resumes on the next scan at longer ranges.
@@ -10302,7 +10289,7 @@ local function findManipulatedOrigin(camera, part, cached)
     local maxDistance = math.clamp(math.floor(manipulation.distance), 5, manipulation.method == "V2" and 15 or 50)
     if cached then
         local offset = cached - base
-        local cacheLimit = maxDistance + (manipulation.method == "V3" and 2 or 0)
+        local cacheLimit = maxDistance
         if offset.Magnitude <= cacheLimit and (target - cached).Magnitude < 600 and not Workspace:Raycast(base, offset, params) and clearToTarget(cached) then
             manipulation.cursor = 1
             return cached
@@ -10323,9 +10310,8 @@ local function findManipulatedOrigin(camera, part, cached)
         if not Workspace:Raycast(base, offset, params) then
             local origin = base + offset
             if clearToTarget(origin) then
-                -- Tomboy probes 1.5 studs past a viable candidate, even at
-                -- the maximum search distance; older methods keep their cap.
-                local buffer = manipulation.method == "V3" and (distance + 1.5) or math.min(maxDistance, distance + 1.5)
+                -- Keep Tomboy's buffer probe inside the version's fixed range.
+                local buffer = math.min(maxDistance, distance + 1.5)
                 local bufferedOffset = dir * buffer
                 local buffered = base + bufferedOffset
                 manipulation.cursor = 1
@@ -15543,16 +15529,17 @@ if Library then Library.OVXStage = "interface organization" end
         binds.keyIndex, binds.indexDirty = index, false
     end
     function binds.begin(input, processed)
-        -- Roblox marks ordinary gameplay keys as processed too. Ignore them
-        -- only while typing/menu capture is active, not during gameplay.
-        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() or binds.capturing then return end
+        -- Keyboard binds also work with the menu open; mouse binds do not
+        -- fire while interacting with the menu. Never fire while typing/capturing.
+        if UserInputService:GetFocusedTextBox() or binds.capturing then return end
+        if not Library.UI.Faded and input.UserInputType ~= Enum.UserInputType.Keyboard then return end
         local key = binds.inputKey(input)
         if not key or key == Library.UI.CloseBind or binds.pressed[key] then return end
-        binds.pressed[key] = true
         if binds.indexDirty or not binds.keyIndex then binds.rebuildIndex() end
         local name = type(key) == "string" and key or key.Name
         local entry = name and binds.keyIndex[name]
         if not entry or entry.mode == "Always on" then return end
+        binds.pressed[key] = true
         local flag = Library.Flags[entry.flag]
         if not flag or not flag.Get or not flag.Set then return end
         local ok, current = pcall(function() return flag:Get() end)
@@ -15635,6 +15622,7 @@ if Library then Library.OVXStage = "interface organization" end
             local name = type(key) == "string" and key or key.Name
             if name == "Escape" then name = "None" end
             if name == Library.UI.CloseBind.Name then name = "None" end
+            binds.pressed[key] = true -- capture cannot also activate the new binding
             binds.capturing = nil
             Library.Flags["feature_key_" .. entry.flag]:Set(name)
             entry.refresh()
@@ -15673,7 +15661,7 @@ if Library then Library.OVXStage = "interface organization" end
     Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.pressed[key] = nil; binds.release(key) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, function() table.clear(binds.pressed); binds.releaseAll() end, "feature hotkey focus release")
     Library:Connection(RunService.Heartbeat, function()
-        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
+        if UserInputService:GetFocusedTextBox() then binds.releaseAll() end
         if Library.UI.Faded and binds.closePopup then
             binds.closePopup()
             if binds.capturing then local entry = binds.capturing; binds.capturing = nil; entry.refresh() end

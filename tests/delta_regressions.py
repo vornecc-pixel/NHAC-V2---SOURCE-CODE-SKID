@@ -1508,7 +1508,7 @@ rays=0; local reused=findManipulatedOrigin(camera,part,origin); assert(reused==o
 threshold=100; rays=0; manipulation.distance=50; assert(findManipulatedOrigin(camera,part,origin)==nil and rays<=205 and manipulation.cursor==101)
 rays=0; assert(findManipulatedOrigin(camera,part,nil)==nil and rays<=201 and manipulation.cursor==201)
 manipulation.distance=5; manipulation.cursor=1; manipulation.method='V3'; threshold=4.99
-local extended=findManipulatedOrigin(camera,part,nil); assert(extended and extended.Magnitude>5 and extended.Magnitude<=6.5)
+local extended=findManipulatedOrigin(camera,part,nil); assert(extended and extended.Magnitude<=5)
 rays=0; assert(findManipulatedOrigin(camera,part,extended)==extended and rays==3)
 manipulation.method='V1'; manipulation.cursor=1; local capped=findManipulatedOrigin(camera,part,nil); assert(capped and capped.Magnitude<=5)
 direct=true; assert(findManipulatedOrigin(camera,part,nil)==nil and manipulation.cursor==1)
@@ -1704,12 +1704,12 @@ end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
 local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
-controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
+controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
 controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false)
 controls.feature_key_mode_aim_enabled('Hold'); h.begin({UserInputType='keyboard',KeyCode='A'},false); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
 controls.feature_key_esp('B'); controls.feature_key_mode_esp('Hold'); h.begin({UserInputType='keyboard',KeyCode='B'},false); callbacks.focus(); assert(Library.Flags.esp:Get())
-h.begin({UserInputType='keyboard',KeyCode='A'},false); Library.UI.Faded=false; callbacks.heartbeat(); assert(not Library.Flags.aim_enabled:Get())
+h.begin({UserInputType='keyboard',KeyCode='A'},false); Library.UI.Faded=false; callbacks.heartbeat(); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); assert(not Library.Flags.aim_enabled:Get())
 Library.UI.Faded=true; controls.feature_key_aim_enabled('MB4'); h.begin({UserInputType={Name='MouseButton4'}},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType={Name='MouseButton4'}}); assert(not Library.Flags.aim_enabled:Get())
 controls.feature_key_mode_aim_enabled('Always on'); assert(Library.Flags.aim_enabled:Get()); Library.Flags.aim_enabled:Set(false); h.ensureAlways(h.entries[1]); assert(Library.Flags.aim_enabled:Get()); controls.feature_key_mode_aim_enabled('Toggle'); Library.Flags.aim_enabled:Set(false)
 local rejected=Library.Flags.silent_aim; function rejected:Set(v) self.changes+=1; self.value=false end; controls.feature_key_mode_silent_aim('Always on'); local attempts=rejected.changes; h.ensureAlways(h.entries[2]); assert(rejected.changes==attempts and h.entries[2].alwaysFailed); controls.feature_key_mode_silent_aim('Toggle')
@@ -2092,7 +2092,7 @@ local key=Library.Flags.feature_key_aim_enabled; local mode=Library.Flags.featur
 key:Set('MouseButton4'); assert(key:Get()=='MB4'); key:Set('badkey'); assert(key:Get()=='MB4')
 mode:Set('Hold'); assert(mode:Get()=='Hold'); mode:Set('invalid'); assert(mode:Get()=='Hold')
 Library.UI.Faded=true; h.begin({UserInputType={Name='MouseButton4'}},false); assert(Library.Flags.aim_enabled:Get()); fire(UserInputService.InputEnded,{UserInputType={Name='MouseButton4'}}); assert(not Library.Flags.aim_enabled:Get())
-Library.UI.Faded=false; h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A}); assert(key:Get()=='A' and not h.capturing)
+Library.UI.Faded=false; h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A}); assert(key:Get()=='A' and not h.capturing and not Library.Flags.aim_enabled:Get()); fire(UserInputService.InputEnded,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A})
 h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.Escape}); assert(key:Get()=='None')
 key:Set('A'); mode:Set('Toggle'); Library.UI.Faded=true
 h.begin({UserInputType='keyboard',KeyCode=Enum.KeyCode.A},true); assert(Library.Flags.aim_enabled:Get())
@@ -2648,15 +2648,12 @@ callbacks['Test selected gun sound'](); assert(created[1].destroyed and created[
 callbacks.cleanup(); assert(created[2].destroyed)
 ''')
 
-run('version-bound manipulation restores per-version distance and invalidates origins', """
-local slider; local targetingSection={Slider=function(_,o) slider={value=o.Default,callback=o.Callback}; function slider:SetRange(lo,hi,v) self.min,self.max,self.value=lo,hi,v; self.callback(v) end; function slider:Set(v) self.value=v; self.callback(v) end; o.Callback(o.Default); return slider end,Label=function() end}
-local manipulation={method='V1',distance=5,origin='old',lastTarget='enemy',cursor=9,lastScan=5}; local bulletHook={origin='old',aimOriginMode='V1'}; local instantHitHook={origin='old'}; local Library={}
-""", fragment('-- Manipulation follows the selected feature version;', 'targetingSection:Toggle({Name = "Trigger on manipulated target"'), """
-Library.OVXApplyManipulationVersion('V1'); slider:Set(42); assert(manipulation.distance==42)
-Library.OVXApplyManipulationVersion('V2'); assert(manipulation.method=='V2' and slider.max==15 and manipulation.distance==5 and not manipulation.origin and not manipulation.lastTarget and not bulletHook.origin and bulletHook.aimOriginMode=='V2' and not instantHitHook.origin)
-slider:Set(50); assert(manipulation.distance==15); slider:Set(12)
-Library.OVXApplyManipulationVersion('V3'); assert(slider.max==50 and manipulation.distance==5); slider:Set(47)
-Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==42 and slider.value==42)
-Library.OVXApplyManipulationVersion('V2'); assert(manipulation.distance==12 and slider.value==12)
-Library.OVXApplyManipulationVersion('V3'); assert(manipulation.distance==47)
+run('feature version fixes manipulation distance and invalidates origins', """
+local manipulation={method='V1',distance=5,origin='old',lastTarget='enemy',cursor=9,lastScan=5}; local bulletHook={origin='old',aimOriginMode='V1'}; local instantHitHook={origin='old'}; local Library={}; local targetingSection={Label=function() end}
+""", fragment('-- The active feature version owns both method and fixed search distance.', 'targetingSection:Toggle({Name = "Trigger on manipulated target"'), """
+Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==5 and not manipulation.origin and not manipulation.lastTarget)
+Library.OVXApplyManipulationVersion('V2'); assert(manipulation.method=='V2' and manipulation.distance==15 and not bulletHook.origin and bulletHook.aimOriginMode=='V2' and not instantHitHook.origin)
+Library.OVXApplyManipulationVersion('V3'); assert(manipulation.method=='V3' and manipulation.distance==50)
+manipulation.origin='fresh'; Library.OVXApplyManipulationVersion('V3'); assert(manipulation.origin=='fresh')
+Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==5 and not manipulation.origin)
 """)
