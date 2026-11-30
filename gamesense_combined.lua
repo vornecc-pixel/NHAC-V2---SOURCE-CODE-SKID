@@ -9175,6 +9175,14 @@ end
 
 -- A limited set of reusable Drawing objects approximates Backtrack's box
 -- gradients without introducing an additional ScreenGui or per-frame objects.
+function state.espGradientOpacity(kind, t)
+    local base = kind == "box" and state.espBoxAlpha or state.espFillAlpha
+    local options = kind == "box" and state.boxGradientOpacity or state.fillGradientOpacity
+    if not options or not options.enabled then return base end
+    local amount = options.top + (options.bottom - options.top) * math.clamp(t, 0, 1)
+    return math.clamp(base * amount, 0, 1)
+end
+
 function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
     local steps = 12
     if boxOn and not shapes.boxGradient then
@@ -9194,12 +9202,13 @@ function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
                 local left, right = shapes.boxGradient[i * 2 - 1], shapes.boxGradient[i * 2]
                 left.From, left.To = Vector2.new(pos.X, y1), Vector2.new(pos.X, y2)
                 right.From, right.To = Vector2.new(pos.X + size.X, y1), Vector2.new(pos.X + size.X, y2)
-                left.Color, right.Color, left.Transparency, right.Transparency = color, color, state.espBoxAlpha, state.espBoxAlpha
+                local opacity = state.espGradientOpacity("box", (i - 0.5) / steps)
+                left.Color, right.Color, left.Transparency, right.Transparency = color, color, opacity, opacity
             end
             local top, bottom = shapes.boxGradient[steps * 2 + 1], shapes.boxGradient[steps * 2 + 2]
             top.From, top.To = Vector2.new(pos.X, pos.Y), Vector2.new(pos.X + size.X, pos.Y)
             bottom.From, bottom.To = Vector2.new(pos.X, pos.Y + size.Y), Vector2.new(pos.X + size.X, pos.Y + size.Y)
-            top.Color, bottom.Color, top.Transparency, bottom.Transparency = state.espBoxGradientTop, state.espBoxGradientBottom, state.espBoxAlpha, state.espBoxAlpha
+            top.Color, bottom.Color, top.Transparency, bottom.Transparency = state.espBoxGradientTop, state.espBoxGradientBottom, state.espGradientOpacity("box", 0), state.espGradientOpacity("box", 1)
         end
     end
     if shapes.fillGradient then
@@ -9209,7 +9218,7 @@ function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
                 strip.Position = Vector2.new(pos.X, pos.Y + size.Y * (i - 1) / steps)
                 strip.Size = Vector2.new(size.X, size.Y / steps + 0.5)
                 strip.Color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / steps)
-                strip.Transparency = state.espFillAlpha
+                strip.Transparency = state.espGradientOpacity("fill", (i - 0.5) / steps)
             end
         end
     end
@@ -11983,7 +11992,7 @@ end
             if state.espFillGradient then
                 for i = 1, 12 do
                     local color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / 12)
-                    edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espFillAlpha, 203)
+                    edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espGradientOpacity("fill", (i - 0.5) / 12), 203)
                 end
             else edge("fill", r.x, r.y, r.w, r.h, colorFor(ctx, "boxFill"), state.espFillAlpha, 203) end
         end
@@ -12008,12 +12017,13 @@ end
         end
         local opacity = state.espBoxAlpha
         if state.espBoxGradient then
-            edge("top", r.x, r.y, r.w, 1, state.espBoxGradientTop, opacity, 204)
-            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, state.espBoxGradientBottom, opacity, 204)
+            edge("top", r.x, r.y, r.w, 1, state.espBoxGradientTop, state.espGradientOpacity("box", 0), 204)
+            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, state.espBoxGradientBottom, state.espGradientOpacity("box", 1), 204)
             for i = 1, 12 do
                 local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / 12)
-                edge("left_" .. i, r.x, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, opacity, 204)
-                edge("right_" .. i, r.x + r.w - 1, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, opacity, 204)
+                local gradientOpacity = state.espGradientOpacity("box", (i - 0.5) / 12)
+                edge("left_" .. i, r.x, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, gradientOpacity, 204)
+                edge("right_" .. i, r.x + r.w - 1, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, gradientOpacity, 204)
             end
         else
             local color = colorFor(ctx, "box")
@@ -12170,6 +12180,15 @@ do
     state.espFillGradientTop, state.espFillGradientBottom = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
     visual:Toggle({Name = "Gradient box", Flag = "esp_box_gradient", Callback = function(v) state.espBoxGradient = v end})
     visual:Toggle({Name = "Gradient box fill", Flag = "esp_fill_gradient", Callback = function(v) state.espFillGradient = v end})
+    -- Shared by player and NPC overlays, matching the existing gradient colors.
+    state.boxGradientOpacity = {enabled = false, top = 1, bottom = 1}
+    state.fillGradientOpacity = {enabled = false, top = 1, bottom = 1}
+    for _, spec in ipairs({{"Box", "box", state.boxGradientOpacity}, {"Fill", "fill", state.fillGradientOpacity}}) do
+        local name, key, config = spec[1], spec[2], spec[3]
+        visual:Toggle({Name = name .. " gradient opacity", Flag = "esp_" .. key .. "_gradient_opacity_enabled", Callback = function(v) config.enabled = v end})
+        visual:Slider({Name = name .. " gradient top opacity", Flag = "esp_" .. key .. "_gradient_opacity_top", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) config.top = v / 100 end})
+        visual:Slider({Name = name .. " gradient bottom opacity", Flag = "esp_" .. key .. "_gradient_opacity_bottom", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) config.bottom = v / 100 end})
+    end
     state.espBoxGlowColor = Color3.new(1, 1, 1)
     visual:Toggle({Name = "Box glow", Flag = "esp_box_glow", Callback = function(v) state.espBoxGlow = v end})
     visual:Slider({Name = "Box glow size", Flag = "esp_box_glow_size", Min = 1, Max = 15, Default = 5, Callback = function(v) state.espBoxGlowSize = v end})
@@ -15808,6 +15827,8 @@ end)()
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
         if explicit[flag] then return explicit[flag] end
+        if flag:sub(1, 25) == "esp_box_gradient_opacity_" then return "esp_boxes" end
+        if flag:sub(1, 26) == "esp_fill_gradient_opacity_" then return "esp_box_fill" end
         if flag:sub(1, 10) == "esp_chams_" then return "esp_chams" end
         if flag:sub(1, 16) == "esp_weapon_icon_" then return "esp_weapon_icon" end
         if flag:sub(1, 13) == "esp_box_glow_" then return "esp_boxes" end
@@ -16042,7 +16063,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.

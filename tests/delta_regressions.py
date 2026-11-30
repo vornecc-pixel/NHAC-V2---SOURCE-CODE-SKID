@@ -525,11 +525,15 @@ local state={espBoxGradientTop=color(0),espBoxGradientBottom=color(1),espFillGra
 local Vector2={new=function(x,y) return {X=x,Y=y} end}; local made={}
 local function drawing(kind,props) props.kind=kind; function props:Remove() self.removed=true end; table.insert(made,props); return props end
 local player={}; local shapes={lines={}}; local playerShapes={[player]=shapes}
-''', fragment('function state.updateEspBoxGradient(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
+''', fragment('function state.espGradientOpacity(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
 state.updateEspBoxGradient(shapes,true,true,{X=10,Y=20},{X=24,Y=48}); assert(#made==38 and #shapes.boxGradient==26 and #shapes.fillGradient==12)
 assert(shapes.boxGradient[1].Visible and shapes.boxGradient[1].From.X==10 and shapes.boxGradient[2].From.X==34)
 assert(shapes.fillGradient[1].Color.x < shapes.fillGradient[12].Color.x and shapes.fillGradient[1].Transparency==0.4)
+state.boxGradientOpacity={enabled=true,top=0,bottom=1}; state.fillGradientOpacity={enabled=true,top=1,bottom=0}
 state.updateEspBoxGradient(shapes,true,true,{X=10,Y=20},{X=24,Y=48}); assert(#made==38)
+assert(shapes.boxGradient[25].Transparency==0 and shapes.boxGradient[26].Transparency==0.7 and shapes.boxGradient[1].Transparency<shapes.boxGradient[23].Transparency)
+assert(shapes.fillGradient[1].Transparency>shapes.fillGradient[12].Transparency and shapes.fillGradient[12].Transparency>0)
+state.boxGradientOpacity.enabled=false; assert(state.espGradientOpacity('box',0)==0.7)
 state.updateEspBoxGradient(shapes,false,false,nil,nil); for _,o in ipairs(made) do assert(not o.Visible) end
 removeShapes(player); for _,o in ipairs(made) do assert(o.removed) end
 ''')
@@ -2320,18 +2324,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi');
+local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,multiMarker,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not multiMarker.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
@@ -2479,7 +2483,7 @@ local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}; local Color3={new=f
 local Enum={Font={SourceSans='font',Arial='arial',Code='code'},ResamplerMode={Default='default',Pixelated='pixel'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},secondaryName={opacity=1},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
 local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true}
 local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice',Model={Name='Alice'}},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
-''', fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
+''', fragment('function state.espGradientOpacity(', 'function state.updateEspBoxGradient(') + '\n' + fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
 assert(registered.name and registered.box and registered.distance and registered.health and registered.skeleton and registered.weapon)
 registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.Text=='Alice' and objects.name.TextColor3=='purple')
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
@@ -2487,6 +2491,10 @@ ctx.botColor='npcColor'; registered.name.renderPreview(ctx,settings); assert(obj
 state.espBothNames=true; state.espSeparateColors=true; state.espColor=function(key) return key=='secondaryName' and 'secondary' or 'named' end; ctx.entity.Player={Name='Account',DisplayName='Alice'}; registered.name.renderPreview(ctx,settings); assert(objects.secondaryName.TextColor3=='secondary'); state.espColor=nil; state.espSeparateColors=false
 registered.box.renderPreview(ctx,settings); assert(objects.top.Visible and objects.top.BackgroundColor3=='green' and objects.fill==nil)
 settings.espBox=false; settings.espBoxFill=true; objects.top.Visible=false; registered.box.renderPreview(ctx,settings); assert(not objects.top.Visible and objects.fill.Visible and objects.fill.BackgroundTransparency==0.5)
+local function col(x) return {x=x,Lerp=function(self,other,t) return col(self.x+(other.x-self.x)*t) end} end
+state.espBoxGradientTop=col(0); state.espBoxGradientBottom=col(1); state.espFillGradientTop=col(0); state.espFillGradientBottom=col(1)
+state.espBoxGradient=true; state.espFillGradient=true; state.boxGradientOpacity={enabled=true,top=0,bottom=1}; state.fillGradientOpacity={enabled=true,top=1,bottom=0}; settings.espBox=true
+for _,kind in ipairs({'Player','NPC'}) do ctx.entity.EntityType=kind; registered.box.renderPreview(ctx,settings); assert(objects.top.BackgroundTransparency==1 and objects.bottom.BackgroundTransparency==0 and objects.fill_1.BackgroundTransparency < objects.fill_12.BackgroundTransparency) end
 state.espWeaponName=function(model,player,isNpc) assert(model==ctx.entity.Model); return isNpc and 'NPC Rifle' or 'Rifle' end
 state.espWeaponIconAsset=function(name) return name=='Rifle' and 'image' or 'npcImage' end
 state.espWeaponIcon=true; state.espWeaponIconColor='white'; state.espWeaponIconOpacity=0.6; state.espWeaponIconSize=22; state.espWeaponIconPixelated=true
@@ -2520,12 +2528,14 @@ end
 local name=control('esp_names',holder,true); local box=control('esp_boxes',holder,true); local second=control('esp_both_names',holder,true)
 local color=control('esp_component_name',holder); local opacity=control('esp_opacity_name',holder); local font=control('esp_font_name',holder)
 local secondary=control('esp_component_secondaryName',holder); local boxColor=control('esp_component_box',holder)
+local fill=control('esp_box_fill',holder,true); local gBox=control('esp_box_gradient_opacity_enabled',holder,true); local gBoxTop=control('esp_box_gradient_opacity_top',holder); local gFill=control('esp_fill_gradient_opacity_enabled',holder,true); local gFillTop=control('esp_fill_gradient_opacity_top',holder)
 local chams=control('esp_chams',holder,true); local chamsPulse=control('esp_chams_pulse',holder,true); local healthbar=control('esp_health_bar',holder,true); local healthGlow=control('esp_health_glow',holder,true); local weaponIcon=control('esp_weapon_icon',holder,true); local iconColor=control('esp_weapon_icon_color',holder)
 local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
 ''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
 assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
 assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
 assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
+assert(gBox.OVXOwner=='esp_boxes' and gBoxTop.OVXOwner=='esp_boxes' and gFill.OVXOwner=='esp_box_fill' and gFillTop.OVXOwner=='esp_box_fill')
 assert(chamsPulse.OVXOwner=='esp_chams' and chamsPulse.Hiding and healthGlow.OVXOwner=='esp_health_bar' and healthGlow.Hiding and iconColor.OVXOwner=='esp_weapon_icon' and iconColor.Hiding)
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
@@ -2716,4 +2726,15 @@ feedback.updateWorldMarkers(nil,2.11); assert(not a.lines[1].Visible)
 for i=1,6 do feedback.addWorldMarker('more',3+i) end; assert(#feedback.worldMarkers==6 and #made==96)
 controls.hitmarker_world_multi(false); assert(#feedback.worldMarkers==0); for _,o in ipairs(made) do assert(o.removed) end
 controls.hitmarker_world_multi(true); feedback.addWorldMarker('new',10); feedback.marker=false; feedback.updateWorldMarkers(camera,10); assert(#feedback.worldMarkers==0)
+''')
+
+run('gradient opacity controls update shared box and fill settings', '''
+local state={}; local controls={}; local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback; o.Callback(o.Default) end}
+''', fragment('    -- Shared by player and NPC overlays, matching the existing gradient colors.', '    state.espBoxGlowColor ='), '''
+assert(not state.boxGradientOpacity.enabled and not state.fillGradientOpacity.enabled and state.boxGradientOpacity.top==1 and state.fillGradientOpacity.bottom==1)
+controls.esp_box_gradient_opacity_enabled(true); controls.esp_box_gradient_opacity_top(20); controls.esp_box_gradient_opacity_bottom(80)
+controls.esp_fill_gradient_opacity_enabled(true); controls.esp_fill_gradient_opacity_top(70); controls.esp_fill_gradient_opacity_bottom(10)
+assert(state.boxGradientOpacity.enabled and state.boxGradientOpacity.top==0.2 and state.boxGradientOpacity.bottom==0.8)
+assert(state.fillGradientOpacity.enabled and state.fillGradientOpacity.top==0.7 and state.fillGradientOpacity.bottom==0.1)
+controls.esp_box_gradient_opacity_enabled(false); assert(not state.boxGradientOpacity.enabled and state.boxGradientOpacity.top==0.2)
 ''')
