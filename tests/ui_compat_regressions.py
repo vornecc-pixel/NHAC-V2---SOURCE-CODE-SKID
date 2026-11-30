@@ -174,3 +174,82 @@ assert 'PlayerTab:Section({Name = "Movement", Side = "Right"' in source
 for asset in ('100854433587413', '124191426421505', '135574822636005', '105554644760301', '126424837366182', '77297696078570'):
     assert 'rbxassetid://' + asset in source
 print('PASS requested icons, section fitting, columns and tooltip source checks')
+
+search_start = source.index('        function Library:OVXSearchControls(query)')
+search_source = source[search_start:source.index('        -- Feature search navigates', search_start)]
+search_test = '''
+local function row(parent,name) return {Parent=parent,Name=name or 'PreviewToggle'} end
+local p={}; local tab={Name='Combat'}; local info={name='Targeting',tab=tab}
+local function ctl(name,flag,r) return {OVXFlag=flag,OVXRow=r,GetName=function() return name end} end
+local a=ctl('Manipulation distance','manipulation_distance',row(p))
+local b=ctl('Manipulation','aim_manipulation',row(p))
+local desc=ctl('Manipulation requires silent aim',nil,row(p,'\\0')); desc.OVXIsLabel=true
+local label=ctl('Manipulation color','manipulation_color',row(p,'\\0')); label.OVXIsLabel=true
+local ignored=ctl('Manipulation','hidden',row({}))
+local Library={OVXSections={[p]=info},OVXControls={a,b,desc,label,ignored}}
+''' + search_source + '''
+local matches=Library:OVXSearchControls(' manipulation ')
+assert(#matches==3 and matches[1].name=='Manipulation' and matches[2].name=='Manipulation distance' and matches[3].name=='Manipulation color')
+assert(#Library:OVXSearchControls('targeting')==3 and #Library:OVXSearchControls('')==0)
+print('PASS ranked search excludes tooltip descriptions and missing sections')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(search_test)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)
+assert '| SEARCHING... |' in source and 'Name = "SearchList"' in source
+assert 'searchOpen = false' in source and 'generation ~= request' in source
+
+installer_start = source.index('        function Library.OVXInstallSearch()')
+installer_end = source.index('        local SideBarMain =', installer_start)
+installer_source = source[installer_start:installer_end]
+installer_prelude = '''
+local function sig() return {} end
+local handlers, objects, queued = {}, {}, {}
+local function vec(x,y) return {X=x,Y=y} end
+local Vector2={new=vec}
+local UDim2={fromOffset=function(x,y) return {X={Offset=x},Y={Offset=y}} end,new=function(a,b,c,d) return {X={Scale=a,Offset=b},Y={Scale=c,Offset=d}} end}
+local Color3={fromRGB=function(...) return {...} end}
+local Enum={Font={Code=1,GothamBold=2},TextXAlignment={Left=1},TextTruncate={AtEnd=1},KeyCode={Escape='esc'},UserInputType={MouseButton1='m1'}}
+local task={delay=function(_,fn) table.insert(queued,fn) end,defer=function(fn) fn() end}
+local Workspace={CurrentCamera={ViewportSize=vec(1200,800)}}; local MainUI={}; local brandHeader={}; local RunService={RenderStepped=sig()}
+local UserInputService={InputBegan=sig(),GetMouseLocation=function() return vec(800,200) end}
+local Library={UI={Faded=false,TweenSpeed=.2},Flags={}}
+function Library:CreateObject(_,p)
+ p.AbsolutePosition=vec(800,100); p.AbsoluteSize=vec(172,22); p.MouseEnter=sig(); p.MouseLeave=sig(); p.MouseButton1Click=sig(); p.Focused=sig(); p.textChanged=sig()
+ function p:GetPropertyChangedSignal() return self.textChanged end; function p:ReleaseFocus() end
+ if p.Name then objects[p.Name]=objects[p.Name] or {}; table.insert(objects[p.Name],p) end
+ return p
+end
+function Library:Connection(signal,fn) handlers[signal]=fn end
+local outer={AbsolutePosition=vec(10,10),CanvasPosition=vec(0,0)}
+local section={Parent=outer,AbsolutePosition=vec(10,100)}
+local inner={AbsolutePosition=vec(10,100),CanvasPosition=vec(0,0)}
+local row={Name='masked',Parent=inner,AbsolutePosition=vec(10,180)}
+local target={OVXRow=row,OVXFlag='aim_manipulation',OVXOwner='aim_enabled',GetName=function() return 'Manipulation' end}
+local tab={Name='Combat',Activate=function(self) self.active=true end}; local info={name='Targeting',tab=tab,frame=section}
+Library.OVXControls={target}; Library.OVXSections={[inner]=info}
+local master={OVXGroup={open=false},OVXSetGroupOpen=function(self,v) self.OVXGroup.open=v end}; Library.Flags.aim_enabled=master
+'''
+installer_post = '''
+Library.OVXInstallSearch()
+local search=objects.QuickSearch[1]; local panel=objects.SearchResults[1]; local status=objects.SearchStatus[1]
+handlers[search.Focused](); assert(panel.Visible and status.Text=='| TYPE TO SEARCH |')
+search.Text='wrong'; handlers[search.textChanged](); assert(status.Text=='| SEARCHING... |')
+search.Text='manip'; handlers[search.textChanged](); assert(#queued==2)
+queued[1](); assert(status.Text=='| SEARCHING... |'); queued[2](); assert(status.Text=='| RESULTS  ·  1 |')
+local button=objects.SearchResult[1]; handlers[button.MouseButton1Click](); assert(tab.active and master.OVXGroup.open and not panel.Visible and search.Text=='')
+handlers[search.textChanged](); assert(not panel.Visible)
+handlers[search.Focused](); assert(panel.Visible); handlers[UserInputService.InputBegan]({KeyCode='esc'}); assert(not panel.Visible)
+print('PASS search loading cancellation selection and dismissal')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(installer_prelude + search_source + installer_source + installer_post)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)

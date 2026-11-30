@@ -4105,6 +4105,7 @@ do -- Library
             Parent = Options.Parent
         })
         Label.OVXRow = PreviewLabel
+        Label.OVXIsLabel = true
         Label.OVXFlag = Options.Flag
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Label)
@@ -5268,6 +5269,34 @@ do -- Library
             Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = brandHeader,
         })
         --
+        -- Search real controls, not explanatory labels or duplicate proxies.
+        function Library:OVXSearchControls(query)
+            query = tostring(query or ""):lower():match("^%s*(.-)%s*$")
+            local matches = {}
+            if #query == 0 then return matches end
+            for index, control in ipairs(self.OVXControls or {}) do
+                local row = control.OVXRow
+                local info = row and self.OVXSections and self.OVXSections[row.Parent]
+                local flag = type(control.OVXFlag) == "string" and control.OVXFlag or ""
+                local isDescription = control.OVXIsLabel and flag == ""
+                local ok, name = pcall(function() return control.GetName and control:GetName() end)
+                if info and not isDescription and ok and type(name) == "string" and name ~= "" then
+                    local lower = name:lower()
+                    local namePos = lower:find(query, 1, true)
+                    local flagPos = flag:lower():find(query, 1, true)
+                    local sectionPos = tostring(info.name):lower():find(query, 1, true)
+                    if namePos or flagPos or sectionPos then
+                        local rank = lower == query and 0 or namePos == 1 and 1 or namePos and 2 or flagPos and 3 or 4
+                        table.insert(matches, {control = control, info = info, name = name, rank = rank, order = index})
+                    end
+                end
+            end
+            table.sort(matches, function(a, b)
+                if a.rank ~= b.rank then return a.rank < b.rank end
+                return a.order < b.order
+            end)
+            return matches
+        end
         -- Feature search navigates to existing controls rather than duplicating them.
         function Library.OVXInstallSearch()
             local search = Library:CreateObject("TextBox", {
@@ -5278,71 +5307,124 @@ do -- Library
                 Font = Enum.Font.Code, TextSize = 12, ZIndex = 7, Parent = brandHeader,
             })
             local results = Library:CreateObject("Frame", {
-                Name = "SearchResults", BackgroundColor3 = Color3.fromRGB(28, 22, 37), BorderColor3 = Color3.fromRGB(120, 70, 160),
-                Size = UDim2.fromOffset(230, 1), Visible = false, ZIndex = 9000, Parent = MainUI,
+                Name = "SearchResults", BackgroundColor3 = Color3.fromRGB(24, 19, 32), BorderColor3 = Color3.fromRGB(125, 75, 168),
+                Size = UDim2.fromOffset(300, 52), Visible = false, ZIndex = 9000, Parent = MainUI,
             }, true)
-            local buttons, matches = {}, {}
-            local function close() results.Visible = false end
-            local function refresh()
-                local query = search.Text:lower():match("^%s*(.-)%s*$")
-                table.clear(matches)
-                if #query < 2 or Library.UI.Faded then close(); return end
-                for _, control in ipairs(Library.OVXControls or {}) do
-                    local row = control.OVXRow
-                    local info = row and Library.OVXSections and Library.OVXSections[row.Parent]
-                    local ok, name = pcall(function() return control.GetName and control:GetName() end)
-                    local flag = type(control.OVXFlag) == "string" and control.OVXFlag or ""
-                    if info and ok and type(name) == "string" and (name:lower():find(query, 1, true) or flag:lower():find(query, 1, true)) then
-                        table.insert(matches, {control = control, info = info, name = name})
-                        if #matches == 8 then break end
-                    end
-                end
-                local anchor = search.AbsolutePosition
-                results.Position = UDim2.fromOffset(anchor.X - 58, anchor.Y + search.AbsoluteSize.Y + 3)
-                results.Size = UDim2.fromOffset(230, #matches * 24)
-                results.Visible = #matches > 0
-                for i, button in ipairs(buttons) do
-                    button.Visible = matches[i] ~= nil
-                    if matches[i] then button.Text = matches[i].name .. "  ·  " .. matches[i].info.name end
-                end
+            local heading = Library:CreateObject("TextLabel", {
+                Name = "SearchStatus", BackgroundColor3 = Color3.fromRGB(39, 28, 52), BorderSizePixel = 0,
+                Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 0, 27),
+                Text = "| SEARCHING... |", TextColor3 = Color3.fromRGB(214, 180, 240),
+                TextSize = 12, Font = Enum.Font.GothamBold, ZIndex = 9001, Parent = results,
+            }, true)
+            local list = Library:CreateObject("ScrollingFrame", {
+                Name = "SearchList", Position = UDim2.fromOffset(1, 29), Size = UDim2.new(1, -2, 1, -30),
+                CanvasSize = UDim2.new(), BackgroundTransparency = 1, BorderSizePixel = 0,
+                ScrollBarThickness = 4, ScrollBarImageColor3 = Color3.fromRGB(144, 92, 185),
+                ZIndex = 9001, Parent = results,
+            }, true)
+            local buttons, matches, generation, searchOpen = {}, {}, 0, false
+            local function close()
+                generation += 1
+                searchOpen = false
+                results.Visible = false
             end
-            for i = 1, 8 do
+            local function position()
+                local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+                local width = math.min(300, math.max(120, viewport.X - 8))
+                local anchor = search.AbsolutePosition
+                local x = math.clamp(anchor.X + search.AbsoluteSize.X - width, 4, math.max(4, viewport.X - width - 4))
+                local y = math.clamp(anchor.Y + search.AbsoluteSize.Y + 3, 4, math.max(4, viewport.Y - results.AbsoluteSize.Y - 4))
+                results.Position = UDim2.fromOffset(x, y)
+                if results.Size.X.Offset ~= width then results.Size = UDim2.fromOffset(width, results.Size.Y.Offset) end
+            end
+            local function navigate(item)
+                if not item or not item.control.OVXRow.Parent or not item.info.frame.Parent then return end
+                local control, info = item.control, item.info
+                if control.OVXOwner then
+                    local master = Library.Flags[control.OVXOwner]
+                    if master and master.OVXGroup and master.OVXSetGroupOpen then master:OVXSetGroupOpen(true) end
+                end
+                info.tab:Activate()
+                local function scrollTo()
+                    if not info.frame.Parent or not control.OVXRow.Parent or Library.UI.Faded then return end
+                    local outer, section = info.frame.Parent, info.frame
+                    local y = section.AbsolutePosition.Y - outer.AbsolutePosition.Y + outer.CanvasPosition.Y
+                    outer.CanvasPosition = Vector2.new(0, math.max(0, y - 5))
+                    local inner = control.OVXRow.Parent
+                    local iy = control.OVXRow.AbsolutePosition.Y - inner.AbsolutePosition.Y + inner.CanvasPosition.Y
+                    inner.CanvasPosition = Vector2.new(0, math.max(0, iy - 15))
+                end
+                task.defer(scrollTo)
+                task.delay(math.max(0.25, Library.UI.TweenSpeed + 0.05), scrollTo)
+                close(); search.Text = ""; search:ReleaseFocus()
+            end
+            local function makeButton(i)
                 local button = Library:CreateObject("TextButton", {
-                    Name = "SearchResult", Position = UDim2.fromOffset(0, (i - 1) * 24), Size = UDim2.new(1, 0, 0, 24),
-                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(225, 215, 235), TextSize = 12,
-                    Font = Enum.Font.Code, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 9001, Parent = results,
+                    Name = "SearchResult", Position = UDim2.fromOffset(0, (i - 1) * 46), Size = UDim2.new(1, -5, 0, 46),
+                    BackgroundColor3 = Color3.fromRGB(31, 25, 42), BorderSizePixel = 0, Text = "",
+                    AutoButtonColor = false, ZIndex = 9002, Parent = list,
                 }, true)
-                buttons[i] = button
-                Library:Connection(button.MouseButton1Click, function()
-                    local item = matches[i]
-                    if not item then return end
-                    local control, info = item.control, item.info
-                    if control.OVXOwner then
-                        local master = Library.Flags[control.OVXOwner]
-                        if master and master.OVXGroup and master.OVXSetGroupOpen then
-                            master:OVXSetGroupOpen(true)
-                        end
+                local title = Library:CreateObject("TextLabel", {
+                    Name = "ResultName", BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 2),
+                    Size = UDim2.new(1, -18, 0, 25), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+                    TextColor3 = Color3.fromRGB(238, 229, 246), TextSize = 12, Font = Enum.Font.Code, ZIndex = 9003, Parent = button,
+                }, true)
+                local path = Library:CreateObject("TextLabel", {
+                    Name = "ResultPath", BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 27),
+                    Size = UDim2.new(1, -18, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                    TextColor3 = Color3.fromRGB(170, 143, 190), TextSize = 10, Font = Enum.Font.Code, ZIndex = 9003, Parent = button,
+                }, true)
+                Library:Connection(button.MouseEnter, function() button.BackgroundColor3 = Color3.fromRGB(61, 42, 79) end, "search hover")
+                Library:Connection(button.MouseLeave, function() button.BackgroundColor3 = Color3.fromRGB(31, 25, 42) end, "search hover end")
+                Library:Connection(button.MouseButton1Click, function() navigate(matches[i]) end, "quick search result")
+                buttons[i] = {button = button, title = title, path = path}
+            end
+            local function refresh()
+                generation += 1
+                local request = generation
+                local query = search.Text:lower():match("^%s*(.-)%s*$")
+                if Library.UI.Faded or not searchOpen then close(); return end
+                table.clear(matches)
+                for _, entry in ipairs(buttons) do entry.button.Visible = false end
+                results.Size = UDim2.fromOffset(300, 56)
+                heading.Text = #query == 0 and "| TYPE TO SEARCH |" or "| SEARCHING... |"
+                results.Visible = true; position()
+                if #query == 0 then return end
+                task.delay(0.12, function()
+                    if generation ~= request or not results.Parent or Library.UI.Faded then return end
+                    local found = Library:OVXSearchControls(query)
+                    local limit = math.min(#found, 100)
+                    for i = 1, limit do
+                        matches[i] = found[i]
+                        if not buttons[i] then makeButton(i) end
+                        local entry = buttons[i]
+                        entry.title.Text = found[i].name
+                        entry.path.Text = (found[i].info.tab.Name or "") .. "  /  " .. found[i].info.name
+                        entry.button.Visible = true
                     end
-                    info.tab:Activate()
-                    task.defer(function()
-                        if not info.frame.Parent or not control.OVXRow.Parent then return end
-                        local outer, section = info.frame.Parent, info.frame
-                        local y = section.AbsolutePosition.Y - outer.AbsolutePosition.Y + outer.CanvasPosition.Y
-                        outer.CanvasPosition = Vector2.new(0, math.max(0, y - 5))
-                        local inner = control.OVXRow.Parent
-                        local iy = control.OVXRow.AbsolutePosition.Y - inner.AbsolutePosition.Y + inner.CanvasPosition.Y
-                        inner.CanvasPosition = Vector2.new(0, math.max(0, iy - 15))
-                    end)
-                    close(); search.Text = ""; search:ReleaseFocus()
-                end, "quick search result")
+                    heading.Text = limit == 0 and "| NO RESULTS |" or ("| RESULTS  ·  " .. #found .. " |")
+                    local height = math.max(26, math.min(limit * 46, 322))
+                    results.Size = UDim2.fromOffset(300, 30 + height)
+                    list.CanvasSize = UDim2.fromOffset(0, limit * 46)
+                    list.CanvasPosition = Vector2.new(0, 0)
+                    position()
+                end)
             end
             Library:Connection(search:GetPropertyChangedSignal("Text"), refresh, "quick search")
-            Library:Connection(search.Focused, refresh, "quick search focus")
+            Library:Connection(search.Focused, function() searchOpen = true; refresh() end, "quick search focus")
             Library:Connection(UserInputService.InputBegan, function(input)
-                if input.KeyCode == Enum.KeyCode.Escape then close(); search:ReleaseFocus() end
+                if input.KeyCode == Enum.KeyCode.Escape then close(); search:ReleaseFocus(); return end
+                if input.UserInputType == Enum.UserInputType.MouseButton1 and results.Visible then
+                    local p = UserInputService:GetMouseLocation()
+                    local function inside(gui)
+                        local a, size = gui.AbsolutePosition, gui.AbsoluteSize
+                        return p.X >= a.X and p.Y >= a.Y and p.X <= a.X + size.X and p.Y <= a.Y + size.Y
+                    end
+                    if not inside(results) and not inside(search) then close() end
+                end
             end, "quick search dismiss")
             Library:Connection(RunService.RenderStepped, function()
-                if results.Visible and Library.UI.Faded then close() end
+                if results.Visible then if Library.UI.Faded then close() else position() end end
             end, "quick search visibility")
         end
         --
@@ -5452,6 +5534,7 @@ do -- Library
             }, Options or {})
             --
             local Tab = {
+                Name = Options.Name,
                 Hovering = false,
                 Active = false,
                 Index = Library.UI.TabIndex + 1,
@@ -9153,6 +9236,22 @@ do
     targetingSection:Label({Message = "FOV outline color"}):ColorPicker({Flag = "aim_fov_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
     targetingSection:Slider({Name = "FOV outline opacity", Flag = "aim_fov_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.outlineOpacity = v / 100 end})
 end
+-- Backtrack exposes two glow colors and opacities. Drawing circles cannot
+-- reproduce its image gradient, so the optional approximation blends rings.
+do
+    local glow = {gradient = false, inner = Color3.fromRGB(255, 98, 127), outer = Color3.fromRGB(203, 79, 104), innerOpacity = 0.5, outerOpacity = 0.5}
+    targeting.glowStyle = glow
+    function glow.sample(layer, fallback)
+        if not glow.gradient then return fallback, 1 end
+        local t = math.clamp((layer - 1) / 9, 0, 1)
+        return glow.inner:Lerp(glow.outer, t), glow.innerOpacity + (glow.outerOpacity - glow.innerOpacity) * t
+    end
+    targetingSection:Toggle({Name = "FOV glow colors", Flag = "aim_fov_glow_gradient", Callback = function(v) glow.gradient = v end})
+    targetingSection:Label({Message = "FOV glow inner color"}):ColorPicker({Flag = "aim_fov_glow_inner", Default = glow.inner, Callback = function(v) glow.inner = v end})
+    targetingSection:Label({Message = "FOV glow outer color"}):ColorPicker({Flag = "aim_fov_glow_outer", Default = glow.outer, Callback = function(v) glow.outer = v end})
+    targetingSection:Slider({Name = "FOV glow inner opacity", Flag = "aim_fov_glow_inner_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.innerOpacity = v / 100 end})
+    targetingSection:Slider({Name = "FOV glow outer opacity", Flag = "aim_fov_glow_outer_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.outerOpacity = v / 100 end})
+end
 targetingSection:Toggle({Name = "FOV glow", Flag = "aim_fov_glow", Callback = function(v) targeting.fovGlow = v end})
 targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_intensity", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) targeting.glowIntensity = v end})
 targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
@@ -9987,7 +10086,8 @@ Library:Connection(RunService.RenderStepped, function(dt)
                 local layer = ((i - 1) % 10) + 1
                 local radiusOffset = layer * targeting.glowIntensity * 0.5
                 circle.Position, circle.Radius = camera.ViewportSize / 2, math.max(0, targeting.fov + (i <= 10 and radiusOffset or -radiusOffset))
-                circle.Color, circle.Transparency, circle.Thickness = targeting.fovColor, math.max(0, 0.2 - layer * 0.02), 1 + targeting.glowIntensity * 0.5
+                local glowColor, glowOpacity = targeting.glowStyle.sample(layer, targeting.fovColor)
+                circle.Color, circle.Transparency, circle.Thickness = glowColor, math.max(0, 0.2 - layer * 0.02) * glowOpacity, 1 + targeting.glowIntensity * 0.5
                 circle.Visible = true
             end
         else
@@ -14688,7 +14788,7 @@ Library:Init()
     for _, control in ipairs(Library.OVXControls or {}) do
         local row = control.OVXRow
         if row and control.ConfigType == "toggle" then recent[row.Parent] = control end
-        if row and row.Name == "PreviewLabel" and control.OVXFlag == nil and control.GetName and control.SetVisible then
+        if row and control.OVXIsLabel and control.OVXFlag == nil and control.GetName and control.SetVisible then
             local message = control:GetName()
             local target = descriptions[message] and Library.Flags[descriptions[message]] or recent[row.Parent]
             if target and target.OVXRow then

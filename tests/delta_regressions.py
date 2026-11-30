@@ -1782,7 +1782,7 @@ controls.performance_adaptive(false); assert(not p.enabled and p.frameTime==nil 
 
 run('disabled FOV glow skips redundant drawing updates', '''
 local writes=0; local values={Visible=false}; local c=setmetatable({}, {__index=values,__newindex=function(_,k,v) writes+=1; values[k]=v end})
-local fovGlow={c}; local targeting={showFov=false,useFov=true,fovGlow=true,glowIntensity=1,fov=50,fovColor='white'}
+local fovGlow={c}; local targeting={showFov=false,useFov=true,fovGlow=true,glowIntensity=1,fov=50,fovColor='white',glowStyle={sample=function(_,v) return v,1 end}}
 local vec={}; vec.__div=function() return 'center' end; local camera={ViewportSize=setmetatable({},vec)}
 local function update()
 ''', fragment('        if targeting.showFov and targeting.useFov and targeting.fovGlow then', '\n    end\n    local focused = UserInputService:GetFocusedTextBox()'), '''
@@ -2131,4 +2131,18 @@ UIListLayout_3.AbsoluteContentSize.Y=230; fitSection(); assert(SectionOutline.Si
 UIListLayout_3.AbsoluteContentSize.Y=800; fitSection(); assert(SectionOutline.Size.Y.Offset==480)
 UIListLayout_3.AbsoluteContentSize.Y=20; fitSection(); assert(SectionOutline.Size.Y.Offset==55)
 Section.ManualSize=true; UIListLayout_3.AbsoluteContentSize.Y=200; fitSection(); assert(SectionOutline.Size.Y.Offset==55)
+''')
+
+run('Backtrack inspired glow color and opacity sampling', '''
+local Color3={fromRGB=function(r,g,b) local c={r=r,g=g,b=b}; function c:Lerp(other,t) return {r=self.r+(other.r-self.r)*t,g=self.g+(other.g-self.g)*t,b=self.b+(other.b-self.b)*t} end; return c end}
+local targeting={}; local controls={}; local targetingSection={}
+function targetingSection:Toggle(o) controls[o.Flag]=o.Callback end
+function targetingSection:Slider(o) controls[o.Flag]=o.Callback end
+function targetingSection:Label() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end
+''', fragment('-- Backtrack exposes two glow colors and opacities.', 'targetingSection:Toggle({Name = "FOV glow",'), '''
+local g=targeting.glowStyle; local color,alpha=g.sample(1,'fallback'); assert(color=='fallback' and alpha==1)
+controls.aim_fov_glow_gradient(true); controls.aim_fov_glow_inner_opacity(100); controls.aim_fov_glow_outer_opacity(20)
+color,alpha=g.sample(1,'fallback'); assert(color.r==255 and alpha==1)
+color,alpha=g.sample(10,'fallback'); assert(color.r==203 and math.abs(alpha-0.2)<0.001)
+controls.aim_fov_glow_gradient(false); color,alpha=g.sample(5,'fallback'); assert(color=='fallback' and alpha==1)
 ''')
