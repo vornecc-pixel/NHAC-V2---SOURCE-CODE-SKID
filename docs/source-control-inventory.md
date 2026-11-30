@@ -6,12 +6,12 @@ Scope: the three requested feature scripts (Pin.Reta, Backtrack and Tomboy). Gam
 
 | Source | Literal declarations | Same flag candidate | Same name candidate | No exact candidate |
 | --- | ---: | ---: | ---: | ---: |
-| Pin.Reta | 250 | 35 | 44 | 171 |
-| Backtrack | 531 | 42 | 63 | 426 |
+| Pin.Reta | 250 | 36 | 45 | 169 |
+| Backtrack | 531 | 42 | 65 | 424 |
 | Tomboy | 203 | 22 | 41 | 140 |
-| **Total** | **984** | **99** | **148** | **737** |
+| **Total** | **984** | **100** | **151** | **733** |
 
-Current build: 613 literal controls indexed. Matching ignores punctuation/case and deliberately excludes generic name-only matches. At most six candidates per row are displayed; multiple matches require manual disambiguation.
+Current build: 617 literal controls indexed. Matching ignores punctuation/case and deliberately excludes generic name-only matches. At most six candidates per row are displayed; multiple matches require manual disambiguation.
 
 Full list: [source-control-inventory.csv](source-control-inventory.csv). Filter `match_status` to inspect each category. Entries without a literal name or ID, controls built through other APIs, computed names/flags, source code without UI controls, and malformed/unusual syntax are outside this automated count. The parser stops metadata extraction at the callback field and may miss fields after it. Rows should not be interpreted as confirmed missing or working. Counts across sources are not unique features.
 

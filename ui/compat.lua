@@ -190,7 +190,7 @@ return function(native, legacy)
             local key = flag:match("^feature_key_mode_(.+)$") or flag:match("^feature_key_(.+)$")
             if not key then return nil end
             if key == "esp" or key == "npc_esp" or key == "corpse_esp" or key == "crosshair" or key == "target_info" or key == "target_line" or key == "inventory_view" then return "ESP" end
-            if key == "move_speed" or key == "third_person" or key == "freecam" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
+            if key == "move_speed" or key == "bunnyhop" or key == "third_person" or key == "freecam" or key == "walk_water" or key == "no_fall" then return "Player Exploits" end
             if key == "pickup_aura" then return "Misc" end
             return "Combat"
         end

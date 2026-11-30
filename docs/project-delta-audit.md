@@ -1,6 +1,6 @@
 # Project Delta integration audit
 
-> **Current removal:** Character fly, bunnyhop, long jump, jump-height and gravity overrides have been removed from the active payload and generated UI in every tier. Earlier sections below are historical and may describe those former features. Camera-only freecam, speed, no-fall and other movement/desync features remain and are not claimed to be undetectable. Previously injected versions must be unloaded or the game rejoined.
+> **Current status:** Bunnyhop was restored on request; character fly, long jump, jump-height and gravity overrides remain removed from the active payload and generated UI in every tier. Earlier sections below are historical and may describe those former features. Camera-only freecam, speed, no-fall and other movement/desync features remain and are not claimed to be undetectable. Previously injected versions must be unloaded or the game rejoined.
 
 This is an implementation inventory, not a claim of runtime compatibility.
 The source references are the user's supplied `pin.reta.txt`,
@@ -1243,3 +1243,5 @@ Compared Pin.Reta and Tomboy R15 skeleton links and Backtrack’s R6/R15 body-ch
 
 - Removed active character fly, bunnyhop, long jump, jump-height and gravity overrides across all tiers, including controls, callbacks, runtime, hotkeys, UI routing and tier metadata. Existing configs skip unknown flags. Camera-only freecam and other potentially detectable movement/desync features remain; no undetectability claim. Unload prior injections or rejoin to stop old copies. Mocks and source assertions cover removal and retained movement; live Roblox remains unverified.
 - Compared Backtrack's independent NPC text fonts against shared Pin.Reta/Tomboy fonts; added opt-in V3 NPC per-component fonts using shared live/preview settings, with Shared fallback and unchanged defaults. GUI preview font mapping remains approximate; tests cover tier and lifecycle, not live rendering.
+
+- User explicitly requested bunnyhop back. Restored opt-in Pin.Reta-style bunnyhop and power in V1/V2/V3, plus V2/V3 optional alternate hold key and centralized master hotkey. Backtrack's same-named option instead modifies JumpCooldown and was not ported. Character fly, long jump, jump-height and gravity overrides remain removed. Velocity write zeroes horizontal movement; no undetectability claim. Unit mocks cover activation, key, cooldown, tier and disable; live Roblox unverified.

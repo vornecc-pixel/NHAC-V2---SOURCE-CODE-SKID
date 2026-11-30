@@ -10895,6 +10895,29 @@ movement:Toggle({Name = "Speed", Flag = "move_speed", Callback = function(v)
     if not v then restoreWalkSpeed() end
 end})
 movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
+-- Pin.Reta-style bunnyhop restored by request. Space remains the default
+-- activation; the separate feature hotkey only switches the master on/off.
+do
+    local hop = {enabled = false, power = 22, customKey = false, key = "Space", last = 0}
+    state.bunnyHop = hop
+    function hop.update(now)
+        local key = hop.customKey and hop.key or "Space"
+        if not hop.enabled or UserInputService:GetFocusedTextBox() or not UserInputService:IsKeyDown(Enum.KeyCode[key]) or now - hop.last < 0.5 then return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if root and humanoid and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
+            root.AssemblyLinearVelocity = Vector3.new(0, hop.power, 0)
+            hop.last = now
+        end
+    end
+    movement:Toggle({Name = "Bunnyhop", Flag = "bunnyhop", Callback = function(v) hop.enabled = v end})
+    movement:Slider({Name = "Bunnyhop jump power", Flag = "bunnyhop_power", Min = 1, Max = 28, Default = 22, Callback = function(v) hop.power = v end})
+    movement:Toggle({Name = "Use custom bunnyhop hold key", Flag = "bunnyhop_custom_enabled", Callback = function(v) hop.customKey = v end})
+    movement:Dropdown({Name = "Bunnyhop hold key", Flag = "bunnyhop_custom_key", Content = {"Space", "LeftShift", "LeftControl", "Q", "E", "R", "F", "G", "H", "J", "K", "X", "Z"}, Default = "Space", Callback = function(v) hop.key = v end})
+    movement:Label({Message = "Hold Space by default while enabled. Use a different feature hotkey to toggle the master."})
+    Library:Connection(RunService.Heartbeat, function() hop.update(os.clock()) end, "Pin.Reta bunnyhop")
+end
 -- Backtrack movement properties: capture and restore the most recent outside value.
 do
     local runtime = {slope = false, slopeAngle = 89, saved = setmetatable({}, {__mode = "k"})}
@@ -15694,7 +15717,7 @@ if Library then Library.OVXStage = "interface organization" end
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
     section = state.organizeSection(Settings, section, {
         {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
-        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_move_", "feature_key_mode_move_", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
+        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
     })
     local binds = {entries = {}, held = {}, pressed = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
@@ -15709,7 +15732,7 @@ if Library then Library.OVXStage = "interface organization" end
         {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
-        {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
+        {"Bunnyhop", "bunnyhop"}, {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
         {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
         {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
         {"Module auto shoot", "module_autoshoot"}, {"Packet auto shoot", "packet_autoshoot"}, {"TP kill", "tpkill"},
@@ -16023,7 +16046,7 @@ end)()
         target_info = {"target_info_", "target_health_"}, target_status = {"target_status_"},
         target_line = {"target_line_"}, inventory_view = {"inventory_"}, finder_enabled = {"finder_"},
         bullet_tracer = {"tracer_", "bullet_tracer_"}, packet_tracer = {"packet_tracer_"}, shot_impact = {"shot_impact_"},
-        move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
+        bunnyhop = {"bunnyhop_"}, move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
         transform_position = {"transform_x", "transform_y", "transform_z"}, transform_rotation = {"transform_pitch", "transform_yaw", "transform_roll", "transform_spin_"},
         freecam = {"freecam_"}, third_person = {"third_person_"}, move_speed = {"move_speed_", "walk_speed"},
         aim_manipulation = {"manipulation_", "aim_manipulation_", "trigger_manipulation"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
@@ -16198,7 +16221,7 @@ end)()
         npc_esp=true, npc_separate=true, npc_style_names=true, npc_style_distance=true, npc_style_health=true,
         npc_style_weapon=true, npc_style_outline=true, npc_style_espbox=true, npc_style_espboxoutline=true,
         npc_style_esphealthbar=true, npc_style_espskeleton=true, npc_style_color=true,
-        move_speed=true, walk_speed=true,
+        move_speed=true, walk_speed=true, bunnyhop=true, bunnyhop_power=true,
         crosshair=true, crosshair_color=true, crosshair_outline=true, crosshair_dot=true,
         crosshair_gap=true, crosshair_radius=true, crosshair_thickness=true,
         watermark=true, watermark_text=true, watermark_fields=true, theme_accent=true, animation_speed=true,
@@ -16359,6 +16382,7 @@ Library:Init()
         ["Requires separate NPC settings; gradients and effects use their own colors."] = "npc_component_enabled",
         ["NPC opacity needs separate settings; gradients and effects keep shared opacity."] = "npc_opacity_enabled",
         ["NPC fonts require separate NPC settings; Shared follows player text settings."] = "npc_font_enabled",
+        ["Hold Space by default while enabled. Use a different feature hotkey to toggle the master."] = "bunnyhop",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
     local tip = Library:CreateObject("TextLabel", {
