@@ -1591,7 +1591,7 @@ health.testAnimation(10); assert(health.ratio(other,character,0.5,10)==0); asser
 
 ''')
 
-run('forty opt-in feature hotkeys toggle hold and safe release', '''
+run('master feature hotkeys toggle hold and safe release', '''
 local state={organizeSection=function(_,section) return section end}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end; local UDim2={fromOffset=function(x,y) return {x,y} end}
 local Settings={Section=function() return section end}; local Enum={UserInputType={Keyboard='keyboard'},KeyCode={A='A',B='B',C='C',Insert='insert'}}
@@ -1602,7 +1602,7 @@ local function flag(initial)
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
-local h=state.featureHotkeys; assert(#h.entries==40); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==34); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
@@ -1754,7 +1754,7 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 40 and len(set(actions)) == 40
+assert len(actions) == 34 and len(set(actions)) == 34
 assert set(actions) - toggles == {'transform_position', 'transform_rotation'}
 print('PASS hotkey actions reference registered toggles')
 
@@ -1975,10 +1975,10 @@ run('restored toggle inline key reserves row and opens mode menu', '''
 local event=function() return {} end; local calls={}; local buttonRow={Size=nil}; local textRow={}; local parent={}; local Toggle={ColorPickers={{},{}}}; local PreviewToggle=parent; local Button_9=buttonRow; local ToggleName=textRow
 local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEnd='end'}}
 local UDim2={new=function(...) return {...} end,fromOffset=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}
-local Library={UI={Faded=false}}; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); self.button=props; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
+local Library={UI={Faded=false}}; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); if props.Name=="FeatureKey" then self.button=props else self.gear=props end; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
 ''', fragment('            function Toggle:AttachFeatureBinding(entry, binds)', '            function Toggle:ColorPicker(Options)'), '''
 local entry={key='None'}; local binds; binds={closePopup=function() end,openPopup=function(e,button) assert(e==entry and button==Library.button); binds.opened=true end}
-Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-88 and textRow.Size[2]==-88 and Library.button.Position[2]==-44)
+Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-105 and textRow.Size[2]==-105 and Library.button.Position[2]==-44)
 calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
 calls[Library.button.MouseButton2Click](); assert(binds.opened)
 ''')

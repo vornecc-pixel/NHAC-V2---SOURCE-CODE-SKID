@@ -1066,3 +1066,6 @@ layout and hidden HUD behavior. Compilation and regression suites pass, but
 replicated schema, placement, frame rate and Real/Roblox behavior are not
 verified. This is two display options and a disabled-state optimization,
 not twenty independent features or complete source parity.
+
+### Master-row options (incremental)
+The restored UI now limits feature bindings to an explicit master list and adds a rotating gear on those rows. Explicit prefix-matched options in the same section collapse under their master (including NPC ESP); unmatched or separately routed controls remain visible to avoid hiding unrelated settings. Empty gears are dimmed. This is not yet complete grouping for every feature, and the experimental UI does not have the restored UI's gear layout. Existing feature values remain unchanged; old bindings on removed non-master actions are no longer registered. Roblox interaction, animation and side-mouse availability still require in-game verification.

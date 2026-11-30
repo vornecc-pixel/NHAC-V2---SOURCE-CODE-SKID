@@ -148,22 +148,11 @@ try:
 finally:
     os.unlink(path)
 
-build = generated
-start = build.index(';(function()\n    local names = {}\n    for flag, control in pairs(Library.Flags) do', build.index('Library:Init()\n;(function()'))
-end = build.index('\n-- Register every remaining toggle', start)
-finalize = build[start:end]
-finalize_test = '''
-local added={}; local state={featureHotkeys={byFlag={existing=true},register=function(name,flag) table.insert(added,{name,flag}) end}}
-local function toggle(name) return {ConfigType='toggle',GetName=function() return name end} end
-local Library={Flags={existing=toggle('Existing'),b=toggle('Bee'),a=toggle('Ay'),slider={GetName=function() return 'slider' end}}}
-''' + finalize + '''
-assert(#added==2 and added[1][1]=='Ay' and added[1][2]=='a' and added[2][2]=='b')
-print('PASS unregistered toggles get one deterministic binding')
-'''
-with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
-    f.write(finalize_test)
-    path = f.name
-try:
-    subprocess.run([luau, path], check=True)
-finally:
-    os.unlink(path)
+source = (root / "gamesense_combined.lua").read_text()
+assert 'Name = "FeatureGear"' in source
+assert 'npc_esp = {"npc_"}' in source
+assert 'Register every remaining toggle deterministically' not in source
+for flag in ('aim_visibility', 'aim_npcs', 'aim_use_fov'):
+    actions = source[source.index('    local actions = {'):source.index('    function binds.release(key)')]
+    assert '"' + flag + '"' not in actions
+print('PASS master-only bindings and explicit gear grouping')

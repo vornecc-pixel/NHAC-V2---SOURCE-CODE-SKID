@@ -2319,6 +2319,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        MultiBox.OVXRow = PreviewMultiBox_5
+        MultiBox.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, MultiBox)
         --
         local MultiBoxOutline_5 = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -2844,6 +2848,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        Dropdown.OVXRow = PreviewDropdown_5
+        Dropdown.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, Dropdown)
         --
         local DropdownOutline_5 = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -3325,6 +3333,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        Slider.OVXRow = PreviewSlider
+        Slider.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, Slider)
         --
         local SliderOutline = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -3715,6 +3727,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        Toggle.OVXRow = PreviewToggle
+        Toggle.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, Toggle)
         --
         local ToggleOutline = Library:CreateObject("Frame", {
             Name = "ToggleOutline",
@@ -3904,9 +3920,34 @@ do -- Library
                     TextSize = 10, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right,
                     Text = "[-]", ZIndex = 6, Parent = PreviewToggle,
                 })
-                Button_9.Size = UDim2.new(1, -(offset + 44), 1, 0)
-                ToggleName.Size = UDim2.new(1, -(offset + 44), 1, 0)
+                Button_9.Size = UDim2.new(1, -(offset + 61), 1, 0)
+                ToggleName.Size = UDim2.new(1, -(offset + 61), 1, 0)
                 ToggleName.TextTruncate = Enum.TextTruncate.AtEnd
+                local gear = Library:CreateObject("TextButton", {
+                    Name = "FeatureGear", AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, -(offset + 44), 0, -2), Size = UDim2.fromOffset(16, 14),
+                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(190, 165, 220),
+                    TextSize = 14, Font = Enum.Font.Code, Text = "⚙", ZIndex = 6, Parent = PreviewToggle,
+                })
+                Toggle.OVXGear = gear
+                Library:Connection(gear.MouseButton1Click, function()
+                    if Library.UI.Faded or not Toggle.OVXGroup then return end
+                    local group = Toggle.OVXGroup
+                    group.open = not group.open
+                    Library:TweenObject(gear, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = group.open and 90 or 0})
+                    if binds.closePopup then binds.closePopup() end
+                    for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
+                    for _, child in ipairs(group.children) do
+                        if not group.open then
+                            for _, picker in ipairs({Library.UI.CurrentSelectedColorPicker, Library.UI.CurrentSelectedColorPickerExtra}) do
+                                if picker and picker.Parent and picker.Parent:IsDescendantOf(child.OVXRow) and picker.ColorPicker then
+                                    pcall(function() picker.ColorPicker:RemoveFrame() end)
+                                end
+                            end
+                        end
+                        if child.SetVisible then child:SetVisible(group.open) end
+                    end
+                end, "feature options")
                 function entry.refresh()
                     button.Text = binds.capturing == entry and "[...]" or (entry.key == "None" and "[-]" or "[" .. entry.key .. "]")
                 end
@@ -4056,6 +4097,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        Label.OVXRow = PreviewLabel
+        Label.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, Label)
         --
         local LabelText = Library:CreateObject("TextLabel", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -4125,6 +4170,7 @@ do -- Library
                     Callback = function() end,
                 }, Options or {})
                 --
+                Label.OVXFlag = Options.Flag
                 local ColorPicker = {}
                 --
                 Label.ColorPickers[#Label.ColorPickers + 1] = ColorPicker
@@ -4235,6 +4281,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        TextBox.OVXRow = PreviewTextBox
+        TextBox.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, TextBox)
         --
         local TextBoxOutline = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -4416,6 +4466,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        List.OVXRow = PreviewList
+        List.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, List)
         --
         local UIPadding_11 = Library:CreateObject("UIPadding", {
             PaddingLeft = UDim.new(0, 20),
@@ -4804,6 +4858,10 @@ do -- Library
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = Options.Parent
         })
+        Button.OVXRow = PreviewButton
+        Button.OVXFlag = Options.Flag
+        Library.OVXControls = Library.OVXControls or {}
+        table.insert(Library.OVXControls, Button)
         --
         local ButtonOutline = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
@@ -14139,8 +14197,7 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         {"Fly", "fly"}, {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
         {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
         {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
-        {"Wallbang", "aim_wallbang"}, {"Target NPCs", "aim_npcs"}, {"Target vehicles", "aim_vehicles"}, {"Target friendlies", "aim_target_friendlies"},
-        {"Visibility check", "aim_visibility"}, {"Dead check", "aim_dead_check"}, {"FOV check", "aim_use_fov"}, {"Target line", "target_line"},
+        {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
         {"Bunnyhop", "bunnyhop"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
@@ -14397,19 +14454,40 @@ local function restoreVisualProperties()
     end
 end
 Library:Init()
--- Register every remaining toggle deterministically without a separate key list.
+-- Group only controls with an explicit feature prefix and the same section.
+-- Unmatched controls remain visible rather than being hidden under the wrong master.
 ;(function()
     if Library.NewUI or not state.featureHotkeys then return end
-    local names = {}
-    for flag, control in pairs(Library.Flags) do
-        if type(flag) == "string" and type(control) == "table" and control.ConfigType == "toggle" and control.GetName and not state.featureHotkeys.byFlag[flag] then
-            table.insert(names, flag)
-        end
-    end
-    table.sort(names)
-    for _, flag in ipairs(names) do
+    local prefixes = {
+        npc_esp = {"npc_"}, crosshair = {"crosshair_"}, target_info = {"target_info_", "target_health_"},
+        target_line = {"target_line_"}, inventory_view = {"inventory_"}, bullet_tracer = {"tracer_", "bullet_tracer_"},
+        freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_"},
+        aim_manipulation = {"manipulation_"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
+        aa_enabled = {"aa_"}, auto_shoot = {"auto_shoot_"}, triggerbot = {"triggerbot_"},
+        gun_double_tap = {"gun_double_tap_"}, pickup_aura = {"pickup_aura_"},
+    }
+    local masters = state.featureHotkeys.byFlag
+    for flag in pairs(masters) do
         local control = Library.Flags[flag]
-        state.featureHotkeys.register(control:GetName(), flag)
+        if control and control.OVXGear then
+            local group = {open = false, children = {}}
+            control.OVXGroup = group
+            local patterns = prefixes[flag] or {}
+            for _, child in ipairs(Library.OVXControls or {}) do
+                local childFlag = child.OVXFlag
+                if child ~= control and child.OVXRow and control.OVXRow and child.OVXRow.Parent == control.OVXRow.Parent
+                    and type(childFlag) == "string" and not masters[childFlag] and child.SetVisible and not child.Hiding then
+                    for _, prefix in ipairs(patterns) do
+                        if childFlag:sub(1, #prefix) == prefix then
+                            table.insert(group.children, child)
+                            child:SetVisible(false)
+                            break
+                        end
+                    end
+                end
+            end
+            if #group.children == 0 then control.OVXGear.TextTransparency = 0.65 end
+        end
     end
 end)()
 do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end

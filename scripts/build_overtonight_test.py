@@ -62,21 +62,6 @@ new_registration = """    binds.byFlag = {}
     end
     for _, spec in ipairs(actions) do binds.register(spec[1], spec[2]) end"""
 once(old_registration, new_registration)
-once('Library:Init()\n-- Register every remaining toggle', """Library:Init()
-;(function()
-    local names = {}
-    for flag, control in pairs(Library.Flags) do
-        if type(flag) == "string" and type(control) == "table" and control.ConfigType == "toggle" and control.GetName and not state.featureHotkeys.byFlag[flag] then
-            table.insert(names, flag)
-        end
-    end
-    table.sort(names)
-    for _, flag in ipairs(names) do
-        local control = Library.Flags[flag]
-        state.featureHotkeys.register(control:GetName(), flag)
-    end
-end)()
--- Register every remaining toggle""")
 once('Callback = function(key) Library.UI.CloseBind = key end})',
      'Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})')
 once('Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})',
