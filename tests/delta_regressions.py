@@ -1655,7 +1655,7 @@ taskFn(); assert(#feedback.vfxActive==0); feedback.vfxTextures={}; feedback.emit
 run('gun audio pitch replacement and ownership-aware restoration', '''
 local state={customHitsound=false}; local modifiedSounds={}; local controls={}; local game={GetDescendants=function() return {} end}
 local Library={Connection=function() end}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end}
-''', fragment('local gunAudio = {enabled', '\n-- Pin.Reta client-only skin inventory'), '''
+''', fragment('local gunAudio = {enabled', '\n-- Tomboy offers explicit tests'), '''
 local sound={Name='FireSound',SoundId='original',Volume=0.8,PlaybackSpeed=1.2,Parent=true,IsA=function(_,c) return c=='Sound' end}
 gunAudio.enabled=true; gunAudio.replacementPitch=0.7; applyAudio(sound); assert(sound.SoundId==gunAudioIds.oof and sound.PlaybackSpeed==0.7)
 sound.Volume=0.4; restoreAudio(); assert(sound.SoundId=='original' and sound.PlaybackSpeed==1.2 and sound.Volume==0.4)
@@ -1952,7 +1952,7 @@ local state={customHitsound=false}; local modifiedSounds={}; local controls={}; 
 local workers={}; task.spawn=function(f) local co=coroutine.create(f); table.insert(workers,co); assert(coroutine.resume(co)) end; task.wait=function() coroutine.yield() end
 local game={GetDescendants=function() return descendants end}; local Library={Connection=function() end}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function() end}; local function warn() end
 for i=1,250 do descendants[i]={Name='FireSound',SoundId='original',Volume=1,PlaybackSpeed=1,Parent=true,IsA=function(_,c) return c=='Sound' end} end
-''', fragment('local gunAudio = {enabled', '\n-- Pin.Reta client-only skin inventory'), '''
+''', fragment('local gunAudio = {enabled', '\n-- Tomboy offers explicit tests'), '''
 controls.gunsound_enabled(true); assert(#workers==1 and state.audioScan.running and descendants[100].SoundId==gunAudioIds.oof and descendants[101].SoundId=='original')
 controls.gunsound_name('Backtrack AWP'); assert(descendants[1].SoundId=='rbxassetid://2753888131'); controls.gunsound_name('oof'); assert(descendants[1].SoundId==gunAudioIds.oof)
 controls.gunsound_volume(50); assert(#workers==1); controls.gunsound_custom_pitch(0.5); assert(descendants[1].PlaybackSpeed==0.5)
@@ -2620,4 +2620,24 @@ Library:OVXSelectVersion('V2'); assert(unclassified.OVXRow.Visible and silent.OV
 unclassified:Set(true); silent:Set(true); assert(unclassified.value and silent.value)
 Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible); advanced:Set(true); assert(advanced.value)
 Library:OVXSelectVersion('V1'); assert(not advanced.value and not silent.value and not unclassified.value and byFlag.esp.value)
+''')
+
+run('muzzle effects share a camera snapshot with bounded staleness', '''
+local state={}; local count=0; local a={GetDescendants=function() count+=1; return {count} end}; local b={GetDescendants=function() count+=1; return {count} end}
+''', fragment('-- Both muzzle features inspect the same camera tree.', '-- Suppress matching viewmodel'), '''
+assert(state.getMuzzleSnapshot(a,1)[1]==1); assert(state.getMuzzleSnapshot(a,1.01)[1]==1 and count==1)
+assert(state.getMuzzleSnapshot(a,1.1)[1]==2 and count==2); assert(state.getMuzzleSnapshot(b,1.11)[1]==3 and count==3)
+assert(state.getMuzzleSnapshot(a,0)[1]==4 and count==4)
+''')
+
+run('Tomboy selected sound previews honor tier and replace prior preview', '''
+local callbacks={}; local hitFeedback={Button=function(_,o) callbacks[o.Name]=o.Callback; return {} end}
+local created={}; local Instance={new=function() local s={destroyed=false}; function s:Destroy() self.destroyed=true end; function s:Play() self.played=true end; table.insert(created,s); return s end}
+local state={hitsoundName='moan',hitsoundVolume=0.5}; local hitSounds={moan='hit'}; local gunAudio={name='oof',replacementVolume=0.7,replacementPitch=1.2}; local gunAudioIds={oof='gun'}
+local Library={OVXVersion='V1',UI={ScreenGUI={Destroying={}}},Connection=function(_,_,cb) callbacks.cleanup=cb end}; local game={GetService=function() return {} end}; local Debris={AddItem=function() end}
+''', fragment('-- Tomboy offers explicit tests', '-- Pin.Reta client-only skin inventory'), '''
+callbacks['Test selected hit sound'](); assert(#created==0)
+Library.OVXVersion='V2'; callbacks['Test selected hit sound'](); assert(#created==1 and created[1].SoundId=='hit' and created[1].Volume==0.5 and created[1].TimePosition==2)
+callbacks['Test selected gun sound'](); assert(created[1].destroyed and created[2].SoundId=='gun' and created[2].PlaybackSpeed==1.2)
+callbacks.cleanup(); assert(created[2].destroyed)
 ''')

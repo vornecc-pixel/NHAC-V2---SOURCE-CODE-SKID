@@ -13097,6 +13097,17 @@ do
     end, "self material chams")
 end
 
+-- Both muzzle features inspect the same camera tree. Reuse a short-lived
+-- snapshot so enabling both does not traverse it twice in the same tick.
+state.muzzleSnapshot = {camera = nil, at = 0, objects = nil}
+function state.getMuzzleSnapshot(camera, now)
+    local cache = state.muzzleSnapshot
+    if cache.camera ~= camera or not cache.objects or now - cache.at >= 0.09 or now < cache.at then
+        cache.camera, cache.at, cache.objects = camera, now, camera:GetDescendants()
+    end
+    return cache.objects
+end
+
 -- Suppress matching viewmodel muzzle effects without destroying instances.
 local muzzleHidden = false
 local muzzleOriginal = setmetatable({}, {__mode = "k"})
@@ -13108,7 +13119,7 @@ local function restoreMuzzle()
 end
 deltaVisuals:Toggle({Name = "Remove muzzle flash", Flag = "vm_no_muzzle", Callback = function(v)
     muzzleHidden = v
-    if not v then restoreMuzzle() end
+    if not v then restoreMuzzle(); state.muzzleSnapshot.objects = nil; state.muzzleSnapshot.camera = nil end
 end})
 local lastMuzzleScan = 0
 Library:Connection(RunService.Heartbeat, function()
@@ -13116,7 +13127,7 @@ Library:Connection(RunService.Heartbeat, function()
     lastMuzzleScan = os.clock()
     local camera = Workspace.CurrentCamera
     if not camera then return end
-    for _, effect in ipairs(camera:GetDescendants()) do
+    for _, effect in ipairs(state.getMuzzleSnapshot(camera, os.clock())) do
         if effect:IsA("ParticleEmitter") or effect:IsA("Light") or effect:IsA("Beam") then
             local name = effect.Name:lower()
             local parent = effect.Parent and effect.Parent.Name:lower() or ""
@@ -13143,14 +13154,14 @@ local function restoreMuzzleTint()
         muzzleTint.saved[object] = nil
     end
 end
-deltaVisuals:Toggle({Name = "Custom muzzle color", Flag = "vm_muzzle_color_enabled", Callback = function(v) muzzleTint.enabled = v; if not v then restoreMuzzleTint() end end})
+deltaVisuals:Toggle({Name = "Custom muzzle color", Flag = "vm_muzzle_color_enabled", Callback = function(v) muzzleTint.enabled = v; if not v then restoreMuzzleTint(); state.muzzleSnapshot.objects = nil; state.muzzleSnapshot.camera = nil end end})
 deltaVisuals:Label({Message = "Muzzle color"}):ColorPicker({Flag = "vm_muzzle_color", Default = muzzleTint.color, Callback = function(v) muzzleTint.color = v end})
 Library:Connection(RunService.Heartbeat, function()
     if not muzzleTint.enabled or os.clock() - muzzleTint.lastScan < 0.1 then return end
     muzzleTint.lastScan = os.clock()
     local camera = Workspace.CurrentCamera
     if not camera then return end
-    for _, object in ipairs(camera:GetDescendants()) do
+    for _, object in ipairs(state.getMuzzleSnapshot(camera, os.clock())) do
         local name = object.Name:lower()
         local parentName = object.Parent and object.Parent.Name:lower() or ""
         local muzzle = name:find("flash", 1, true) or name:find("muzzle", 1, true) or name:find("smoke", 1, true) or parentName:find("muzzle", 1, true) or parentName:find("aimpart", 1, true)
@@ -13826,6 +13837,33 @@ hitFeedback:Slider({Name = "Custom gun pitch", Flag = "gunsound_custom_pitch", M
 hitFeedback:Slider({Name = "Gun volume", Flag = "gunsound_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.gunVolume = v; refreshAudio(v ~= 100) end})
 hitFeedback:Slider({Name = "Hitmarker volume", Flag = "hitmarker_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.hitVolume = v; refreshAudio(v ~= 100) end})
 Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
+
+-- Tomboy offers explicit tests for the currently selected hit and gun sounds.
+-- Use one disposable preview at a time, without changing replacement toggles.
+do
+    local preview
+    local function playPreview(id, volume, pitch, isMoan)
+        if Library.OVXVersion == "V1" or not id then return end
+        if preview then pcall(function() preview:Destroy() end); preview = nil end
+        local ok, err = pcall(function()
+            preview = Instance.new("Sound")
+            preview.Name, preview.SoundId, preview.Volume, preview.PlaybackSpeed = "OVXAudioTest", id, volume, pitch
+            preview.Parent = game:GetService("SoundService")
+            preview:Play()
+            if isMoan then preview.TimePosition = 2 end
+            Debris:AddItem(preview, 5)
+        end)
+        if not ok then if preview then pcall(function() preview:Destroy() end); preview = nil end; warn("[OV-X] Audio test: " .. tostring(err)) end
+    end
+    local hit = hitFeedback:Button({Name = "Test selected hit sound", Callback = function()
+        playPreview(hitSounds[state.hitsoundName], state.hitsoundVolume, 1, state.hitsoundName == "moan")
+    end})
+    local gun = hitFeedback:Button({Name = "Test selected gun sound", Callback = function()
+        playPreview(gunAudioIds[gunAudio.name], gunAudio.replacementVolume, gunAudio.replacementPitch, false)
+    end})
+    hit.OVXFlag, gun.OVXFlag = "hitsound_test", "gunsound_test"
+    Library:Connection(Library.UI.ScreenGUI.Destroying, function() if preview then pcall(function() preview:Destroy() end); preview = nil end end, "audio test cleanup")
+end
 
 -- Pin.Reta client-only skin inventory. These local folders do not grant
 -- ownership on the server and are removed on disable if still empty.
@@ -16143,6 +16181,7 @@ Library.Unload = function(self)
     if state.viewmodelHighlight then state.viewmodelHighlight.clear() end
     restoreMuzzle()
     restoreMuzzleTint()
+    state.muzzleSnapshot.objects, state.muzzleSnapshot.camera = nil, nil
     if state.uiRemovals then state.uiRemovals.clear() end
     if state.whiz then state.whiz.clear() end
     if state.traders then state.traders.clearReveal(); state.traders.restore(state.traders.moved) end
