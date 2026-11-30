@@ -2154,17 +2154,22 @@ end
 local targetHolder, espHolder={},{}
 local aim=control('aim_enabled',targetHolder); local packet=control('packet_autoshoot',targetHolder)
 local teleport=control('tpkill',targetHolder); local status=control('target_status',targetHolder)
+local silent=control('silent_aim',targetHolder); local trigger=control('triggerbot',targetHolder); local packetSpeed=control('packet_speed_multiplier',targetHolder)
 local statusChild=control('target_status_width',targetHolder,true)
 local esp=control('esp',espHolder); local name=control('esp_names',espHolder,true); local box=control('esp_boxes',espHolder,true)
 local targetInfo={name='Targeting (hold right mouse)'}; local espInfo={name='Player ESP'}
-local Library={UI={Faded=false},Popups={},OVXControls={aim,packet,teleport,status,statusChild,esp,name,box},OVXSections={[targetHolder]=targetInfo,[espHolder]=espInfo}}
+local Library={UI={Faded=false},Popups={},OVXControls={aim,packet,teleport,status,statusChild,silent,trigger,packetSpeed,esp,name,box},OVXSections={[targetHolder]=targetInfo,[espHolder]=espInfo}}
 local signals={}; function Library:CreateObject(_,p) p.MouseButton1Click={}; return p end
 function Library:Connection(signal,cb) signals[signal]=cb end
-local UDim2={new=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}; local Enum={Font={Code='code'}}
+local UDim2={new=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}; local Enum={Font={Code='code'},TextTruncate={AtEnd='end'}}
 ''', fragment('-- Two-page sections reuse the original rows and flags.', ';(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
-assert(aim.OVXRow.Visible and packet.OVXRow.Visible and teleport.OVXRow.Visible and not status.OVXRow.Visible)
-targetInfo.selectPage(2); assert(not aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and status.OVXRow.Visible and not statusChild.OVXRow.Visible)
-statusChild.Hiding=false; targetInfo.selectPage(2); assert(statusChild.OVXRow.Visible and statusChild.value)
+assert(aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and not status.OVXRow.Visible)
+targetInfo.selectPage(2); assert(silent.OVXRow.Visible and not trigger.OVXRow.Visible)
+targetInfo.selectPage(3); assert(trigger.OVXRow.Visible and not silent.OVXRow.Visible)
+targetInfo.selectPage(4); assert(not aim.OVXRow.Visible and not packet.OVXRow.Visible and teleport.OVXRow.Visible and not status.OVXRow.Visible)
+targetInfo.selectPage(5); assert(packet.OVXRow.Visible and packetSpeed.OVXRow.Visible and not teleport.OVXRow.Visible)
+targetInfo.selectPage(6); assert(not aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and status.OVXRow.Visible and not statusChild.OVXRow.Visible)
+statusChild.Hiding=false; targetInfo.selectPage(6); assert(statusChild.OVXRow.Visible and statusChild.value)
 targetInfo.selectPage(1); assert(not statusChild.OVXRow.Visible and Library:OVXPageAllows(aim))
 assert(esp.OVXRow.Visible and not name.OVXRow.Visible and not box.OVXRow.Visible)
 name.Hiding=false; box.Hiding=false; espInfo.selectPage(2); assert(esp.OVXRow.Visible and not name.OVXRow.Visible and box.OVXRow.Visible and box.value)

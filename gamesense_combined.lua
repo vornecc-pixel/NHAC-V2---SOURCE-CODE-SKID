@@ -3160,6 +3160,7 @@ do -- Library
                             DropdownValue_5.Text = Value
                             --
                             Inactive.Text = "<b>" .. Value .. "</b>"
+                            Inactive.BorderColor3, Inactive.BorderSizePixel = Library.Theme.Default.Accent, 1
                             Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.Accent})
                             Library:AddTheme(Inactive, {
                                 TextColor3 = "Accent",
@@ -3172,6 +3173,7 @@ do -- Library
                             Item.Active = false
                             Item.Hovering = false
                             Inactive.Text = Value
+                            Inactive.BorderSizePixel = 0
                             Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
                             Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
                             Library:AddTheme(Inactive, {
@@ -14851,7 +14853,7 @@ end)()
 ;(function()
     if Library.NewUI then return end
     local pages = {
-        ["Targeting (hold right mouse)"] = {"Targeting", "Visuals"},
+        ["Targeting (hold right mouse)"] = {"Aim", "Silent aim", "Trigger", "TP kill", "Auto shoot", "Visuals"},
         ["Player ESP"] = {"General", "Style"},
         ["Movement"] = {"Movement", "Jump"},
         ["Weapon settings"] = {"Weapons", "Springs"},
@@ -14862,7 +14864,11 @@ end)()
     }
     local function classify(section, flag)
         if section == "Targeting (hold right mouse)" then
-            if flag:match("^target_") or flag:match("^tracer_") or flag:match("^bullet_tracer") or flag:match("^packet_tracer") or flag:match("^shot_impact") then return 2 end
+            if flag:match("^target_") or flag:match("^tracer_") or flag:match("^bullet_tracer") or flag:match("^packet_tracer") or flag:match("^shot_impact") then return 6 end
+            if flag:match("^silent_") or flag == "instant_hit" or flag == "aim_wallbang" or flag:match("^aim_manipulation") or flag:match("^manipulation_") or flag == "trigger_manipulation" then return 2 end
+            if flag:match("^triggerbot") then return 3 end
+            if flag:match("^tpkill") then return 4 end
+            if flag:match("^auto_shoot") or flag:match("^module_") or flag:match("^packet_") then return 5 end
         elseif section == "Player ESP" then
             if flag == "esp" then return 0 end -- master is available on both pages
             if flag:match("^esp_box") or flag:match("^esp_fill") or flag:match("^esp_gradient") or flag:match("^esp_chams") or flag:match("^esp_health_") or flag:match("^esp_body_") or flag:match("^esp_material_chams") then return 2 end
@@ -14901,15 +14907,15 @@ end)()
             info.page = page
             local columns = math.min(3, #names)
             local bar = Library:CreateObject("Frame", {
-                Name = "SectionPages", LayoutOrder = -100, Size = UDim2.new(1, 0, 0, 24 * math.ceil(#names / columns)),
-                BackgroundColor3 = Color3.fromRGB(25, 20, 34), BorderSizePixel = 0, ZIndex = 4, Parent = holder,
+                Name = "SectionPages", LayoutOrder = -100, Size = UDim2.new(1, 0, 0, 19 * math.ceil(#names / columns)),
+                BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderColor3 = Color3.fromRGB(55, 55, 55), BorderSizePixel = 1, ZIndex = 4, Parent = holder,
             })
             for index, name in ipairs(names) do
                 local button = Library:CreateObject("TextButton", {
-                    Name = "SectionPage", Position = UDim2.new(((index - 1) % columns) / columns, 0, 0, math.floor((index - 1) / columns) * 24),
-                    Size = UDim2.new(1 / columns, -1, 0, 24), BackgroundColor3 = Color3.fromRGB(45, 32, 59),
-                    BorderSizePixel = 0, TextColor3 = Color3.fromRGB(220, 207, 235),
-                    Text = name, TextSize = #names > 3 and 10 or 12, Font = Enum.Font.Code, ZIndex = 5, Parent = bar,
+                    Name = "SectionPage", Position = UDim2.new(((index - 1) % columns) / columns, 0, 0, math.floor((index - 1) / columns) * 19),
+                    Size = UDim2.new(1 / columns, -1, 0, 19), BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+                    BorderSizePixel = 0, TextColor3 = Color3.fromRGB(195, 195, 195), AutoButtonColor = false,
+                    Text = string.upper(name), TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd, Font = Enum.Font.Code, ZIndex = 5, Parent = bar,
                 })
                 page.buttons[index] = button
                 Library:Connection(button.MouseButton1Click, function() if not Library.UI.Faded then info.selectPage(index) end end, "section page")
@@ -14936,7 +14942,10 @@ end)()
                     row.Visible = Library:OVXPageAllows(control) and not control.Hiding
                 end
                 for i, button in ipairs(page.buttons) do
-                    button.BackgroundColor3 = i == index and Color3.fromRGB(103, 62, 140) or Color3.fromRGB(45, 32, 59)
+                    button.BackgroundColor3 = i == index and Color3.fromRGB(51, 35, 65) or Color3.fromRGB(20, 20, 20)
+                    button.TextColor3 = i == index and Color3.fromRGB(240, 225, 255) or Color3.fromRGB(195, 195, 195)
+                    button.BorderSizePixel = i == index and 1 or 0
+                    button.BorderColor3 = Color3.fromRGB(145, 82, 205)
                 end
                 holder.CanvasPosition = Vector2.new(0, 0)
             end

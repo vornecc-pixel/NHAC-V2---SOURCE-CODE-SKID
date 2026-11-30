@@ -1099,3 +1099,6 @@ The sidebar now centers larger supplied icon assets without duplicating their ba
 
 ### Section pages / gear startup correction
 Core gear grouping and section page installation now run immediately after the hotkeys are attached, before optional config and library initialization. Config, search and watermark setup errors are isolated so they cannot prevent this organization. Searchable controls now retain explicit display-name metadata. Earlier initialization failures before hotkey creation are still reported by the startup diagnostic; this ordering change does not prove the cause of a particular live failure without that diagnostic.
+
+### Compact section tabs
+Section navigation now uses compact uppercase dark tabs with a purple selected outline, based on the supplied reference while retaining OV-X colors. Targeting has Aim, Silent aim, Trigger, TP kill, Auto shoot, and Visuals pages; packet/module auto-shoot remains on Auto shoot, with its own gear settings. Selected dropdown entries get an accent outline. Live rendering and clicking remain unverified without Roblox.
