@@ -348,3 +348,18 @@ assert 'AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5
 for asset in ('98048636112372','113550523940690','110282446055291','138293215990537','107700628806994','77904687373861'):
     assert 'rbxassetid://' + asset in source
 print('PASS supplied sidebar icons share centered square layout')
+
+# All feature text boxes carry visible field names and useful empty-state prompts.
+textbox_source = source[source.index('    function Library:TextBox(Options)'):source.index('    function Library:List(', source.index('    function Library:TextBox(Options)'))]
+section_textbox = source[source.index('            function Sections:TextBox(Options)'):source.index('            function Sections:List(Options)')]
+assert 'Name = "TextBoxLabel", Text = Options.Name' in textbox_source
+assert 'PlaceholderText = Options.Labelled and' in textbox_source
+assert 'Labelled = true, Placeholder = Options.Placeholder' in section_textbox
+for hint in ('Enter Roblox animation ID', 'Enter Roblox image ID', 'Enter Roblox sound ID', 'e.g. Medkit, Scope', 'Enter a config name'):
+    assert hint in source
+assert 'Name = "BottomTabHolder"' in source and 'Parent = Options.Name == "Settings" and BottomHolder or Holder' in source
+assert 'Name = "Holder", CanvasSize' in source and 'ScrollingDirection = Enum.ScrollingDirection.Y' in source
+assert 'name = "Combat peeks", side = "Right", tab = Combat' in source
+for name in re.findall(r'Name\s*=\s*"([^"\n]+)"', source):
+    assert not re.search(r'\([^)]*(?:experimental|spring)[^)]*\)', name, re.I), name
+print('PASS input labels, sidebar placement, combat peeks and cleaned feature names')

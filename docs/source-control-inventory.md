@@ -6,10 +6,10 @@ Scope: the three requested feature scripts (Pin.Reta, Backtrack and Tomboy). Gam
 
 | Source | Literal declarations | Same flag candidate | Same name candidate | No exact candidate |
 | --- | ---: | ---: | ---: | ---: |
-| Pin.Reta | 250 | 36 | 33 | 181 |
-| Backtrack | 531 | 43 | 52 | 436 |
-| Tomboy | 203 | 23 | 31 | 149 |
-| **Total** | **984** | **102** | **116** | **766** |
+| Pin.Reta | 250 | 36 | 45 | 169 |
+| Backtrack | 531 | 43 | 65 | 423 |
+| Tomboy | 203 | 23 | 42 | 138 |
+| **Total** | **984** | **102** | **152** | **730** |
 
 Current build: 603 literal controls indexed. Matching ignores punctuation/case and deliberately excludes generic name-only matches. At most six candidates per row are displayed; multiple matches require manual disambiguation.
 

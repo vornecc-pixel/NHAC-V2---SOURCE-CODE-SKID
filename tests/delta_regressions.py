@@ -191,10 +191,10 @@ local Instance={new=function(kind) local o={kind=kind,MouseButton1Click={},Mouse
 local UDim2={fromScale=function(...) return {...} end,fromOffset=function(...) return {...} end,new=function(...) return {...} end}
 local Vector2={new=function(...) return {...} end}
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}
-local Enum={Font={GothamBold=1,GothamBlack=4,SourceSans=2,Code=3}}
+local Enum={Font={GothamBold=1,GothamBlack=4,SourceSans=2,Code=3},EasingStyle={Linear=1,Sine=2},EasingDirection={InOut=1},ApplyStrokeMode={Border=1}}
 local ColorSequence={new=function(...) return {...} end}
 local TweenInfo={new=function(...) return {...} end}
-local TweenService={Create=function(_,_,_,_) return {Play=function() end} end}
+local tweenCount=0; local TweenService={Create=function(_,_,_,_) tweenCount+=1; return {Play=function() end,Cancel=function() end} end}
 local Lighting={}; local function gethui() return {} end
 local task={delay=function(t,fn) table.insert(scheduled,{t=t,fn=fn}) end,wait=function() end}
 ''', fragment('do\n    local env = getgenv()\n    local previous = env.__OvertonightIntro', '--\ndo -- Folders'), '''
@@ -202,10 +202,14 @@ assert(oldDestroyed and env.__OvertonightIntro and env.__OvertonightIntro.alive)
 local selected
 local intro=env.__OvertonightIntro; intro.stage('Building',0.5); intro.finish(function(v) selected=v end)
 assert(intro.choosing and intro.alive and not selected)
+local logo, fallback; for _,object in ipairs(objects) do if object.Name=='IntroLogo' then logo=object elseif object.Name=='IntroLogoFallback' then fallback=object end end
+assert(logo and fallback and fallback.Visible); local binds=0; intro.bindLogo({BindImage=function() binds+=1 end}); assert(binds==2)
+logo.IsLoaded=true; intro.refreshLogo(); assert(not fallback.Visible); logo.IsLoaded=false; intro.refreshLogo(); assert(fallback.Visible)
+local before=tweenCount
 for _,entry in ipairs(scheduled) do if entry.t==60 then entry.fn() end end
 assert(intro.alive)
 local buttons={}; for _,object in ipairs(objects) do if object.kind=='TextButton' then table.insert(buttons,object) end end
-assert(#buttons==3 and buttons[2].Name=='VersionV2'); buttons[2].MouseEnter.fn(); buttons[2].MouseLeave.fn(); buttons[2].MouseButton1Click.fn(); assert(selected=='V2')
+assert(#buttons==3 and buttons[2].Name=='VersionV2'); buttons[2].MouseEnter.fn(); buttons[2].MouseLeave.fn(); assert(tweenCount>=before+4); buttons[2].MouseButton1Click.fn(); assert(selected=='V2')
 assert(not intro.alive and env.__OvertonightIntro==nil and objects[1].destroyed)
 for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(object.destroyed) end end
 ''')
@@ -2387,4 +2391,13 @@ local state={}
 local sample=state.watermarkFps; sample.sample(0.01,true); sample.sample(0.03,true); assert(sample.consume()==50)
 assert(sample.consume()==nil); sample.sample(0.1,true); sample.sample(0.1,false); assert(sample.consume()==nil)
 sample.sample(0,true); sample.sample(-1,true); assert(sample.consume()==nil)
+''')
+
+run('peek controls route to Combat and resolver stays in Player', '''
+local state={}; local function tab(name) local t={name=name,sections={}}; function t:Section(o) local section={name=o.Name,tab=self}; function section:Toggle(x) return {section=self,option=x} end; function section:Label(x) return {section=self,option=x} end; table.insert(self.sections,section); return section end; return t end
+local Combat,PlayerTab,Misc=tab('Combat'),tab('Player'),tab('Misc')
+''', fragment('function state.organizeSection(tab, defaultSection, routes)', '-- Adaptive background refresh only:') + fragment('local movement = PlayerTab:Section({Name = "Movement"', 'local originalWalkSpeeds'), '''
+local sky=movement:Toggle({Flag='sky_peek'}); local target=movement:Toggle({Flag='target_peek'}); local info=movement:Label({Message='Peek moves your character; may be rejected or unsafe'})
+assert(sky.section.tab==Combat and target.section==sky.section and info.section==sky.section)
+assert(movement:Toggle({Flag='ug_resolver'}).section.tab==PlayerTab)
 ''')

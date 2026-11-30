@@ -45,9 +45,17 @@ do
         local glow = Instance.new("ImageLabel")
         glow.Size, glow.Position, glow.BackgroundTransparency = UDim2.fromOffset(92, 92), UDim2.new(0.5, -46, 0, 8), 1
         glow.Image, glow.ImageColor3, glow.ImageTransparency, glow.Parent = "rbxassetid://125798259157903", Color3.fromRGB(153, 70, 232), 0.55, card
+        local logoHolder = Instance.new("Frame")
+        logoHolder.Name, logoHolder.Size, logoHolder.Position = "IntroLogoHolder", UDim2.fromOffset(72, 72), UDim2.new(0.5, -36, 0, 12)
+        logoHolder.BackgroundColor3, logoHolder.BorderColor3, logoHolder.ClipsDescendants, logoHolder.Parent = Color3.fromRGB(25, 13, 37), Color3.fromRGB(130, 63, 183), true, card
         local logo = Instance.new("ImageLabel")
-        logo.Size, logo.Position, logo.BackgroundTransparency = UDim2.fromOffset(68, 68), UDim2.new(0.5, -34, 0, 20), 1
-        logo.Image, logo.Parent = "rbxassetid://125798259157903", card
+        logo.Name, logo.AnchorPoint, logo.Position = "IntroLogo", Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+        logo.Size, logo.BackgroundTransparency = UDim2.fromScale(2.1, 2.1), 1
+        logo.Image, logo.Parent = "rbxassetid://125798259157903", logoHolder
+        local logoFallback = Instance.new("TextLabel")
+        logoFallback.Name, logoFallback.Size, logoFallback.BackgroundTransparency = "IntroLogoFallback", UDim2.fromScale(1, 1), 1
+        logoFallback.Font, logoFallback.Text, logoFallback.TextSize, logoFallback.TextColor3 = Enum.Font.GothamBold, "OV-X", 18, Color3.fromRGB(222, 168, 255)
+        logoFallback.Visible, logoFallback.Parent = true, logoHolder
         local title = Instance.new("TextLabel")
         title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 90), 1
         title.Font, title.Text, title.TextSize, title.TextColor3 = Enum.Font.GothamBold, "OV-X  /  OVERTONIGHT", 20, Color3.fromRGB(235, 235, 235)
@@ -77,6 +85,13 @@ do
         end
         glossyHeading(title)
         local intro = {alive = true, started = os.clock()}
+        function intro.bindLogo(library)
+            library:BindImage(logo, "rbxassetid://125798259157903")
+            library:BindImage(glow, "rbxassetid://125798259157903")
+        end
+        function intro.refreshLogo()
+            if intro.alive then logoFallback.Visible = not logo.IsLoaded end
+        end
         pcall(function()
             intro.spin = TweenService:Create(logo, TweenInfo.new(10, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
             intro.spin:Play()
@@ -85,6 +100,7 @@ do
             if not intro.alive then return end
             intro.alive = false
             if intro.spin then pcall(function() intro.spin:Cancel() end) end
+            if intro.haloTween then pcall(function() intro.haloTween:Cancel() end) end
             pcall(function() screen:Destroy() end)
             pcall(function() blur:Destroy() end)
             if env.__OvertonightIntro == intro then env.__OvertonightIntro = nil end
@@ -105,7 +121,7 @@ do
             card.BackgroundColor3, card.BorderColor3 = Color3.fromRGB(10, 8, 14), Color3.fromRGB(101, 52, 142)
             shade.BackgroundTransparency = 0.12
             glow.Size, glow.Position, glow.ImageTransparency = UDim2.fromOffset(105, 105), UDim2.new(0.5, -52, 0, 4), 0.48
-            logo.Size, logo.Position = UDim2.fromOffset(66, 66), UDim2.new(0.5, -33, 0, 18)
+            logoHolder.Position = UDim2.new(0.5, -36, 0, 12)
             title.Size, title.Position, title.TextSize, title.Text = UDim2.new(1, -20, 0, 29), UDim2.fromOffset(10, 90), 22, "OV-X  /  OVERTONIGHT"
             status.Size, status.Position, status.TextSize = UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 148), 13
             status.TextColor3, status.Text = Color3.fromRGB(168, 156, 181), "Choose your feature set · V3 includes all integrated features"
@@ -121,6 +137,10 @@ do
             ambient.BackgroundTransparency, ambient.BorderSizePixel, ambient.ZIndex, ambient.Parent = 1, 0, 1, card
             local halo = Instance.new("UIStroke")
             halo.Color, halo.Thickness, halo.Transparency, halo.Parent = Color3.fromRGB(116, 40, 180), 10, 0.8, ambient
+            card.BackgroundTransparency = 1
+            TweenService:Create(card, TweenInfo.new(0.4), {BackgroundTransparency = 0}):Play()
+            intro.haloTween = TweenService:Create(halo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Transparency = 0.5})
+            intro.haloTween:Play()
             for index, spec in ipairs({
                 {"V1", "INITIAL", "Core features"},
                 {"V2", "EXPANDED", "More features"},
@@ -129,10 +149,13 @@ do
                 local button = Instance.new("TextButton")
                 button.Name = "Version" .. spec[1]
                 button.Size = UDim2.new(1/3, -16, 0, 124)
-                button.Position = UDim2.new((index - 1) / 3, 12 + (index - 1) * 2, 0, 187)
+                button.Position = UDim2.new((index - 1) / 3, 12 - (index - 1) * 4, 0, 187)
                 button.AutoButtonColor, button.Text = false, ""
                 button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(23, 16, 32), Color3.fromRGB(101, 57, 136)
                 button.Parent = card
+                local choiceGlow = Instance.new("UIStroke")
+                choiceGlow.Name, choiceGlow.ApplyStrokeMode = "ChoiceGlow", Enum.ApplyStrokeMode.Border
+                choiceGlow.Color, choiceGlow.Thickness, choiceGlow.Transparency, choiceGlow.Parent = Color3.fromRGB(190, 91, 255), 3, 1, button
                 local line = Instance.new("Frame")
                 line.Size, line.BorderSizePixel, line.BackgroundColor3, line.Parent = UDim2.new(1, 0, 0, 2), 0, Color3.fromRGB(178, 83, 242), button
                 local name = Instance.new("TextLabel")
@@ -146,10 +169,12 @@ do
                 description.Size, description.Position, description.BackgroundTransparency = UDim2.new(1, -8, 0, 18), UDim2.fromOffset(4, 78), 1
                 description.Text, description.TextSize, description.Font, description.TextColor3, description.Parent = spec[3], 12, Enum.Font.SourceSans, Color3.fromRGB(167, 153, 180), button
                 button.MouseEnter:Connect(function()
-                    button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(43, 24, 59), Color3.fromRGB(204, 120, 255)
+                    TweenService:Create(button, TweenInfo.new(0.18), {BackgroundColor3 = Color3.fromRGB(55, 27, 75), BorderColor3 = Color3.fromRGB(220, 153, 255)}):Play()
+                    TweenService:Create(choiceGlow, TweenInfo.new(0.18), {Transparency = 0.3, Thickness = 5}):Play()
                 end)
                 button.MouseLeave:Connect(function()
-                    button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(23, 16, 32), Color3.fromRGB(101, 57, 136)
+                    TweenService:Create(button, TweenInfo.new(0.18), {BackgroundColor3 = Color3.fromRGB(23, 16, 32), BorderColor3 = Color3.fromRGB(101, 57, 136)}):Play()
+                    TweenService:Create(choiceGlow, TweenInfo.new(0.18), {Transparency = 1, Thickness = 3}):Play()
                 end)
                 button.MouseButton1Click:Connect(function()
                     if not intro.alive or intro.selected then return end
@@ -4408,6 +4433,8 @@ do -- Library
         Options = Library:Validate({
             Default = "",
             Name = "Preview TextBox",
+            Labelled = false,
+            Placeholder = "",
             Max = 32,
             Parent = nil,
             Size = UDim2.new(1, 0, 0, 19),
@@ -4447,10 +4474,18 @@ do -- Library
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, TextBox)
         --
+        if Options.Labelled then
+            Library:CreateObject("TextLabel", {
+                Name = "TextBoxLabel", Text = Options.Name, Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, -5, 0, 17),
+                BackgroundTransparency = 1, TextColor3 = Library.Theme.Default.TextColor, FontFace = Library.UI.NewFont,
+                TextSize = Library.UI.FontSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 3, Parent = PreviewTextBox,
+            })
+        end
         local TextBoxOutline = Library:CreateObject("Frame", {
             BorderColor3 = Color3.fromRGB(0, 0, 0),
             Name = "TextBoxOutline",
-            Position = UDim2.new(0, -1, 0, 0),
+            Position = Options.Labelled and UDim2.fromOffset(-1, 18) or UDim2.new(0, -1, 0, 0),
             Size = UDim2.new(1, -19, 0, 19),
             ZIndex = 3,
             BorderSizePixel = 0,
@@ -4493,7 +4528,7 @@ do -- Library
             ClearTextOnFocus = Options.ClearOnFocus,
             PlaceholderColor3 = Library.Theme.Default.TextColor,
             TextXAlignment = Enum.TextXAlignment.Left,
-            PlaceholderText = "_",
+            PlaceholderText = Options.Labelled and (Options.Placeholder ~= "" and Options.Placeholder or ("Enter " .. Options.Name)) or "_",
             TextSize = Library.UI.FontSize,
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = TextBoxMain
@@ -5590,16 +5625,21 @@ do -- Library
             Parent = SideBarMain
         })
         --
-        local Holder = Library:CreateObject("Frame", {
+        local Holder = Library:CreateObject("ScrollingFrame", {
             BackgroundTransparency = 1,
-            Name = "Holder",
+            Name = "Holder", CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 2, ScrollBarImageColor3 = Color3.fromRGB(90, 48, 125), ScrollingDirection = Enum.ScrollingDirection.Y,
             BorderColor3 = Color3.fromRGB(0, 0, 0),
-            Size = UDim2.new(1, 0, 1, 0),
+            Size = UDim2.new(1, 0, 1, -70),
             BorderSizePixel = 0,
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             Parent = SideBarMain
         })
         --
+        local BottomHolder = Library:CreateObject("Frame", {
+            Name = "BottomTabHolder", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -3),
+            Size = UDim2.new(1, 0, 0, 64), BackgroundTransparency = 1, BorderSizePixel = 0, Parent = SideBarMain,
+        })
         local UIListLayout = Library:CreateObject("UIListLayout", {
             Padding = UDim.new(0, 0),
             SortOrder = Enum.SortOrder.LayoutOrder,
@@ -5703,7 +5743,7 @@ do -- Library
                 LayoutOrder = Tab.Index,
                 BorderSizePixel = 0,
                 BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                Parent = Holder
+                Parent = Options.Name == "Settings" and BottomHolder or Holder
             })
             --
             local Outline_3 = Library:CreateObject("Frame", {
@@ -7430,6 +7470,7 @@ do -- Library
                 Options = Library:Validate({
                     Default = "",
                     Name = "Preview TextBox",
+                    Placeholder = "",
                     Max = 32,
                     NumbersOnly = false,
                     ClearOnFocus = false,
@@ -7443,6 +7484,7 @@ do -- Library
                 local TextBox = Library:TextBox({
                     Default = Options.Default,
                     Name = Options.Name,
+                    Labelled = true, Placeholder = Options.Placeholder, Size = UDim2.new(1, 0, 0, 37),
                     Max = Options.Max,
                     NumbersOnly = Options.NumbersOnly,
                     ClearOnFocus = Options.ClearOnFocus,
@@ -7793,6 +7835,7 @@ end
 -- Standalone integration: this file does not load either supplied script remotely.
 do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OV-X interface...", 0.35) end end
 local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
+do local intro = getgenv().__OvertonightIntro; if intro and intro.bindLogo then pcall(intro.bindLogo, Library) end end
 -- Keep the cursor above the menu in its own ScreenGui, as in the supplied UI.
 -- If Roblox cannot load the asset, retain the system pointer instead of hiding it.
 ;(function()
@@ -7810,6 +7853,7 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
     cursorGui.Enabled = false
     Library:Connection(RunService.RenderStepped, function(dt)
         local intro = getgenv().__OvertonightIntro
+        if intro and intro.refreshLogo then intro.refreshLogo() end
         local choosing = intro and intro.alive and intro.choosing
         local shown = choosing or (not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible)
         if shown then
@@ -8011,7 +8055,7 @@ function state.createAspect(section)
         camera.CFrame = CFrame.new(x,y,z,r00*h,r01*v,r02,r10,r11*v,r12,r20*h,r21*v,r22)
         aspect.camera, aspect.original, aspect.applied = camera, original, camera.CFrame
     end
-    section:Toggle({Name = "Aspect ratio (experimental)", Flag = "camera_aspect", Callback = function(v) aspect.enabled = v; if not v then aspect.restore() end end})
+    section:Toggle({Name = "Aspect ratio", Flag = "camera_aspect", Callback = function(v) aspect.enabled = v; if not v then aspect.restore() end end})
     section:Slider({Name = "Aspect horizontal", Flag = "camera_aspect_horizontal", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.horizontal = v end})
     section:Slider({Name = "Aspect vertical", Flag = "camera_aspect_vertical", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.vertical = v end})
     section:Label({Message = "Aspect scaling may conflict with camera aim or freecam."})
@@ -8049,7 +8093,7 @@ function state.createAmmoRecoil(weaponMods)
         end end
         for item in pairs(ammo.saved) do if not seen[item] then ammo.restoreItem(item) end end
     end
-    weaponMods:Toggle({Name = "Ammo recoil strength override (experimental)", Flag = "ammo_recoil_override", Callback = function(v)
+    weaponMods:Toggle({Name = "Ammo recoil strength override", Flag = "ammo_recoil_override", Callback = function(v)
         ammo.enabled = v
         if v then ammo.update() else ammo.clear() end
     end})
@@ -8103,7 +8147,7 @@ function state.createStreamRequests(section)
             end
         end
     end
-    section:Toggle({Name = "Force render nearby players (experimental)", Flag = "esp_force_stream", Callback = stream.setEnabled})
+    section:Toggle({Name = "Force render nearby players", Flag = "esp_force_stream", Callback = stream.setEnabled})
     section:Slider({Name = "Force render range", Flag = "esp_force_stream_range", Min = 100, Max = 12000, Default = 12000, Callback = function(v) stream.range = v end})
     section:Label({Message = "Requests streaming for missing characters; may increase bandwidth and memory."})
     Library:Connection(RunService.Heartbeat, function() stream.update(os.clock()) end, "player streaming requests")
@@ -8174,7 +8218,7 @@ function state.createModuleAuto(section, targeting, selectTarget, canSee)
             auto.busy = false
         end)
     end
-    section:Toggle({Name = "Module auto shoot (experimental)", Flag = "module_autoshoot", Callback = auto.setEnabled})
+    section:Toggle({Name = "Module auto shoot", Flag = "module_autoshoot", Callback = auto.setEnabled})
     section:Slider({Name = "Module fire interval multiplier", Flag = "module_speed_multiplier", Min = 1, Max = 30, Default = 10, Callback = function(v) auto.multiplier = v / 10 end})
     section:Toggle({Name = "Module require visibility", Flag = "module_visibility", Default = true, Callback = function(v) auto.requireVisibility = v end})
     section:Label({Message = "Tomboy CreateBullet path; silent aim needed for redirection. Hits unverified."})
@@ -8251,7 +8295,7 @@ function state.createPacketAuto(section, targeting, manipulation, selectTarget, 
             packet.busy = false
         end)
     end
-    section:Toggle({Name = "Packet auto shoot (experimental)", Flag = "packet_autoshoot", Callback = packet.setEnabled})
+    section:Toggle({Name = "Packet auto shoot", Flag = "packet_autoshoot", Callback = packet.setEnabled})
     section:Slider({Name = "Packet fire interval multiplier", Flag = "packet_speed_multiplier", Min = 1, Max = 30, Default = 10, Callback = function(v) packet.multiplier = v / 10 end})
     section:Toggle({Name = "Packet require visibility", Flag = "packet_visibility", Default = true, Callback = function(v) packet.requireVisibility = v end})
     section:Label({Message = "Sends real projectile remotes; server acceptance and damage are unverified."})
@@ -8329,7 +8373,7 @@ do
         end
         return cf
     end
-    for _, spec in ipairs({{"Position spoofer (experimental)", "transform_position", "position"}, {"Rotation spoofer (experimental)", "transform_rotation", "rotation"}}) do
+    for _, spec in ipairs({{"Position spoofer", "transform_position", "position"}, {"Rotation spoofer", "transform_rotation", "rotation"}}) do
         local flag, key = spec[2], spec[3]
         combat:Toggle({Name = spec[1], Flag = flag, Callback = function(v)
             if v then
@@ -8413,7 +8457,7 @@ do
         local remote = remotes and remotes:FindFirstChild("UpdateTilt")
         manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
     end
-    combat:Toggle({Name = "Custom pitch (experimental)", Flag = "custom_pitch", Callback = function(v)
+    combat:Toggle({Name = "Custom pitch", Flag = "custom_pitch", Callback = function(v)
         if v then
             local manager = installPitchHook()
             if not manager then warn("[Overtonight] Custom pitch requires namecall hook APIs"); Library.Flags.custom_pitch:Set(false); return end
@@ -8473,11 +8517,11 @@ do
             animation.clear()
         else animation.lastError = nil end
     end
-    combat:Toggle({Name = "Play custom animation (experimental)", Flag = "custom_animation", Callback = function(v)
+    combat:Toggle({Name = "Play custom animation", Flag = "custom_animation", Callback = function(v)
         animation.enabled = v
         if not v then animation.clear() else animation.lastTry = -math.huge; animation.update(os.clock()) end
     end})
-    combat:TextBox({Name = "Animation asset ID", Flag = "custom_animation_id", Default = "", Callback = function(v)
+    combat:TextBox({Name = "Animation asset ID", Flag = "custom_animation_id", Default = "", Max = 64, Placeholder = "Enter Roblox animation ID", Callback = function(v)
         local text = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
         local id = text and "rbxassetid://" .. text or ""
         if animation.id ~= id then animation.id = id; animation.clear(); animation.lastTry = -math.huge end
@@ -8678,7 +8722,7 @@ local function restoreEquipTracks()
         modifiedEquipTracks[track] = nil
     end
 end
-weaponMods:Toggle({Name = "Instant equip (experimental)", Flag = "gun_instant_equip", Callback = function(v)
+weaponMods:Toggle({Name = "Instant equip", Flag = "gun_instant_equip", Callback = function(v)
     instantEquip = v
     if not v then restoreEquipTracks() end
 end})
@@ -8742,7 +8786,7 @@ do
         end end
         for track, saved in pairs(knife.tracks) do if not seen[track] then knife.restore(track, saved) end end
     end
-    weaponMods:Toggle({Name = "Rapid knife animation (experimental)", Flag = "rapid_knife", Callback = function(v) knife.enabled = v; knife.update() end})
+    weaponMods:Toggle({Name = "Rapid knife animation", Flag = "rapid_knife", Callback = function(v) knife.enabled = v; knife.update() end})
     weaponMods:Slider({Name = "Knife animation speed", Flag = "rapid_knife_rate", Min = 1, Max = 100, Default = 1, Callback = function(v) knife.rate = v; knife.update() end})
     Library:Connection(RunService.Heartbeat, function()
         if not knife.enabled then return end
@@ -8777,7 +8821,7 @@ local function installNoSpreadHook()
     env[key] = manager
     return manager
 end
-weaponMods:Toggle({Name = "No spread (experimental)", Flag = "gun_no_spread", Callback = function(v)
+weaponMods:Toggle({Name = "No spread", Flag = "gun_no_spread", Callback = function(v)
     if v then
         local manager, err = installNoSpreadHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_spread:Set(false); return end
@@ -8788,7 +8832,7 @@ end})
 
 -- Backtrack's two additional weapon options, separately controlled from
 -- spread. Sprint masking is restricted to the local replicated Sprinting value.
-weaponMods:Toggle({Name = "Remove weapon obstruction (experimental)", Flag = "gun_no_obstruction", Callback = function(v)
+weaponMods:Toggle({Name = "Remove weapon obstruction", Flag = "gun_no_obstruction", Callback = function(v)
     if v then
         local manager, err = installNoSpreadHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_obstruction:Set(false); return end
@@ -8800,7 +8844,7 @@ weaponMods:Toggle({Name = "Remove weapon obstruction (experimental)", Flag = "gu
     gunSettings.obstruction = v
     if noSpreadHook then noSpreadHook.blockADS = v end
 end})
-weaponMods:Toggle({Name = "Remove sprint animation (experimental)", Flag = "gun_no_sprint_animation", Callback = function(v)
+weaponMods:Toggle({Name = "Remove sprint animation", Flag = "gun_no_sprint_animation", Callback = function(v)
     if v then
         local manager, err = installNoSpreadHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_sprint_animation:Set(false); return end
@@ -8861,8 +8905,8 @@ local function setSpringOption(flag, option, value)
     springState[option] = value
     if not springState.recoil and not springState.bob then cleanupSprings() end
 end
-weaponMods:Toggle({Name = "No recoil (spring)", Flag = "gun_no_recoil", Callback = function(v) setSpringOption("gun_no_recoil", "recoil", v) end})
-weaponMods:Toggle({Name = "No gun bob (spring)", Flag = "gun_no_bob", Callback = function(v) setSpringOption("gun_no_bob", "bob", v) end})
+weaponMods:Toggle({Name = "No recoil", Flag = "gun_no_recoil", Callback = function(v) setSpringOption("gun_no_recoil", "recoil", v) end})
+weaponMods:Toggle({Name = "No gun bob", Flag = "gun_no_bob", Callback = function(v) setSpringOption("gun_no_bob", "bob", v) end})
 
 -- Backtrack identifies the weapon framework by its springs.sway.Position.
 -- These targeted property overrides are separate from Pin.Reta's wrappers.
@@ -8946,8 +8990,8 @@ do
             elseif type(lean) == "table" then runtime.restore(lean, "Force"); runtime.restore(lean, "Speed") end
         end
     end
-    weaponMods:Toggle({Name = "No sway (framework springs)", Flag = "gun_spring_no_sway", Callback = function(v) runtime.sway = v; if not v then runtime.update() end end})
-    weaponMods:Toggle({Name = "Instant lean (framework springs)", Flag = "gun_spring_instant_lean", Callback = function(v) runtime.lean = v; if not v then runtime.update() end end})
+    weaponMods:Toggle({Name = "No sway", Flag = "gun_spring_no_sway", Callback = function(v) runtime.sway = v; if not v then runtime.update() end end})
+    weaponMods:Toggle({Name = "Instant lean", Flag = "gun_spring_instant_lean", Callback = function(v) runtime.lean = v; if not v then runtime.update() end end})
     Library:Connection(RunService.Heartbeat, function()
         if os.clock() - runtime.lastUpdate < 0.15 then return end
         runtime.lastUpdate = os.clock(); runtime.update()
@@ -9911,11 +9955,11 @@ local function restoreResolvedRoots()
         resolver.roots[root] = nil
     end
 end
-targetingSection:Toggle({Name = "Resolve replicated position (experimental)", Flag = "resolve_desync", Callback = function(v)
+targetingSection:Toggle({Name = "Resolve replicated position", Flag = "resolve_desync", Callback = function(v)
     resolver.enabled = v
     if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
 end})
-targetingSection:Toggle({Name = "Lift enemy hitboxes (experimental)", Flag = "lift_hitboxes", Callback = function(v)
+targetingSection:Toggle({Name = "Lift enemy hitboxes", Flag = "lift_hitboxes", Callback = function(v)
     resolver.lift = v
     if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
 end})
@@ -9985,7 +10029,7 @@ do
         env[key] = manager
         return manager
     end
-    targetingSection:Toggle({Name = "Wallbang (experimental)", Flag = "aim_wallbang", Callback = function(v)
+    targetingSection:Toggle({Name = "Wallbang", Flag = "aim_wallbang", Callback = function(v)
         if v then
             local manager, err = installWallbangHook()
             if not manager then warn("[gamesense] " .. err); Library.Flags.aim_wallbang:Set(false); return end
@@ -10102,7 +10146,7 @@ local function installInstantHitHook()
     env[key] = manager
     return manager
 end
-targetingSection:Toggle({Name = "Instant hit (experimental)", Flag = "instant_hit", Callback = function(v)
+targetingSection:Toggle({Name = "Instant hit", Flag = "instant_hit", Callback = function(v)
     if v then
         local manager, err = installInstantHitHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.instant_hit:Set(false); return end
@@ -10114,7 +10158,7 @@ targetingSection:Toggle({Name = "Instant hit (experimental)", Flag = "instant_hi
         if not instantHitHook.enabled then instantHitHook.target = nil end
     end
 end})
-targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manipulation", Callback = function(v)
+targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callback = function(v)
     if v then
         local position, positionError = installPositionHook()
         local manager, hookError = installInstantHitHook()
@@ -10198,7 +10242,7 @@ local function releaseTrigger()
         if type(mouse1release) == "function" then pcall(mouse1release) end
     end
 end
-weaponMods:Toggle({Name = "Double tap (experimental)", Flag = "gun_double_tap", Callback = function(v)
+weaponMods:Toggle({Name = "Double tap", Flag = "gun_double_tap", Callback = function(v)
     if v then
         local manager, err = installBulletHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.gun_double_tap:Set(false); return end
@@ -10207,7 +10251,7 @@ weaponMods:Toggle({Name = "Double tap (experimental)", Flag = "gun_double_tap", 
     if bulletHook then bulletHook.doubleTap = v end
 end})
 weaponMods:Label({Message = "Duplicates local CreateBullet calls; server acceptance is unknown"})
-targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim", Callback = function(v)
+targetingSection:Toggle({Name = "Silent aim", Flag = "silent_aim", Callback = function(v)
     if v then
         local manager, err = installBulletHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.silent_aim:Set(false); return end
@@ -10281,7 +10325,7 @@ if state.packetAuto then
         if tracer.packetEnabled then pcall(emitTracer, nil, target, origin, true) end
     end
 end
-targetingSection:Toggle({Name = "Packet shot tracer (experimental)", Flag = "packet_tracer", Callback = function(v) tracer.packetEnabled = v end})
+targetingSection:Toggle({Name = "Packet shot tracer", Flag = "packet_tracer", Callback = function(v) tracer.packetEnabled = v end})
 targetingSection:Label({Message = "Packet tracer shows the requested path, not confirmed damage."})
 -- Backtrack's predicted impact is a client-selected target point, not a hit.
 ;(function()
@@ -10314,7 +10358,7 @@ targetingSection:Label({Message = "Packet tracer shows the requested path, not c
     function impact.sync()
         if bulletHook then bulletHook.onBullet = (tracer.enabled or impact.enabled) and impact.dispatch or nil end
     end
-    targetingSection:Toggle({Name = "Predicted shot impact (experimental)", Flag = "shot_impact", Callback = function(v)
+    targetingSection:Toggle({Name = "Predicted shot impact", Flag = "shot_impact", Callback = function(v)
         if v then
             local manager, err = installBulletHook()
             if not manager then warn("[gamesense] " .. tostring(err)); Library.Flags.shot_impact:Set(false); return end
@@ -10330,7 +10374,7 @@ targetingSection:Label({Message = "Packet tracer shows the requested path, not c
     targetingSection:Slider({Name = "Shot impact opacity", Flag = "shot_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) impact.opacity = v / 100 end})
     targetingSection:Slider({Name = "Shot impact lifetime", Flag = "shot_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) impact.lifetime = v end})
 end)()
-targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_tracer", Callback = function(v)
+targetingSection:Toggle({Name = "Bullet tracer", Flag = "bullet_tracer", Callback = function(v)
     if v then
         local manager, err = installBulletHook()
         if not manager then warn("[gamesense] " .. err); Library.Flags.bullet_tracer:Set(false); return end
@@ -10375,7 +10419,7 @@ do
         end
         return false
     end
-    targetingSection:Toggle({Name = "Auto shoot (experimental)", Flag = "auto_shoot", Callback = function(v)
+    targetingSection:Toggle({Name = "Auto shoot", Flag = "auto_shoot", Callback = function(v)
         if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
             warn("[gamesense] Auto shoot requires mouse1press and mouse1release"); Library.Flags.auto_shoot:Set(false); return
         end
@@ -10608,7 +10652,7 @@ local function stopTpKill()
     tpKill.target, tpKill.root, tpKill.original = nil, nil, nil
     if not targeting.trigger then releaseTrigger() end
 end
-tpSection:Toggle({Name = "TP kill (5 seconds, experimental)", Flag = "tpkill", Callback = function(v)
+tpSection:Toggle({Name = "TP kill (5 seconds)", Flag = "tpkill", Callback = function(v)
     if not v then stopTpKill(); return end
     local character, camera = Client.Character, Workspace.CurrentCamera
     local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -10674,7 +10718,8 @@ if Library then Library.OVXStage = "movement" end
 local movement = PlayerTab:Section({Name = "Movement", Side = "Right", Fill = true})
 movement = state.organizeSection(PlayerTab, movement, {
     {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
-    {name = "Movement: resolver and peeks", side = "Right", patterns = {"ug_", "peek", "underground"}},
+    {name = "Combat peeks", side = "Right", tab = Combat, patterns = {"peek"}},
+    {name = "Movement: resolver", side = "Right", patterns = {"ug_", "underground"}},
     {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
     {name = "Item actions", side = "Left", tab = Misc, patterns = {"multi_use", "multi use", "pickup"}},
 })
@@ -10774,7 +10819,7 @@ movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min =
 -- preserving Pin.Reta's default LeftControl input.
 movement:Slider({Name = "Fly speed multiplier", Flag = "fly_multiplier", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.flyMultiplier = v end})
 movement:Dropdown({Name = "Fly descend key", Flag = "fly_descend_key", Content = {"LeftControl", "LeftShift"}, Default = "LeftControl", Callback = function(v) state.flyDescendKey = v end})
-movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
+movement:Toggle({Name = "No fall damage", Flag = "no_fall", Callback = function(v) state.noFall = v end})
 movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
 do
     local water = {enabled = false, current = nil, original = nil}
@@ -10814,7 +10859,7 @@ do
         original, manager.installed, env[key] = old, true, manager
         return manager
     end
-    movement:Toggle({Name = "No drowning (experimental)", Flag = "no_drown", Callback = function(v)
+    movement:Toggle({Name = "No drowning", Flag = "no_drown", Callback = function(v)
         if v then
             local manager = installDrownHook()
             if not manager then warn("[Overtonight] No drowning requires namecall hook APIs"); Library.Flags.no_drown:Set(false); return end
@@ -10869,7 +10914,7 @@ do
         original, manager.installed, env[key] = old, true, manager
         return manager
     end
-    movement:Toggle({Name = "Multi use (experimental)", Flag = "multi_use", Callback = function(v)
+    movement:Toggle({Name = "Multi use", Flag = "multi_use", Callback = function(v)
         if v then
             local manager = installMultiUseHook()
             if not manager then warn("[Overtonight] Multi use requires namecall hook APIs"); Library.Flags.multi_use:Set(false); return end
@@ -10919,7 +10964,7 @@ do
             end
         end
     end
-    movement:Toggle({Name = "Pickup aura (experimental)", Flag = "pickup_aura", Callback = function(v) pickup.enabled = v end})
+    movement:Toggle({Name = "Pickup aura", Flag = "pickup_aura", Callback = function(v) pickup.enabled = v end})
     movement:Slider({Name = "Pickup scan interval", Flag = "pickup_interval", Min = 0.1, Max = 1, Decimal = 0.01, Default = 1, Callback = function(v) pickup.interval = v end})
     movement:Slider({Name = "Pickup range", Flag = "pickup_range", Min = 0.1, Max = 20, Decimal = 0.1, Default = 8, Callback = function(v) pickup.range = v end})
     Library:Connection(RunService.Heartbeat, function() pickup.scan(os.clock()) end, "pickup aura")
@@ -11199,14 +11244,14 @@ do
         end)
         if not ok then peek.stop() else peek.lastPulse = now end
     end
-    movement:Toggle({Name = "Sky peek (hold key, experimental)", Flag = "sky_peek", Callback = function(v) peek.sky = v; if not v and peek.mode == "sky" then peek.stop() end end})
+    movement:Toggle({Name = "Sky peek (hold key)", Flag = "sky_peek", Callback = function(v) peek.sky = v; if not v and peek.mode == "sky" then peek.stop() end end})
     movement:Slider({Name = "Sky peek height", Flag = "sky_peek_height", Min = 10, Max = 300, Default = 30, Callback = function(v) peek.skyHeight = v end})
     movement:Label({Message = "Sky peek key"}):Keybind({Default = Enum.KeyCode.Z, UseMode = false, Flag = "sky_peek_key", Callback = function(v) peek.skyKey = v end})
-    movement:Toggle({Name = "Target peek (hold key, experimental)", Flag = "target_peek", Callback = function(v) peek.target = v; if not v and peek.mode == "target" then peek.stop() end end})
+    movement:Toggle({Name = "Target peek (hold key)", Flag = "target_peek", Callback = function(v) peek.target = v; if not v and peek.mode == "target" then peek.stop() end end})
     movement:Slider({Name = "Target peek height", Flag = "target_peek_height", Min = 1, Max = 300, Default = 50, Callback = function(v) peek.targetHeight = v end})
     movement:Label({Message = "Target peek key"}):Keybind({Default = Enum.KeyCode.V, UseMode = false, Flag = "target_peek_key", Callback = function(v) peek.targetKey = v end})
     movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
-    movement:Label({Message = "Moves your character; may be rejected or unsafe"})
+    movement:Label({Message = "Peek moves your character; may be rejected or unsafe"})
     Library:Connection(RunService.Heartbeat, function()
         local blocked = state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
         peek.update(os.clock(), UserInputService:IsKeyDown(peek.skyKey), UserInputService:IsKeyDown(peek.targetKey), blocked)
@@ -11398,7 +11443,7 @@ end})
 movement:Toggle({Name = "Freecam distance to character", Flag = "freecam_distance", Default = true, Callback = function(v) freecam.showDistance = v end})
 movement:Toggle({Name = "Freecam visibility from character", Flag = "freecam_original_visibility", Callback = function(v) state.freecamVisOriginal = v end})
 movement:Toggle({Name = "Freecam character ghost", Flag = "freecam_ghost", Callback = function(v) freecam.showGhost = v; if not v then freecam.clearGhost() end end})
-movement:Toggle({Name = "Stream around freecam (experimental)", Flag = "freecam_stream", Callback = function(v) freecam.stream = v; if not v then freecam.clearFocus() end end})
+movement:Toggle({Name = "Stream around freecam", Flag = "freecam_stream", Callback = function(v) freecam.stream = v; if not v then freecam.clearFocus() end end})
 movement:Slider({Name = "Free camera speed", Flag = "freecam_speed", Min = 10, Max = 575, Default = 50, Callback = function(v) freecam.speed = v end})
 Library:Connection(RunService.RenderStepped, function(dt)
     if not freecam.enabled then return end
@@ -12159,7 +12204,7 @@ do
         section:Toggle({Name = label .. " custom text size", Flag = "world_custom_size_" .. key, Callback = function(v) style.fontSize = v and (style.chosenSize or 14) or nil end})
         section:Slider({Name = label .. " text size", Flag = "world_size_" .. key, Min = 10, Max = 30, Default = 14, Callback = function(v) style.chosenSize = v; if style.fontSize then style.fontSize = v end end})
         section:Toggle({Name = label .. " icon", Flag = "world_icon_" .. key, Callback = function(v) style.icon = v end})
-        section:TextBox({Name = label .. " icon asset ID", Flag = "world_icon_asset_" .. key, Default = "", Callback = function(v)
+        section:TextBox({Name = label .. " icon asset ID", Flag = "world_icon_asset_" .. key, Default = "", Max = 64, Placeholder = "Enter Roblox image ID", Callback = function(v)
             local id = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
             style.iconAsset = id and ("rbxassetid://" .. id) or ""
         end})
@@ -12400,7 +12445,7 @@ display:Label({Message = "Crosshair logo color"}):ColorPicker({Flag = "crosshair
 display:Slider({Name = "Logo fade offset", Flag = "crosshair_logo_fade", Min = 0, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.crosshairLogoFade = v end})
 display:Toggle({Name = "Separate crosshair text color", Flag = "crosshair_text_separate_color", Callback = function(v) state.crosshairTextSeparate = v end})
 display:Label({Message = "Crosshair text color"}):ColorPicker({Flag = "crosshair_text_color", Default = state.crosshairLabelColor, Callback = function(v) state.crosshairLabelColor = v end})
-display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Callback = function(v) state.crosshairTextValue = v end})
+display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Placeholder = "Enter crosshair text", Callback = function(v) state.crosshairTextValue = v end})
 display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
 display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 50, Default = 5, Callback = function(v) state.gap = v end})
 display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 100, Default = 10, Callback = function(v) state.radius = v end})
@@ -13176,7 +13221,7 @@ local function applyPotatoObject(object)
         object.Transparency = 1
     end
 end
-world:Toggle({Name = "Potato map (experimental)", Flag = "world_potato", Callback = function(v)
+world:Toggle({Name = "Potato map", Flag = "world_potato", Callback = function(v)
     if not v then potatoRestore(); return end
     potato.generation += 1
     local generation = potato.generation
@@ -13295,7 +13340,7 @@ do
         click.sound:Stop(); click.sound:Play()
     end
     hitFeedback:Toggle({Name = "Menu click sound", Flag = "ui_sound_enabled", Callback = function(v) click.enabled = v; if not v and click.sound then click.sound:Stop() end end})
-    hitFeedback:TextBox({Name = "Click sound asset ID", Flag = "ui_sound_asset", Default = "", Callback = function(v) click.asset = click.parse(v) end})
+    hitFeedback:TextBox({Name = "Click sound asset ID", Flag = "ui_sound_asset", Default = "", Max = 64, Placeholder = "Enter Roblox sound ID", Callback = function(v) click.asset = click.parse(v) end})
     hitFeedback:Slider({Name = "Click sound volume", Flag = "ui_sound_volume", Min = 0, Max = 10, Decimal = 0.1, Default = 0.3, Callback = function(v) click.volume = v end})
     Library:Connection(UserInputService.InputBegan, function(input) click.play(input, os.clock()) end, "menu click sound")
 end
@@ -13909,12 +13954,12 @@ end
 Library:Connection(RunService.Heartbeat, function()
     if hitLogHook and hitLogHook.enabled then hitLogHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
 end, "hit feedback remote tracking")
-hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
-hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
-hitFeedback:Toggle({Name = "Hit stars (experimental)", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})
+hitFeedback:Toggle({Name = "Hit logs", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
+hitFeedback:Toggle({Name = "Hitmarker", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
+hitFeedback:Toggle({Name = "Hit stars", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})
 -- Unlike Backtrack's target-position effect, this marker only represents an
 -- observed hit with a matching client confirmation sound; it is not server proof.
-hitFeedback:Toggle({Name = "Confirmed hit impact (experimental)", Flag = "hit_impact", Callback = function(v) updateHitHook("hit_impact", "impacts", v) end})
+hitFeedback:Toggle({Name = "Confirmed hit impact", Flag = "hit_impact", Callback = function(v) updateHitHook("hit_impact", "impacts", v) end})
 hitFeedback:Dropdown({Name = "Hit impact material", Flag = "hit_impact_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "Neon", Callback = function(v) feedback.impactMaterial = v end})
 hitFeedback:Label({Message = "Hit impact color"}):ColorPicker({Flag = "hit_impact_color", Default = feedback.impactColor, Callback = function(v) feedback.impactColor = v end})
 hitFeedback:Slider({Name = "Hit impact lifetime", Flag = "hit_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) feedback.impactLifetime = v end})
@@ -14795,7 +14840,7 @@ do
     inventorySection:Slider({Name = "Finder scan interval", Flag = "finder_interval", Min = 0.25, Max = 5, Decimal = 0.25, Default = 1, Callback = function(v) finder.delay = v end})
 end
 inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled", Callback = function(v) finder.enabled = v; finderPanel.Visible = v end})
-inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
+inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Max = 256, Placeholder = "e.g. Medkit, Scope", Callback = function(v) finder.query = v end})
 -- Populate incrementally from the game's own item definitions to avoid a
 -- large synchronous UI construction spike. Text search remains available.
 ;(function()
@@ -14889,7 +14934,7 @@ style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max =
 style:Toggle({Name = "Allow HUD dragging", Flag = "hud_drag_enabled", Default = true, Callback = function(v) state.hudDragEnabled = v end})
 style:Toggle({Name = "Snap HUD panels on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
-style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
+style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Placeholder = "Enter watermark text", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
 -- Source-inspired explicit server utilities: actions are button-driven only.
 ;(function()
@@ -15350,7 +15395,7 @@ end)()
 ;(function()
 local ok, err = pcall(function()
 local config = Configs:Section({Name = "Configurations", Fill = true})
-config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
+config:TextBox({Name = "New config name", Flag = "config_name", Default = "default", Placeholder = "Enter a config name"})
 local selectedConfig
 local configList = config:Dropdown({Name = "Saved configs", Flag = "config_selection", Content = {}, Default = "Select config", Callback = function(v) selectedConfig = v end})
 local function validConfigName(name)
