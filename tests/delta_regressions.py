@@ -1602,7 +1602,7 @@ local function flag(initial)
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
-local h=state.featureHotkeys; assert(#h.entries==34); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==65); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
@@ -1754,8 +1754,8 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 34 and len(set(actions)) == 34
-assert set(actions) - toggles == {'transform_position', 'transform_rotation'}
+assert len(actions) == 65 and len(set(actions)) == 65
+assert set(actions) - toggles == {'transform_position', 'transform_rotation', 'world_esp_item', 'world_esp_vehicle', 'world_esp_heli', 'world_esp_exit'}
 print('PASS hotkey actions reference registered toggles')
 
 run('section routing preserves options callbacks and config flags', '''
@@ -2092,4 +2092,24 @@ stats.update(data,10); assert(label.Text=='K/D: 5.00 (15/3)  |  Time: 2h')
 wipe.attributes.K_PVP=21; stats.update(data,10.5); assert(stats.kd=='5.00 (15/3)'); stats.update(data,11); assert(stats.kd=='7.00 (21/3)')
 stats.update(nil,11.1); assert(label.Text=='K/D: --  |  Time: --'); wipe.attributes.K_PVP=0/0; stats.update(data,12); assert(stats.kd==nil); wipe.attributes.K_PVP=1e100; stats.update(data,13); assert(stats.kd==nil)
 callbacks.target_info_kd(false); callbacks.target_info_hours(false); assert(targetInfo.Size[2]==110 and not label.Visible)
+''')
+
+run('master option grouping keeps ownership section boundaries and values', '''
+local function control(flag, parent)
+ local c={OVXFlag=flag,OVXRow={Parent=parent},value=true,changes=0,OVXGear={}}
+ function c:SetVisible(v) self.Hiding=not v; self.changes+=1 end
+ return c
+end
+local a,b={},{}; local npc=control('npc_esp',a); local style=control('npc_style_names',a); local color=control('npc_style_color',a)
+local otherSection=control('npc_style_distance',b); local unrelated=control('other',a)
+local esp=control('esp',a); local espOption=control('esp_boxes',a); local nestedMaster=control('aim_wallbang',a)
+local item=control('world_esp_item',b); local itemFont=control('world_font_item',b); local vehicleFont=control('world_font_vehicle',b)
+local Library={Flags={npc_esp=npc,esp=esp,aim_wallbang=nestedMaster,world_esp_item=item},OVXControls={npc,style,color,otherSection,unrelated,esp,espOption,nestedMaster,item,itemFont,vehicleFont}}
+local state={featureHotkeys={byFlag={npc_esp={},esp={},aim_wallbang={},world_esp_item={}}}}
+''', fragment('-- Group only controls with an explicit feature prefix and the same section.', 'do local intro = getgenv().__OvertonightIntro'), '''
+assert(#npc.OVXGroup.children==2 and style.Hiding and color.Hiding and style.value and color.value)
+assert(not otherSection.Hiding and not unrelated.Hiding and not nestedMaster.Hiding)
+assert(#esp.OVXGroup.children==1 and espOption.Hiding)
+assert(#item.OVXGroup.children==1 and itemFont.Hiding and not vehicleFont.Hiding)
+assert(nestedMaster.OVXGear.TextTransparency==0.65)
 ''')

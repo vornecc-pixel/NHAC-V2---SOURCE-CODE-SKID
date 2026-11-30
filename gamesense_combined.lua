@@ -522,6 +522,9 @@ do -- Library
     --
     function Library:Fade(State, Table, MainUI, Speed)
         local IsMainUI = Table == Library.Objects
+        Library.OVXFadeVersion = Library.OVXFadeVersion or setmetatable({}, {__mode = "k"})
+        local fadeVersion = (Library.OVXFadeVersion[MainUI] or 0) + 1
+        Library.OVXFadeVersion[MainUI] = fadeVersion
         --
         MainUI.Active = State
         --
@@ -588,7 +591,7 @@ do -- Library
         --
         if not State then
             task.delay(Speed, function()
-                if not MainUI.Parent then return end
+                if not MainUI.Parent or Library.OVXFadeVersion[MainUI] ~= fadeVersion then return end
                 MainUI.Visible = false
             end)
         end
@@ -2506,7 +2509,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewMultiBox_5), PreviewMultiBox_5, 0.075)
                 Library:TweenObject(PreviewMultiBox_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31)) or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and MultiBox.Hiding then
                         Library.Objects[PreviewMultiBox_5] = {PreviewMultiBox_5, OldValues[2], false}
                     end
                 end)
@@ -3029,7 +3032,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewDropdown_5), PreviewDropdown_5, 0.075)
                 Library:TweenObject(PreviewDropdown_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31)) or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and Dropdown.Hiding then
                         Library.Objects[PreviewDropdown_5] = {PreviewDropdown_5, OldValues[2], false}
                     end
                 end)
@@ -3602,7 +3605,7 @@ do -- Library
             --
             Library:Fade(Bool, Library:GetObjectsTable(PreviewSlider), PreviewSlider, 0.075)
             Library:TweenObject(PreviewSlider, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 7) or UDim2.new(1, 0, 0, 20)) or UDim2.new(1, 0, 0, -10)}, function()
-                if not Bool then
+                if not Bool and Slider.Hiding then
                     Library.Objects[PreviewSlider] = {PreviewSlider, OldValues[2], false}
                 end
             end)
@@ -3903,7 +3906,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewToggle), PreviewToggle, 0.075)
                 Library:TweenObject(PreviewToggle, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and Toggle.Hiding then
                         Library.Objects[PreviewToggle] = {PreviewToggle, OldValues[2], false}
                     end
                 end)
@@ -3939,8 +3942,8 @@ do -- Library
                     for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
                     for _, child in ipairs(group.children) do
                         if not group.open then
-                            for _, picker in ipairs({Library.UI.CurrentSelectedColorPicker, Library.UI.CurrentSelectedColorPickerExtra}) do
-                                if picker and picker.Parent and picker.Parent:IsDescendantOf(child.OVXRow) and picker.ColorPicker then
+                            for _, picker in pairs({Library.UI.CurrentSelectedColorPicker, Library.UI.CurrentSelectedColorPickerExtra}) do
+                                if picker and picker.Parent and (picker.Parent == child.OVXRow or picker.Parent:IsDescendantOf(child.OVXRow)) and picker.ColorPicker then
                                     pcall(function() picker.ColorPicker:RemoveFrame() end)
                                 end
                             end
@@ -4153,7 +4156,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewLabel), PreviewLabel, 0.075)
                 Library:TweenObject(PreviewLabel, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and Label.Hiding then
                         Library.Objects[PreviewLabel] = {PreviewLabel, OldValues[2], false}
                     end
                 end)
@@ -4364,7 +4367,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewTextBox), PreviewTextBox, 0.075)
                 Library:TweenObject(PreviewTextBox, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and Options.Size or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and TextBox.Hiding then
                         Library.Objects[PreviewTextBox] = {PreviewTextBox, OldValues[2], false}
                     end
                 end)
@@ -4577,7 +4580,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewList, false), PreviewList, 0.075)
                 Library:TweenObject(PreviewList, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, Options.Size) or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and List.Hiding then
                         Library.Objects[PreviewList] = {PreviewList, OldValues[2], false}
                     end
                 end)
@@ -4952,7 +4955,7 @@ do -- Library
                 --
                 Library:Fade(Bool, Library:GetObjectsTable(PreviewButton), PreviewButton, 0.075)
                 Library:TweenObject(PreviewButton, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and Options.Size or UDim2.new(1, 0, 0, -10)}, function()
-                    if not Bool then
+                    if not Bool and Button.Hiding then
                         Library.Objects[PreviewButton] = {PreviewButton, OldValues[2], false}
                     end
                 end)
@@ -11004,10 +11007,6 @@ Library:Connection(Players.PlayerRemoving, function(player) streamRequests[playe
 local visual = Visuals:Section({Name = "Player ESP", Fill = true})
 visual = state.organizeSection(Visuals, visual, {
     {name = "NPC ESP", side = "Left", patterns = {"npc_", "npc "}},
-    {name = "ESP chams", side = "Left", patterns = {"chams", "cham", "esp_body_", "body glow", "body box"}},
-    {name = "ESP health", side = "Left", patterns = {"esp_health_", "health bar", "health gradient", "health glow"}},
-    {name = "ESP box and gradients", side = "Left", patterns = {"esp_box_", "esp_boxes", "esp_fill_", "esp_gradient_", "box ", "fill top", "fill bottom"}},
-    {name = "ESP flags", side = "Left", patterns = {"esp_flag_", "flag "}},
 })
 visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
 visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v) state.npcs = v end})
@@ -13618,7 +13617,6 @@ end
 local inventorySection = Visuals:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
 inventorySection = state.organizeSection(Visuals, inventorySection, {
     {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
-    {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color", "item name color", "section title color", "stack color", "amount color"}},
 })
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
@@ -14201,6 +14199,16 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
         {"Bunnyhop", "bunnyhop"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
+        {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
+        {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
+        {"Module auto shoot", "module_autoshoot"}, {"Packet auto shoot", "packet_autoshoot"}, {"TP kill", "tpkill"},
+        {"Long jump", "long_jump"}, {"Multi use", "multi_use"}, {"Underground resolver", "ug_resolver"},
+        {"Sky peek", "sky_peek"}, {"Target peek", "target_peek"}, {"Custom pitch", "custom_pitch"},
+        {"Custom animation", "custom_animation"}, {"Viewmodel offset", "vm_enabled"}, {"Viewmodel highlight", "vm_highlight"},
+        {"Self chams", "self_chams"}, {"Interface removals", "ui_removals_enabled"}, {"Hit sound", "hitsound_enabled"},
+        {"Gun sound", "gunsound_enabled"}, {"Hit logs", "hitlogs"}, {"Hitmarker", "hitmarker"}, {"Hit stars", "hit_stars"},
+        {"Confirmed hit impact", "hit_impact"}, {"Predicted shot impact", "shot_impact"}, {"Packet shot tracer", "packet_tracer"},
+        {"Target status", "target_status"}, {"Zoom", "zoom"}, {"Override FOV", "fov_enabled"},
     }
     function binds.release(key)
         local held = binds.held[key]
@@ -14459,13 +14467,24 @@ Library:Init()
 ;(function()
     if Library.NewUI or not state.featureHotkeys then return end
     local prefixes = {
-        npc_esp = {"npc_"}, crosshair = {"crosshair_"}, target_info = {"target_info_", "target_health_"},
-        target_line = {"target_line_"}, inventory_view = {"inventory_"}, bullet_tracer = {"tracer_", "bullet_tracer_"},
-        freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_"},
+        npc_esp = {"npc_"}, esp = {"esp_"}, crosshair = {"crosshair_"}, aim_enabled = {"aim_"},
+        target_info = {"target_info_", "target_health_"}, target_status = {"target_status_"},
+        target_line = {"target_line_"}, inventory_view = {"inventory_"}, finder_enabled = {"finder_"},
+        bullet_tracer = {"tracer_", "bullet_tracer_"}, packet_tracer = {"packet_tracer_"}, shot_impact = {"shot_impact_"},
+        freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_", "walk_speed"},
         aim_manipulation = {"manipulation_"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
         aa_enabled = {"aa_"}, auto_shoot = {"auto_shoot_"}, triggerbot = {"triggerbot_"},
+        module_autoshoot = {"module_"}, packet_autoshoot = {"packet_"}, tpkill = {"tpkill_"},
         gun_double_tap = {"gun_double_tap_"}, pickup_aura = {"pickup_aura_"},
+        long_jump = {"long_jump_"}, multi_use = {"multi_use_"}, ug_resolver = {"ug_"},
+        sky_peek = {"sky_peek_"}, target_peek = {"target_peek_"}, custom_pitch = {"custom_pitch_"},
+        custom_animation = {"custom_animation_"}, vm_enabled = {"vm_x", "vm_y", "vm_z"},
+        vm_highlight = {"vm_highlight_"}, self_chams = {"self_"}, ui_removals_enabled = {"ui_removals_"},
+        hitsound_enabled = {"hitsound_"}, gunsound_enabled = {"gunsound_"}, hitlogs = {"hitlogs_"},
+        hitmarker = {"hitmarker_", "hit_marker_"}, hit_stars = {"hit_stars_", "hit_vfx_"}, hit_impact = {"hit_impact_"},
+        world_esp_master = {"world_esp_range"}, zoom = {"zoom_"}, fov_enabled = {"fov_"},
     }
+    local worldStyles = {world_esp_item = "item", world_esp_vehicle = "vehicle", world_esp_exit = "exit", world_esp_heli = "heli"}
     local masters = state.featureHotkeys.byFlag
     for flag in pairs(masters) do
         local control = Library.Flags[flag]
@@ -14477,12 +14496,16 @@ Library:Init()
                 local childFlag = child.OVXFlag
                 if child ~= control and child.OVXRow and control.OVXRow and child.OVXRow.Parent == control.OVXRow.Parent
                     and type(childFlag) == "string" and not masters[childFlag] and child.SetVisible and not child.Hiding then
+                    local matches = false
                     for _, prefix in ipairs(patterns) do
-                        if childFlag:sub(1, #prefix) == prefix then
-                            table.insert(group.children, child)
-                            child:SetVisible(false)
-                            break
-                        end
+                        if childFlag:sub(1, #prefix) == prefix then matches = true; break end
+                    end
+                    local style = worldStyles[flag]
+                    if style and childFlag:sub(1, 6) == "world_" and childFlag:sub(-#style - 1) == "_" .. style then matches = true end
+                    if matches and not child.OVXOwner then
+                        child.OVXOwner = flag
+                        table.insert(group.children, child)
+                        child:SetVisible(false)
                     end
                 end
             end
