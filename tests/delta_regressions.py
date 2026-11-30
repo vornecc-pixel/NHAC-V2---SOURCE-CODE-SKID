@@ -2004,3 +2004,19 @@ local a={Parent=true}; local b={Parent=true}; manipulation.enabled=true; manipul
 assert(manipulation.usable(a,10.1)); assert(not manipulation.usable(b,10.1)); assert(not manipulation.usable(a,10.21)); assert(not manipulation.usable(a,9.9))
 a.Parent=nil; assert(not manipulation.usable(a,10.1)); a.Parent=true; manipulation.enabled=false; assert(not manipulation.usable(a,10.1))
 ''')
+
+run('Backtrack FOV gradient options lifecycle and cached sequences', '''
+local Color3={new=function() return 'white' end,fromRGB=function(r,g,b) return {r,g,b} end}
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local UDim={new=function(a,b) return {a,b} end}; local UDim2={fromScale=function(a,b) return {a,b} end,fromOffset=function(a,b) return {a,b} end}
+local made={}; local Instance={new=function(kind) local v={kind=kind}; function v:Destroy() self.destroyed=true end; table.insert(made,v); return v end}
+local cs=0; local ColorSequence={new=function(a,b) cs+=1; return {a,b} end}; local NumberSequence={new=function(v) return v end}; local NumberSequenceKeypoint={new=function(t,v) return {t,v} end}
+local os={clock=function() return 2 end}; local Library={UI={ScreenGUI={}}}; local targeting={fovThickness=2}; local drawingSupported=true; local function drawing(_,v) function v:Remove() self.removed=true end; return v end
+local callbacks={}; local targetingSection={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack-style optional FOV fill and outline', 'targetingSection:Toggle({Name = "FOV glow"'), '''
+local s=targeting.fovStyle; s.update({X=10,Y=20},50,true); assert(#made==0)
+callbacks.aim_fov_gradient(true); callbacks.aim_fov_fill(true); s.update({X=10,Y=20},50,true)
+assert(#made==6 and s.holder.Visible and s.holder.Position[1]==10 and s.holder.Size[1]==100 and s.gradientStroke.Thickness==2 and cs==2)
+s.update({X=10,Y=20},50,true); assert(cs==2); callbacks.aim_fov_gradient_lineOpacityLeft(40); s.update({X=10,Y=20},50,true); assert(cs==4 and math.abs(s.lineGradient.Transparency[1][2]-0.6)<0.001)
+callbacks.aim_fov_gradient_spin(true); callbacks.aim_fov_gradient_speed(-1); s.update({X=10,Y=20},50,true); assert(s.lineGradient.Rotation==160)
+s.hide(); assert(not s.holder.Visible); s.update({X=10,Y=20},50,true); local holder=s.holder; s.clear(); assert(holder.destroyed and not s.holder)
+''')

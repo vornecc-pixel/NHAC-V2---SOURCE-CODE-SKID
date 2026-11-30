@@ -8872,23 +8872,67 @@ targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_col
 do
     local style = {fill = false, outline = false, fillColor = Color3.fromRGB(153, 196, 39), outlineColor = Color3.new(0, 0, 0), fillOpacity = 0.15, outlineOpacity = 1}
     targeting.fovStyle = style
+    style.gradient = false
+    style.lineLeft, style.lineRight = Color3.fromRGB(255, 98, 127), Color3.fromRGB(203, 79, 104)
+    style.fillLeft, style.fillRight = Color3.fromRGB(255, 98, 127), Color3.fromRGB(203, 79, 104)
+    style.lineOpacityLeft, style.lineOpacityRight = 1, 1
+    style.fillOpacityLeft, style.fillOpacityRight = 0.5, 0.5
+    style.spin, style.spinSpeed, style.dirty = false, 1, true
+    function style.buildGradient()
+        if style.holder then return end
+        local holder = Instance.new("Frame")
+        holder.Name, holder.AnchorPoint = "OVXFovGradient", Vector2.new(0.5, 0.5)
+        holder.BackgroundTransparency, holder.BorderSizePixel, holder.Visible = 1, 0, false
+        holder.ZIndex, holder.Parent = 3, Library.UI.ScreenGUI
+        local fill = Instance.new("Frame")
+        fill.Size, fill.BackgroundColor3, fill.BorderSizePixel = UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0
+        fill.ZIndex, fill.Parent = 3, holder
+        local corner = Instance.new("UICorner"); corner.CornerRadius, corner.Parent = UDim.new(1, 0), fill
+        local fillGradient = Instance.new("UIGradient"); fillGradient.Parent = fill
+        local stroke = Instance.new("UIStroke"); stroke.Color, stroke.Thickness, stroke.Parent = Color3.new(1, 1, 1), 1, fill
+        local lineGradient = Instance.new("UIGradient"); lineGradient.Parent = stroke
+        style.holder, style.gradientFill, style.fillGradient, style.gradientStroke, style.lineGradient = holder, fill, fillGradient, stroke, lineGradient
+        style.dirty = true
+    end
+    function style.updateGradient(position, radius, visible)
+        if not style.gradient then if style.holder then style.holder.Visible = false end; return end
+        if not visible then if style.holder then style.holder.Visible = false end; return end
+        style.buildGradient()
+        style.holder.Position = UDim2.fromOffset(position.X, position.Y)
+        style.holder.Size = UDim2.fromOffset(radius * 2, radius * 2)
+        style.holder.Visible = true
+        style.gradientFill.BackgroundTransparency = style.fill and 0 or 1
+        style.gradientStroke.Thickness = targeting.fovThickness or 1
+        if style.dirty then
+            style.lineGradient.Color = ColorSequence.new(style.lineLeft, style.lineRight)
+            style.fillGradient.Color = ColorSequence.new(style.fillLeft, style.fillRight)
+            style.lineGradient.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - style.lineOpacityLeft), NumberSequenceKeypoint.new(1, 1 - style.lineOpacityRight)})
+            style.fillGradient.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - style.fillOpacityLeft), NumberSequenceKeypoint.new(1, 1 - style.fillOpacityRight)})
+            style.dirty = false
+        end
+        local angle = style.spin and (os.clock() * 100 * style.spinSpeed) % 360 or 0
+        style.lineGradient.Rotation, style.fillGradient.Rotation = angle, angle
+    end
     function style.hide()
+        if style.holder then style.holder.Visible = false end
         if style.fillObject then style.fillObject.Visible = false end
         if style.outlineObject then style.outlineObject.Visible = false end
     end
     function style.clear()
+        if style.holder then style.holder:Destroy(); style.holder = nil end
         for _, key in ipairs({"fillObject", "outlineObject"}) do
             if style[key] then pcall(function() style[key]:Remove() end); style[key] = nil end
         end
     end
     function style.update(position, radius, visible)
         if not drawingSupported then return end
-        if style.fill and visible and not style.fillObject then style.fillObject = drawing("Circle", {Visible = false, Filled = true, NumSides = 64, ZIndex = 0}) end
+        style.updateGradient(position, radius, visible)
+        if style.fill and visible and not style.gradient and not style.fillObject then style.fillObject = drawing("Circle", {Visible = false, Filled = true, NumSides = 64, ZIndex = 0}) end
         if style.outline and visible and not style.outlineObject then style.outlineObject = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, Thickness = 3, ZIndex = 2}) end
         for _, spec in ipairs({{"fillObject", "fill", "fillColor", "fillOpacity"}, {"outlineObject", "outline", "outlineColor", "outlineOpacity"}}) do
             local object = style[spec[1]]
             if object then
-                object.Visible = not not (visible and style[spec[2]])
+                object.Visible = not not (visible and style[spec[2]] and (spec[1] ~= "fillObject" or not style.gradient))
                 if object.Visible then
                     object.Position, object.Radius, object.Color, object.Transparency = position, radius, style[spec[3]], style[spec[4]]
                     if spec[1] == "outlineObject" then object.Thickness = (targeting.fovThickness or 1) + 2 end
@@ -8899,6 +8943,17 @@ do
     targetingSection:Toggle({Name = "FOV fill", Flag = "aim_fov_fill", Callback = function(v) style.fill = v end})
     targetingSection:Label({Message = "FOV fill color"}):ColorPicker({Flag = "aim_fov_fill_color", Default = style.fillColor, Callback = function(v) style.fillColor = v end})
     targetingSection:Slider({Name = "FOV fill opacity", Flag = "aim_fov_fill_opacity", Min = 0, Max = 100, Default = 15, Ending = "%", Callback = function(v) style.fillOpacity = v / 100 end})
+    targetingSection:Toggle({Name = "FOV gradient (Backtrack)", Flag = "aim_fov_gradient", Callback = function(v) style.gradient = v; if not v and style.holder then style.holder.Visible = false end end})
+    for _, spec in ipairs({{"FOV line left", "lineLeft"}, {"FOV line right", "lineRight"}, {"FOV fill left", "fillLeft"}, {"FOV fill right", "fillRight"}}) do
+        local key = spec[2]
+        targetingSection:Label({Message = spec[1] .. " gradient color"}):ColorPicker({Flag = "aim_fov_gradient_" .. key, Default = style[key], Callback = function(v) style[key] = v; style.dirty = true end})
+    end
+    for _, spec in ipairs({{"Line left", "lineOpacityLeft"}, {"Line right", "lineOpacityRight"}, {"Fill left", "fillOpacityLeft"}, {"Fill right", "fillOpacityRight"}}) do
+        local key = spec[2]
+        targetingSection:Slider({Name = "FOV " .. spec[1] .. " opacity", Flag = "aim_fov_gradient_" .. key, Min = 0, Max = 100, Default = style[key] * 100, Ending = "%", Callback = function(v) style[key] = v / 100; style.dirty = true end})
+    end
+    targetingSection:Toggle({Name = "Spin FOV gradients", Flag = "aim_fov_gradient_spin", Callback = function(v) style.spin = v end})
+    targetingSection:Slider({Name = "FOV gradient spin speed", Flag = "aim_fov_gradient_speed", Min = -5, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) style.spinSpeed = v end})
     targetingSection:Toggle({Name = "FOV outline", Flag = "aim_fov_outline", Callback = function(v) style.outline = v end})
     targetingSection:Label({Message = "FOV outline color"}):ColorPicker({Flag = "aim_fov_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
     targetingSection:Slider({Name = "FOV outline opacity", Flag = "aim_fov_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.outlineOpacity = v / 100 end})
@@ -9643,7 +9698,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         releaseTrigger(); return
     end
     if targetCircle then
-        targetCircle.Visible = targeting.showFov
+        targetCircle.Visible = targeting.showFov and not targeting.fovStyle.gradient
         targetCircle.Thickness = targeting.fovThickness or 1
         targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
         targeting.fovStyle.update(targetCircle.Position, targetCircle.Radius, targeting.showFov)

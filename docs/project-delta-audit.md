@@ -969,3 +969,22 @@ The colors and freshness logic have focused mocks, and both standalone builds
 compile and pass regression checks. Rendering, behavior and server acceptance
 are unverified in Roblox/Real. These are two appearance options plus safety
 and fidelity fixes, not twenty independent source features or full parity.
+
+## Backtrack FOV gradient follow-up
+
+Added an optional GUI FOV gradient modeled on Backtrack's circular Frame,
+UICorner, UIStroke and UIGradient arrangement. It has independent left/right
+line and fill colors and opacity, plus gradient rotation and spin speed; the
+existing fill toggle, radius, line thickness and outline remain in effect. The
+legacy Drawing circle remains the default and is hidden while gradient mode is
+active. GUI instances are created only on first use, color/opacity sequences
+are rebuilt only when settings change, and the overlay is hidden or destroyed
+with the existing lifecycle. This relies on the existing Drawing-based FOV
+path; it is not a replacement for unavailable Drawing APIs. Backtrack's separate
+image-based FOV glow asset has not been ported.
+
+Focused mocks check creation, configuration, caching, hiding and teardown;
+Luau compilation and both regression suites pass, but no Roblox renderer or
+Real 3.2.2 runtime was available. This is one visualization feature with eleven
+related controls, not twenty separate gameplay mechanics. Full source parity,
+in-game rendering, performance and server behavior remain unverified.
