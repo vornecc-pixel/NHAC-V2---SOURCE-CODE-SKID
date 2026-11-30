@@ -2339,3 +2339,26 @@ UserInputService.InputChanged.fn({UserInputType='move',Position=vec(10,0)}); ass
 state.hudDragEnabled=false; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); clock=1; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==1)
 state.hudDragEnabled=true; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=2; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==2 and moved[2][1]==0 and moved[2][2]==350)
 ''')
+
+run('target panel dragging follows the V2 HUD snap setting', '''
+local clock=0; local os={clock=function() return clock end}; local state={hudSnap=true}
+local camera={ViewportSize={X=1000,Y=800}}; local Workspace={CurrentCamera=camera}
+local targetInfo={InputBegan={},AbsolutePosition={X=6,Y=350},AbsoluteSize={X=200,Y=100}}
+local targeting={infoX=6,infoY=350}; local UserInputService={InputChanged={},InputEnded={}}
+local Enum={UserInputType={MouseButton1='down',MouseMovement='move'}}
+local Library={}; function Library:Connection(signal,fn) signal.fn=fn end
+local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('state.hudDragEnabled = true\nlocal targetDrag', 'local targetAvatarId = 0'), '''
+targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=0.5; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
+targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=1.3; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==0 and targeting.infoY==350)
+targeting.infoX=6; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); state.hudDragEnabled=false; clock=3; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
+state.hudDragEnabled=true; state.hudSnap=false; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=4; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
+''')
+
+run('watermark FPS averages frame intervals and resets when hidden', '''
+local state={}
+''', fragment('-- Backtrack\'s watermark counts frames over time.', 'Library:Connection(RunService.RenderStepped, function(dt)\n    local now = os.clock()\n    state.watermarkFps.sample'), '''
+local sample=state.watermarkFps; sample.sample(0.01,true); sample.sample(0.03,true); assert(sample.consume()==50)
+assert(sample.consume()==nil); sample.sample(0.1,true); sample.sample(0.1,false); assert(sample.consume()==nil)
+sample.sample(0,true); sample.sample(-1,true); assert(sample.consume()==nil)
+''')

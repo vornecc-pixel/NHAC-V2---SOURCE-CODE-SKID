@@ -9297,9 +9297,9 @@ targetBar.Size, targetBar.Position, targetBar.BorderSizePixel = UDim2.new(1, -2,
 targetBar.BackgroundColor3, targetBar.ZIndex, targetBar.Parent = Library.Theme.Default.Accent, 103, targetBarBg
 local targetHealth = targetLabel(89, 89, 150, Color3.fromRGB(220, 220, 220))
 state.hudDragEnabled = true
-local targetDrag, targetDragStart, targetDragOrigin = false, nil, nil
+local targetDrag, targetDragStart, targetDragOrigin, targetDragAt = false, nil, nil, 0
 Library:Connection(targetInfo.InputBegan, function(input)
-    if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin = true, input.Position, targetInfo.AbsolutePosition end
+    if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin, targetDragAt = true, input.Position, targetInfo.AbsolutePosition, os.clock() end
 end, "target panel drag start")
 Library:Connection(UserInputService.InputChanged, function(input)
     if targetDrag and state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
@@ -9308,7 +9308,14 @@ Library:Connection(UserInputService.InputChanged, function(input)
     end
 end, "target panel drag")
 Library:Connection(UserInputService.InputEnded, function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local camera = Workspace.CurrentCamera
+        if targetDrag and state.hudDragEnabled and state.hudSnap and state.snapHudPosition and camera and os.clock() - targetDragAt >= 0.75 then
+            local size, viewport = targetInfo.AbsoluteSize, camera.ViewportSize
+            targeting.infoX, targeting.infoY = state.snapHudPosition(targeting.infoX, targeting.infoY, size.X, size.Y, viewport.X, viewport.Y, 12)
+        end
+        targetDrag = false
+    end
 end, "target panel drag end")
 local targetAvatarId = 0
 if Library then Library.OVXStage = "targeting" end
@@ -14841,7 +14848,7 @@ style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseM
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
 style:Toggle({Name = "Allow HUD dragging", Flag = "hud_drag_enabled", Default = true, Callback = function(v) state.hudDragEnabled = v end})
-style:Toggle({Name = "Snap shared HUDs on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
+style:Toggle({Name = "Snap HUD panels on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
@@ -15922,11 +15929,27 @@ Library:Connection(RunService.RenderStepped, function()
         end
     end
 end, "world ESP drawing")
+-- Backtrack's watermark counts frames over time. Use elapsed frame time so
+-- an isolated slow or fast frame is not reported as the entire second's FPS.
+state.watermarkFps = {frames = 0, elapsed = 0}
+function state.watermarkFps.sample(dt, visible)
+    local sample = state.watermarkFps
+    if not visible then sample.frames, sample.elapsed = 0, 0; return end
+    if type(dt) == "number" and dt > 0 then sample.frames, sample.elapsed = sample.frames + 1, sample.elapsed + dt end
+end
+function state.watermarkFps.consume()
+    local sample = state.watermarkFps
+    local fps = sample.elapsed > 0 and math.floor(sample.frames / sample.elapsed + 0.5) or nil
+    sample.frames, sample.elapsed = 0, 0
+    return fps
+end
 Library:Connection(RunService.RenderStepped, function(dt)
     local now = os.clock()
+    state.watermarkFps.sample(dt, state.watermark)
     if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
         state.visualTimers.lastWatermark = now
-        local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
+        local fps = state.watermarkFps.consume()
+        local values = {FPS = fps and (fps .. " fps") or "fps unavailable", UID = "UID " .. Client.UserId,
             Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "OV-X startup fix 2"}
         if table.find(state.watermarkFields, "Ping") then
             local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
