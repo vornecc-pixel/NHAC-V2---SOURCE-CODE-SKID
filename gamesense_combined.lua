@@ -12044,6 +12044,27 @@ function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
     local base = radius - 20
     return base - (divide and (base / math.max(gap, 0.1)) or (base - gap)), radius
 end
+-- Pin.Reta advances one shared phase for spoke rotation and resize, and a
+-- separate reversing alpha accumulator for its logo. Enabled only on request.
+function state.pinCrosshairAdvance(dt)
+    local elapsed = math.max(0, tonumber(dt) or 0)
+    local speed = state.crosshairPinSpeed or 3
+    local angle = (state.crosshairPinAngle or 0) + speed * elapsed
+    if angle >= 90 then angle = 0 end
+    state.crosshairPinAngle = angle
+    local alpha, reverse = state.crosshairPinAlpha or 0, state.crosshairPinReverse or false
+    local offset = state.crosshairLogoFade or 0
+    if not reverse then
+        alpha += speed * elapsed
+        if alpha >= 1.5 + offset then reverse = true end
+    else
+        alpha -= speed * elapsed
+        if alpha <= -offset then reverse = false end
+    end
+    state.crosshairPinAlpha, state.crosshairPinReverse = alpha, reverse
+    return angle, math.clamp(alpha, 0, 1)
+end
+
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
 -- Backtrack advances resize as a triangular phase. The legacy smooth sine
 -- remains the default for existing configurations.
@@ -12147,6 +12168,12 @@ display:Toggle({Name = "Animate length (Gamesense geometry)", Flag = "crosshair_
 display:Slider({Name = "Animated length", Flag = "crosshair_length_value", Min = 1, Max = 100, Default = 19, Callback = function(v) state.crosshairLengthValue = v end})
 display:Toggle({Name = "Animate gap (Gamesense geometry)", Flag = "crosshair_animate_gap", Callback = function(v) state.crosshairAnimateGap = v end})
 display:Slider({Name = "Animated gap", Flag = "crosshair_gap_value", Min = 0, Max = 100, Default = 36, Callback = function(v) state.crosshairGapValue = v end})
+display:Toggle({Name = "Pin.Reta source timing", Flag = "crosshair_pin_timing", Callback = function(v)
+    state.crosshairPinTiming = v
+    state.crosshairPinAngle, state.crosshairPinAlpha, state.crosshairPinReverse = 0, 0, false
+end})
+display:Toggle({Name = "Pin.Reta resize", Flag = "crosshair_pin_resize", Callback = function(v) state.crosshairPinResize = v end})
+display:Slider({Name = "Pin.Reta animation speed", Flag = "crosshair_pin_speed", Min = 0.1, Max = 15, Decimal = 0.1, Default = 3, Callback = function(v) state.crosshairPinSpeed = v end})
 display:Toggle({Name = "Backtrack linear resize", Flag = "crosshair_source_resize", Callback = function(v) state.crosshairSourceResize = v; state.crosshairResizeElapsed = 0 end})
 display:Slider({Name = "Crosshair animation speed", Flag = "crosshair_animation_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) state.crosshairAnimationSpeed = v end})
 display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = -360, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
@@ -14921,7 +14948,7 @@ end)()
             if flag:match("^inventory_color") or flag:match("^inventory_scale") or flag:match("^inventory_spacing") or flag:match("^inventory_[xy]$") or flag:match("^inventory_drag") or flag:match("^inventory_custom") or flag:match("^inventory_.*color") then return 2 end
         elseif section == "Crosshair and camera" then
             if flag == "crosshair" then return 0 end
-            if flag:match("^crosshair_animate") or flag:match("^crosshair_pulse") or flag:match("^crosshair_rainbow") or flag:match("^crosshair_source_resize") or flag:match("^crosshair_speed") or flag:match("^crosshair_rotation") then return 2 end
+            if flag:match("^crosshair_animate") or flag:match("^crosshair_pulse") or flag:match("^crosshair_rainbow") or flag:match("^crosshair_source_resize") or flag:match("^crosshair_pin_") or flag:match("^crosshair_speed") or flag:match("^crosshair_rotation") then return 2 end
         end
         return 1
     end
@@ -14986,7 +15013,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)
@@ -15331,11 +15358,18 @@ Library:Connection(RunService.RenderStepped, function(dt)
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
         state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
         local angle = state.visualTimers.crosshairAngle + math.rad(state.crosshairRotation or 0)
+        local pinAlpha
+        if state.crosshairGeometry == "Pin.Reta" and state.crosshairPinTiming then
+            angle, pinAlpha = state.pinCrosshairAdvance(dt)
+            angle += math.rad(state.crosshairRotation or 0)
+        end
         local sine, cosine = math.sin(angle), math.cos(angle)
         local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
         local inner, outer = g, g + r
         if state.crosshairGeometry == "Pin.Reta" then
-            inner, outer = state.pinCrosshairDistances(state.radius, state.gap, state.visualTimers.crosshairAngle, state.crosshairDivideGap, state.crosshairPulse)
+            local pinAngle = state.crosshairPinTiming and state.crosshairPinAngle or state.visualTimers.crosshairAngle
+            local resize = state.crosshairPinTiming and state.crosshairPinResize or (not state.crosshairPinTiming and state.crosshairPulse)
+            inner, outer = state.pinCrosshairDistances(state.radius, state.gap, pinAngle, state.crosshairDivideGap, resize)
         end
         for i, direction in ipairs(directions) do
             local line = crosshair[i]
@@ -15357,7 +15391,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.logo.Visible = not not (state.crosshair and state.crosshairLogo)
         crosshair.logo.Position = center + Vector2.new(0, g + r + 5)
         crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
-        crosshair.logo.Transparency = math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
+        crosshair.logo.Transparency = pinAlpha or math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
     end
 end, "crosshair drawing")
 Library:Connection(RunService.RenderStepped, function()

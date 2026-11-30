@@ -374,6 +374,17 @@ inner,outer=state.pinCrosshairDistances(25,0,0,true,false); assert(inner==inner 
 inner,outer=state.pinCrosshairDistances(25,5,0,false,true); assert(inner==4 and outer==25)
 ''')
 
+run('Pin.Reta phase and logo fade timing', '''
+local state={crosshairPinSpeed=3,crosshairLogoFade=0.5}
+''', fragment('function state.pinCrosshairAdvance(dt)', '\ndisplay:Label({Message = "Crosshair color"}'), '''
+local angle,alpha=state.pinCrosshairAdvance(0.5); assert(angle==1.5 and alpha==1 and not state.crosshairPinReverse)
+angle,alpha=state.pinCrosshairAdvance(0.2); assert(math.abs(angle-2.1)<0.0001 and alpha==1 and state.crosshairPinReverse)
+angle,alpha=state.pinCrosshairAdvance(0.7); assert(alpha<0.0001 and state.crosshairPinReverse)
+angle,alpha=state.pinCrosshairAdvance(0.3); assert(alpha==0 and not state.crosshairPinReverse)
+state.crosshairPinAngle=89; angle=state.pinCrosshairAdvance(1); assert(angle==0)
+local before=state.crosshairPinAngle; state.pinCrosshairAdvance(-1); assert(state.crosshairPinAngle==before)
+''')
+
 run('targeted Backtrack weapon spring overrides', '''
 local now=10; local os={clock=function() return now end}; local state={}; local gunSettings={obstruction=false}; local function warn() end
 local zero={}; local originalPosition={}; local Vector3={zero=zero}
@@ -2201,13 +2212,14 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged}}
+local pinTiming=c('crosshair_pin_timing')
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value)
-Library:OVXSelectVersion('V2'); silent:Set(true); manipulation:Set(true); assert(silent.value and not manipulation.value and not packet.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); assert(silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); silent:Set(true); manipulation:Set(true); assert(silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); assert(pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
 ''')
