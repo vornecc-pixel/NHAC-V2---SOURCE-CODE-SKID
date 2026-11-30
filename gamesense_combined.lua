@@ -9675,8 +9675,22 @@ do
     targetingSection:Toggle({Name = "Target play time", Flag = "target_info_hours", Callback = function(v) stats.showHours = v; stats.layout() end})
     targetingSection:Label({Message = "Target stats depend on replicated data; unknown values are shown as --."})
 end
+-- Tomboy's target HUD can show display name and account name together.
 do
-    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118), animate = false, duration = 0.15, easing = "Circular", direction = "InOut"}
+    local names = {enabled = false}
+    targeting.hudNames = names
+    function names.title(player, character)
+        local username = player and player.Name or character.Name
+        local display = player and player.DisplayName
+        if names.enabled and type(display) == "string" and display ~= "" and username then
+            return display .. " (@" .. username .. ")"
+        end
+        return username or "Unknown"
+    end
+    targetingSection:Toggle({Name = "Target display and account name", Flag = "target_info_dual_name", Callback = function(v) names.enabled = v end})
+end
+do
+    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118), animate = false, animateNumber = false, duration = 0.15, easing = "Circular", direction = "InOut"}
     targeting.healthStyle = healthStyle
     function healthStyle.ratio(character, target, now)
         local cache = healthStyle.cache
@@ -9690,7 +9704,24 @@ do
         if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
         return current
     end
-    targetingSection:Toggle({Name = "Animate target health", Flag = "target_health_animate", Callback = function(v) healthStyle.animate = v; healthStyle.cache = nil end})
+    -- The source interpolates the numeric value linearly even if the bar is
+    -- eased. Keep a single interruptible cache instead of spawning tweens.
+    function healthStyle.number(character, target, now)
+        local cache = healthStyle.numberCache
+        if not healthStyle.animate or not healthStyle.animateNumber or not cache or cache.character ~= character then
+            healthStyle.numberCache = {character = character, from = target, target = target, start = now}
+            return target
+        end
+        local progress = math.clamp((now - cache.start) / math.max(0.01, healthStyle.duration), 0, 1)
+        local current = cache.from + (cache.target - cache.from) * progress
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
+        return current
+    end
+    function healthStyle.reset()
+        healthStyle.cache, healthStyle.numberCache = nil, nil
+    end
+    targetingSection:Toggle({Name = "Animate target health", Flag = "target_health_animate", Callback = function(v) healthStyle.animate = v; healthStyle.reset() end})
+    targetingSection:Toggle({Name = "Animate target health number", Flag = "target_health_number_animate", Callback = function(v) healthStyle.animateNumber = v; healthStyle.numberCache = nil end})
     targetingSection:Slider({Name = "Target health animation time", Flag = "target_health_animation_time", Min = 0.05, Max = 1, Decimal = 0.01, Default = 0.15, Callback = function(v) healthStyle.duration = v end})
     targetingSection:Dropdown({Name = "Target health easing", Flag = "target_health_easing", Content = {"Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Circular", Callback = function(v) healthStyle.easing = v end})
     targetingSection:Dropdown({Name = "Target health direction", Flag = "target_health_direction", Content = {"In", "Out", "InOut"}, Default = "InOut", Callback = function(v) healthStyle.direction = v end})
@@ -10490,6 +10521,7 @@ Library:Connection(RunService.RenderStepped, function()
     if not camera or not targeting.indicator then
         targetInfo.Visible = false
         if targeting.hudSwitch then targeting.hudSwitch.reset() end
+        if targeting.healthStyle and targeting.healthStyle.reset then targeting.healthStyle.reset() end
         if targeting.weaponStrip then targeting.weaponStrip.update(nil, nil, os.clock()) end
         return
     end
@@ -10502,6 +10534,7 @@ Library:Connection(RunService.RenderStepped, function()
         targetTitle.Text, targetDetails.Text, targetWeapon.Text, targetHealth.Text = "Target info", "No target in view", "weapon: --", "-- / -- HP"
         targetAvatar.Image, targetAvatarId = "", 0
         targetBar.Size = UDim2.new(0, 0, 1, -2)
+        if targeting.healthStyle and targeting.healthStyle.reset then targeting.healthStyle.reset() end
         if targeting.hudStats then targeting.hudStats.update(nil, os.clock()) end
         if targeting.weaponStrip then targeting.weaponStrip.update(nil, nil, os.clock()) end
     end
@@ -10513,7 +10546,7 @@ Library:Connection(RunService.RenderStepped, function()
         local distance = math.floor((part.Position - camera.CFrame.Position).Magnitude * 0.333)
         local hp, maxHp = humanoid and humanoid.Health or 0, humanoid and humanoid.MaxHealth or 100
         targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
-        targetTitle.Text = player and player.Name or character.Name
+        targetTitle.Text = targeting.hudNames and targeting.hudNames.title(player, character) or (player and player.Name or character.Name)
         local hudStyle = targeting.hudStyle
         targetTitle.TextColor3 = hudStyle and hudStyle.custom and hudStyle.accent or Library.Theme.Default.Accent
         if hudStyle and hudStyle.custom then targetAccent.BackgroundColor3 = hudStyle.accent end
@@ -10528,10 +10561,12 @@ Library:Connection(RunService.RenderStepped, function()
         local equipped = vars and vars:FindFirstChild("EquippedTool")
         local weapon = equipped and equipped:IsA("ObjectValue") and equipped.Value or tool
         targetWeapon.Text = "weapon: " .. (weapon and weapon.Name or "unknown")
-        targetHealth.Text = string.format("%d / %d HP", math.floor(hp), math.floor(maxHp))
-        local fraction = math.clamp(hp / math.max(maxHp, 1), 0, 1)
         local healthStyle = targeting.healthStyle
-        if healthStyle and healthStyle.ratio then fraction = healthStyle.ratio(character, fraction, os.clock()) end
+        local healthNow = os.clock()
+        local displayHp = healthStyle and healthStyle.number and healthStyle.number(character, hp, healthNow) or hp
+        targetHealth.Text = string.format("%d / %d HP", math.floor(displayHp), math.floor(maxHp))
+        local fraction = math.clamp(hp / math.max(maxHp, 1), 0, 1)
+        if healthStyle and healthStyle.ratio then fraction = healthStyle.ratio(character, fraction, healthNow) end
         targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
         targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or (hudStyle and hudStyle.custom and hudStyle.accent or Library.Theme.Default.Accent)
         local uid = player and player.UserId or 0
@@ -15275,7 +15310,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)

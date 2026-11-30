@@ -1252,6 +1252,10 @@ local targeting={indicator=true,infoX=0,infoY=0,healthStyle={enabled=false,low={
 '''.replace('_G.fn=fn','callback=fn').replace('local UDim2=', 'local callback; local UDim2='), fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not targeting.indicator then\n        targetInfo.Visible', '\n-- Timed teleport-above-target'), '''
 callback(); assert(targetBar.BackgroundColor3=='theme'); targeting.healthStyle.enabled=true; callback(); assert(targetBar.BackgroundColor3==0.25)
 humanoid.Health=200; callback(); assert(targetBar.BackgroundColor3==1)
+local resets=0; targeting.hudNames={title=function(_,c) return 'name '..c.Name end}; targeting.healthStyle.number=function(_,h) return h-10 end; targeting.healthStyle.reset=function() resets+=1 end
+callback(); assert(targetTitle.Text=='name Target' and targetHealth.Text=='190 / 100 HP')
+targeting.indicator=false; callback(); assert(resets==1 and not targetInfo.Visible)
+targeting.indicator=true; part=nil; callback(); assert(resets==2 and targetHealth.Text=='-- / -- HP')
 ''')
 
 run('peek pulse ownership cancellation and timeout', '''
@@ -1712,6 +1716,15 @@ assert(h.select(nil,1.6)==nil); assert(h.select(a1,1.7)==a1); a1.Parent=nil; ass
 controls.target_info_switch_limit(false); assert(h.select(a2,1.9)==a2 and h.part==nil)
 ''')
 
+run('Tomboy-style target names fall back safely for NPCs', '''
+local targeting, controls = {}, {}
+local targetingSection={Toggle=function(_,o) controls[o.Flag]=o.Callback end}
+''', fragment("-- Tomboy's target HUD can show display name", 'do\n    local healthStyle = {enabled = false'), '''
+local n=targeting.hudNames; local p={Name='Account',DisplayName='Display'}; local npc={Name='Bot'}
+assert(n.title(p,npc)=='Account'); controls.target_info_dual_name(true); assert(n.title(p,npc)=='Display (@Account)')
+assert(n.title(nil,npc)=='Bot'); p.DisplayName=''; assert(n.title(p,npc)=='Account'); controls.target_info_dual_name(false); assert(n.title(p,npc)=='Account')
+''')
+
 run('target HUD health animation uses configured easing and resets per target', '''
 local targeting={}; local controls={}; local Color3={fromRGB=function(...) return {...} end}
 local Enum={EasingStyle={Circular='circular',Linear='linear'},EasingDirection={InOut='inout',In='in'}}; local received
@@ -1721,6 +1734,11 @@ local targetingSection={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Sli
 local h=targeting.healthStyle; local character={}; assert(h.ratio(character,1,0)==1); controls.target_health_animate(true); assert(h.ratio(character,1,1)==1)
 controls.target_health_animation_time(0.2); controls.target_health_easing('Linear'); controls.target_health_direction('In'); assert(h.ratio(character,0,1)==1); assert(math.abs(h.ratio(character,0,1.1)-0.5)<0.001 and received[1]=='linear' and received[2]=='in')
 assert(h.ratio({},0.7,2)==0.7); controls.target_health_animate(false); assert(h.ratio(character,0.2,2.1)==0.2)
+controls.target_health_animate(true); controls.target_health_number_animate(true); assert(h.number(character,100,3)==100); assert(h.number(character,40,3)==100)
+assert(math.abs(h.number(character,40,3.1)-70)<0.001); assert(math.abs(h.number(character,80,3.1)-70)<0.001)
+assert(math.abs(h.number(character,80,3.2)-75)<0.001); assert(h.number({},30,3.3)==30)
+h.reset(); assert(h.number(character,40,3.4)==40); controls.target_health_number_animate(false); assert(h.number(character,90,3.5)==90)
+
 ''')
 
 run('item finder limits matching to nested inventories and attachments', '''
@@ -2280,16 +2298,17 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve}}
+local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and hudDrag.value and not hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and not hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''
