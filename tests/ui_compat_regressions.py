@@ -150,7 +150,7 @@ finally:
 
 build = generated
 start = build.index(';(function()\n    local names = {}\n    for flag, control in pairs(Library.Flags) do', build.index('Library:Init()\n;(function()'))
-end = build.index('\ndo local intro = getgenv().__OvertonightIntro;', start)
+end = build.index('\n-- Register every remaining toggle', start)
 finalize = build[start:end]
 finalize_test = '''
 local added={}; local state={featureHotkeys={byFlag={existing=true},register=function(name,flag) table.insert(added,{name,flag}) end}}

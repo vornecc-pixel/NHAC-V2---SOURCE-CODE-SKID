@@ -914,3 +914,18 @@ is not confirmation of a hit or damage. The experimental new UI generator now
 writes `gamesense_new_ui_experimental.lua`, not the published test path.
 This is a partial integration, not full parity with the three sources; neither
 executor behavior nor server acceptance has been tested here.
+
+## Restored UI inline feature bindings
+
+The old UI now attaches a key control to every registered feature toggle,
+including dynamically discovered toggles. Left-click captures keyboard or
+supported mouse input; Escape clears it. Right-click opens a shared mode picker
+for Always on, Hold, or Toggle. Controls reserve space next to color pickers
+and keep the existing `feature_key_*` and `feature_key_mode_*` config flags.
+The separate per-feature Settings list is removed; the optional hotkey HUD
+settings remain. The hotkey engine preserves first-match duplicate behavior,
+releases holds on focus loss/menu open, and rejects unavailable keys. Mouse side
+buttons depend on what Roblox/executor input events expose. This supersedes the
+previous note that inline bindings were not ported. UI behavior and gameplay
+still need a real Roblox/Real 3.2.2 test; this update does not establish full
+source parity or implement twenty additional source features.

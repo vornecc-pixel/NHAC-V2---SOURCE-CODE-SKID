@@ -3893,6 +3893,36 @@ do -- Library
                 end)
             end
             --
+            -- Attached after all color pickers have been created, so the key
+            -- reserves its own click area instead of covering their controls.
+            function Toggle:AttachFeatureBinding(entry, binds)
+                local offset = #Toggle.ColorPickers * 22
+                local button = Library:CreateObject("TextButton", {
+                    Name = "FeatureKey", AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, -offset, 0, -2), Size = UDim2.fromOffset(42, 12),
+                    BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(175, 160, 195),
+                    TextSize = 10, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Right,
+                    Text = "[-]", ZIndex = 6, Parent = PreviewToggle,
+                })
+                Button_9.Size = UDim2.new(1, -(offset + 44), 1, 0)
+                ToggleName.Size = UDim2.new(1, -(offset + 44), 1, 0)
+                ToggleName.TextTruncate = Enum.TextTruncate.AtEnd
+                function entry.refresh()
+                    button.Text = binds.capturing == entry and "[...]" or (entry.key == "None" and "[-]" or "[" .. entry.key .. "]")
+                end
+                Library:Connection(button.MouseButton1Click, function()
+                    if Library.UI.Faded then return end
+                    binds.closePopup()
+                    if binds.capturing then binds.capturing.refresh() end
+                    binds.capturing = entry; entry.refresh()
+                end, "feature key capture")
+                Library:Connection(button.MouseButton2Click, function()
+                    if Library.UI.Faded then return end
+                    if binds.capturing then local previous = binds.capturing; binds.capturing = nil; previous.refresh() end
+                    binds.openPopup(entry, button)
+                end, "feature key mode")
+            end
+            --
             function Toggle:ColorPicker(Options)
                 Options = Library:Validate({
                     Name = "Preview Color Picker",
@@ -13870,11 +13900,83 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
             if not current then pcall(function() flag:Set(true) end) end
         else pcall(function() flag:Set(not current) end) end
     end
+    if Library.NewUI then
     for _, spec in ipairs(actions) do
         local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
         table.insert(binds.entries, entry)
         section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v; binds.indexDirty = true end})
         section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold", "Always on"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode, entry.alwaysFailed = v, false; binds.ensureAlways(entry) end})
+    end
+    else
+        binds.byFlag = {}
+        local popup = Library:CreateObject("Frame", {
+            Name = "FeatureModePopup", Size = UDim2.fromOffset(100, 60), Visible = false,
+            BorderSizePixel = 1, BorderColor3 = Color3.fromRGB(105, 61, 141),
+            BackgroundColor3 = Color3.fromRGB(25, 19, 35), ZIndex = 10000, Parent = Library.UI.ScreenGUI,
+        }, true)
+        binds.popup = popup
+        function binds.closePopup() popup.Visible = false; binds.popupEntry = nil end
+        function binds.openPopup(entry, button)
+            if binds.popupEntry == entry and popup.Visible then binds.closePopup(); return end
+            binds.popupEntry = entry
+            local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize
+            local x, y = button.AbsolutePosition.X, button.AbsolutePosition.Y + button.AbsoluteSize.Y
+            if viewport then x = math.clamp(x, 0, math.max(0, viewport.X - 100)); y = math.clamp(y, 0, math.max(0, viewport.Y - 60)) end
+            popup.Position, popup.Visible = UDim2.fromOffset(x, y), true
+        end
+        for index, mode in ipairs({"Always on", "Hold", "Toggle"}) do
+            local option = Library:CreateObject("TextButton", {
+                Text = mode, Position = UDim2.fromOffset(0, (index - 1) * 20), Size = UDim2.new(1, 0, 0, 20),
+                BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(225, 215, 235),
+                TextSize = 12, Font = Enum.Font.Code, ZIndex = 10001, Parent = popup,
+            }, true)
+            Library:Connection(option.MouseButton1Click, function()
+                local entry = binds.popupEntry
+                if entry then Library.Flags["feature_key_mode_" .. entry.flag]:Set(mode) end
+                binds.closePopup()
+            end, "feature key mode selection")
+        end
+        function binds.register(label, flag)
+            if binds.byFlag[flag] then return end
+            local control = Library.Flags[flag]
+            if not control or not control.AttachFeatureBinding then return end
+            local entry = {label = label, flag = flag, key = "None", mode = "Toggle"}
+            binds.byFlag[flag] = entry; table.insert(binds.entries, entry)
+            Library.Flags["feature_key_" .. flag] = {
+                Get = function() return entry.key end,
+                Set = function(_, value)
+                    if type(value) ~= "string" then return end
+                    if value ~= "None" and not binds.mouseAliases[value] and not value:match("^MB[1-5]$") then
+                        local ok, key = pcall(function() return Enum.KeyCode[value] end)
+                        if not ok or not key or value == "Unknown" then return end
+                    end
+                    value = binds.mouseAliases[value] or value
+                    binds.releaseAll(); entry.key = value; binds.indexDirty = true
+                    if entry.refresh then entry.refresh() end
+                end,
+            }
+            Library.Flags["feature_key_mode_" .. flag] = {
+                Get = function() return entry.mode end,
+                Set = function(_, value)
+                    if value ~= "Toggle" and value ~= "Hold" and value ~= "Always on" then return end
+                    binds.releaseAll(); entry.mode, entry.alwaysFailed = value, false; binds.ensureAlways(entry)
+                end,
+            }
+            control:AttachFeatureBinding(entry, binds)
+        end
+        for _, spec in ipairs(actions) do binds.register(spec[1], spec[2]) end
+        Library:Connection(UserInputService.InputBegan, function(input)
+            local entry = binds.capturing
+            if not entry then return end
+            local key = binds.inputKey(input)
+            if not key then return end
+            local name = type(key) == "string" and key or key.Name
+            if name == "Escape" then name = "None" end
+            if name == Library.UI.CloseBind.Name then name = "None" end
+            binds.capturing = nil
+            Library.Flags["feature_key_" .. entry.flag]:Set(name)
+            entry.refresh()
+        end, "feature key capture input")
     end
     -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
     local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
@@ -13904,12 +14006,16 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     section:Toggle({Name = "Show feature hotkey HUD", Flag = "feature_hotkeys_hud", Callback = function(v) binds.showPanel = v; binds.lastUpdate = 0; if not v then panel.Visible = false end end})
     section:Toggle({Name = "Only show active hotkeys", Flag = "feature_hotkeys_active_only", Callback = function(v) binds.activeOnly = v; binds.lastUpdate = 0 end})
     section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
-    section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
+    section:Label({Message = "Click a toggle key to bind; right-click for mode; Escape clears. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
     Library:Connection(UserInputService.InputEnded, function(input) local key = binds.inputKey(input); if key then binds.release(key) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
     Library:Connection(RunService.Heartbeat, function()
         if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
+        if Library.UI.Faded and binds.closePopup then
+            binds.closePopup()
+            if binds.capturing then local entry = binds.capturing; binds.capturing = nil; entry.refresh() end
+        end
         local now = os.clock()
         if now - (binds.lastAlways or 0) >= 0.5 then
             binds.lastAlways = now
@@ -13986,6 +14092,21 @@ local function restoreVisualProperties()
     end
 end
 Library:Init()
+-- Register every remaining toggle deterministically without a separate key list.
+;(function()
+    if Library.NewUI or not state.featureHotkeys then return end
+    local names = {}
+    for flag, control in pairs(Library.Flags) do
+        if type(flag) == "string" and type(control) == "table" and control.ConfigType == "toggle" and control.GetName and not state.featureHotkeys.byFlag[flag] then
+            table.insert(names, flag)
+        end
+    end
+    table.sort(names)
+    for _, flag in ipairs(names) do
+        local control = Library.Flags[flag]
+        state.featureHotkeys.register(control:GetName(), flag)
+    end
+end)()
 do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
 local originalUnload = Library.Unload
 Library.Unload = function(self)

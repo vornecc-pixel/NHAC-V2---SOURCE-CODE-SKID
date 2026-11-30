@@ -1586,7 +1586,7 @@ run('forty opt-in feature hotkeys toggle hold and safe release', '''
 local state={organizeSection=function(_,section) return section end}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end; local UDim2={fromOffset=function(x,y) return {x,y} end}
 local Settings={Section=function() return section end}; local Enum={UserInputType={Keyboard='keyboard'},KeyCode={A='A',B='B',C='C',Insert='insert'}}
-local callbacks={}; local Library={UI={Faded=true,CloseBind='insert'},Flags={},Connection=function(_,signal,cb) callbacks[signal]=cb end}
+local callbacks={}; local Library={NewUI=true,UI={Faded=true,CloseBind='insert'},Flags={},Connection=function(_,signal,cb) callbacks[signal]=cb end}
 local UserInputService={InputBegan='began',InputEnded='ended',WindowFocusReleased='focus',GetFocusedTextBox=function() return nil end}; local RunService={Heartbeat='heartbeat'}
 local function flag(initial)
  local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
@@ -1935,4 +1935,40 @@ local b={Parent=true,Enabled=false}; object=b; state.clouds.update(); assert(a.E
 controls.world_clouds(true); b.Enabled=true; controls.world_clouds(false); assert(b.Enabled)
 controls.world_clouds(true); b.Enabled=true; state.clouds.update(); assert(not b.Enabled); controls.world_clouds(false); assert(b.Enabled)
 object=nil; controls.world_clouds(true); assert(state.clouds.current==nil); controls.world_clouds(false)
+''')
+
+run('restored inline bindings capture modes and config flags', '''
+local state={organizeSection=function(_,s) return s end}; local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end
+local Color3={fromRGB=function(...) return {...} end}; local UDim2={fromOffset=function(x,y) return {x=x,y=y} end,new=function(...) return {...} end}
+local Enum={UserInputType={Keyboard='keyboard'},KeyCode={},Font={Code='code'}}; Enum.KeyCode.A={Name='A'}; Enum.KeyCode.Escape={Name='Escape'}; Enum.KeyCode.Insert={Name='Insert'}
+local signals={}; local function signal() return {} end
+local Library={UI={Faded=false,CloseBind=Enum.KeyCode.Insert,ScreenGUI={}},Flags={}}
+function Library:CreateObject(_,props) local o=props; o.MouseButton1Click=signal(); o.MouseButton2Click=signal(); o.AbsolutePosition={X=12,Y=20}; o.AbsoluteSize={Y=12}; return o end
+function Library:Connection(sig,fn) signals[sig]=signals[sig] or {}; table.insert(signals[sig],fn) end
+local function fire(sig,...) for _,fn in ipairs(signals[sig] or {}) do fn(...) end end
+local Settings={Section=function() return section end}; local UserInputService={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=function() end}; local RunService={Heartbeat=signal()}; local Workspace={CurrentCamera={ViewportSize={X=800,Y=600}}}
+local function flag() local f={value=false}; function f:Get() return self.value end; function f:Set(v) self.value=v end; function f:AttachFeatureBinding(e,b) self.entry=e; self.binds=b; function e.refresh() e.refreshed=true end end; return f end
+Library.Flags.aim_enabled=flag(); Library.Flags.silent_aim=flag()
+''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
+local h=state.featureHotkeys; assert(#h.entries==2); local entry=h.byFlag.aim_enabled; assert(entry and entry.key=='None')
+local key=Library.Flags.feature_key_aim_enabled; local mode=Library.Flags.feature_key_mode_aim_enabled
+key:Set('MouseButton4'); assert(key:Get()=='MB4'); key:Set('badkey'); assert(key:Get()=='MB4')
+mode:Set('Hold'); assert(mode:Get()=='Hold'); mode:Set('invalid'); assert(mode:Get()=='Hold')
+Library.UI.Faded=true; h.begin({UserInputType={Name='MouseButton4'}},false); assert(Library.Flags.aim_enabled:Get()); fire(UserInputService.InputEnded,{UserInputType={Name='MouseButton4'}}); assert(not Library.Flags.aim_enabled:Get())
+Library.UI.Faded=false; h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.A}); assert(key:Get()=='A' and not h.capturing)
+h.capturing=entry; fire(UserInputService.InputBegan,{UserInputType='keyboard',KeyCode=Enum.KeyCode.Escape}); assert(key:Get()=='None')
+mode:Set('Always on'); assert(Library.Flags.aim_enabled:Get())
+''')
+
+run('restored toggle inline key reserves row and opens mode menu', '''
+local event=function() return {} end; local calls={}; local buttonRow={Size=nil}; local textRow={}; local parent={}; local Toggle={ColorPickers={{},{}}}; local PreviewToggle=parent; local Button_9=buttonRow; local ToggleName=textRow
+local Enum={Font={Code='code'},TextXAlignment={Right='right'},TextTruncate={AtEnd='end'}}
+local UDim2={new=function(...) return {...} end,fromOffset=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}
+local Library={UI={Faded=false}}; function Library:CreateObject(_,props) props.MouseButton1Click=event(); props.MouseButton2Click=event(); self.button=props; return props end; function Library:Connection(sig,fn) calls[sig]=fn end
+''', fragment('            function Toggle:AttachFeatureBinding(entry, binds)', '            function Toggle:ColorPicker(Options)'), '''
+local entry={key='None'}; local binds; binds={closePopup=function() end,openPopup=function(e,button) assert(e==entry and button==Library.button); binds.opened=true end}
+Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-88 and textRow.Size[2]==-88 and Library.button.Position[2]==-44)
+calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
+calls[Library.button.MouseButton2Click](); assert(binds.opened)
 ''')

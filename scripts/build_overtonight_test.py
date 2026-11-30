@@ -62,7 +62,7 @@ new_registration = """    binds.byFlag = {}
     end
     for _, spec in ipairs(actions) do binds.register(spec[1], spec[2]) end"""
 once(old_registration, new_registration)
-once('Library:Init()\ndo local intro = getgenv().__OvertonightIntro;', """Library:Init()
+once('Library:Init()\n-- Register every remaining toggle', """Library:Init()
 ;(function()
     local names = {}
     for flag, control in pairs(Library.Flags) do
@@ -76,9 +76,7 @@ once('Library:Init()\ndo local intro = getgenv().__OvertonightIntro;', """Librar
         state.featureHotkeys.register(control:GetName(), flag)
     end
 end)()
-do local intro = getgenv().__OvertonightIntro;""")
-once('Unbound by default. Duplicate keys use the first action.',
-     'Click a key to bind; right-click to select mode; Escape clears. Duplicate keys use the first action.')
+-- Register every remaining toggle""")
 once('Callback = function(key) Library.UI.CloseBind = key end})',
      'Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})')
 once('Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})',
