@@ -10,3 +10,10 @@ Scope: the supplied Pin.Reta, Backtrack and Tomboy scripts. The line numbers bel
 | World ESP icons | Corpse controls around 2370 | World-category icon options; original external icon assets unavailable (see project audit) | Category ESP exists; exact source behavior needs review | World master/corpse V1; more world category controls V2; optional related effects vary by tier | Asset equivalence, tier inheritance and source-specific rendering still need review |
 
 Tier membership for **all other features is not yet compared or finalized**. Existing flag-prefix tier rules are provisional. In particular, do not infer a source feature is absent merely because a name or flag did not match automatically. Any future source integration must preserve existing configuration values and test the relevant tier's real toggle/config/hotkey paths.
+
+## Menu behavior comparison (incremental)
+
+| Feature | Source comparison | Integration and tier | Remaining differences |
+| --- | --- | --- | --- |
+| HUD aero snap | Backtrack (`backtrack_v1.7c.txt` around lines 990–1067, 1160–1200, 2617–2624) delays snapping until a drag has lasted 0.75 seconds and uses a ghost preview; equivalent behavior in the other two sources has not been assessed | V2: opt-in `hud_snap` snaps shared HUD panels to viewport edges or center on release after 0.75 seconds, clamping to viewport | No ghost/snap-line preview, no menu-window or resize snapping; target HUD uses a separate drag handler. Live input and viewport/inset scaling unverified |
+| Menu click sound | Backtrack (`backtrack_v1.7c.txt` around lines 273, 590–676, 1422 and 2629–2647) selects externally downloaded Default/Pride/Halloween/Wood/Experience sounds; exact equivalents in the other sources have not been assessed | V2: opt-in custom Roblox asset ID and volume in the Audio section’s UI audio page; a reused sound plays for mouse clicks within the open menu | External source audio files are not included, so source named presets are not claimed; menu-wide mouse clicks rather than only Backtrack's specific control callbacks; actual asset playback unverified |

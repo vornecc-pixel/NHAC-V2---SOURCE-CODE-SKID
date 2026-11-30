@@ -2243,14 +2243,49 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons')
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons}}
+local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap')
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); silent:Set(true); manipulation:Set(true); assert(silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible)
+silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value)
+Library:OVXSelectVersion('V2'); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); manipulation:Set(true); assert(uiSound.value and hudSnap.value and silent.value and not manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible)
 Library:OVXSelectVersion('V3'); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); assert(weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+''')
+
+run('HUD snapping clamps edges and centers', '''
+local state={}
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.'), '''
+local x,y=state.snapHudPosition(6,389,200,100,1000,900,12); assert(x==0 and y==400)
+x,y=state.snapHudPosition(795,799,200,100,1000,900,12); assert(x==800 and y==800)
+x,y=state.snapHudPosition(312,250,200,100,1000,900,12); assert(x==312 and y==250)
+x,y=state.snapHudPosition(-50,2000,1200,1000,1000,900,12); assert(x==0 and y==0)
+''')
+
+run('menu click sound opt-in asset validation bounds and throttle', '''
+local now=10; local state={}; local pos={X=20,Y=20}; local callbacks={}
+local UIS={InputBegan={},GetMouseLocation=function() return pos end}; local UserInputService=UIS
+local Enum={UserInputType={MouseButton1='left',Keyboard='key'}}
+local window={Parent=true,Visible=true,AbsolutePosition={X=10,Y=10},AbsoluteSize={X=100,Y=100}}
+local Library={UI={Faded=false,MainUI=window,ScreenGUI={}}}
+function Library:Connection(_,fn) self.handler=fn end
+local created={}; local Instance={new=function()
+ local s={plays=0,stops=0}; function s:Play() self.plays+=1 end; function s:Stop() self.stops+=1 end
+ table.insert(created,s); return s
+end}
+local os={clock=function() return now end}
+local hitFeedback={}; function hitFeedback:Toggle(o) callbacks[o.Flag]=o.Callback end
+function hitFeedback:TextBox(o) callbacks[o.Flag]=o.Callback end
+function hitFeedback:Slider(o) callbacks[o.Flag]=o.Callback end
+''', fragment('-- Backtrack offers menu click audio via externally downloaded files.', 'hitFeedback:Toggle({Name = "Custom hit sound"'), '''
+local click=state.uiClickSound; assert(click.parse(' 123 ')=='rbxassetid://123' and click.parse('rbxassetid://55')=='rbxassetid://55' and click.parse('https://evil/1')=='')
+Library.handler({UserInputType='left'}); assert(#created==0)
+callbacks.ui_sound_asset('123'); callbacks.ui_sound_enabled(true); Library.handler({UserInputType='left'}); assert(#created==1 and created[1].plays==1 and created[1].SoundId=='rbxassetid://123')
+Library.handler({UserInputType='left'}); assert(created[1].plays==1)
+now+=1; pos={X=500,Y=500}; Library.handler({UserInputType='left'}); assert(created[1].plays==1)
+pos={X=20,Y=20}; Library.UI.Faded=true; Library.handler({UserInputType='left'}); assert(created[1].plays==1)
+Library.UI.Faded=false; callbacks.ui_sound_volume(2); Library.handler({UserInputType='left'}); assert(created[1].plays==2 and created[1].Volume==2)
+callbacks.ui_sound_enabled(false); Library.handler({UserInputType='left'}); assert(created[1].plays==2)
 ''')

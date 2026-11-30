@@ -13110,6 +13110,37 @@ end
 if Library then Library.OVXStage = "audio" end
 local hitFeedback = Settings:Section({Name = "Audio and hit feedback", Side = "Right", Fill = true})
 hitFeedback = state.organizeSection(Settings, hitFeedback, {})
+-- Backtrack offers menu click audio via externally downloaded files. Keep
+-- playback opt-in and accept only an explicit Roblox asset ID; no downloads.
+do
+    local click = {enabled = false, asset = "", volume = 0.3, last = 0}
+    state.uiClickSound = click
+    function click.parse(value)
+        local text = tostring(value or "")
+        local id = text:match("^%s*(%d+)%s*$") or text:match("^%s*rbxassetid://(%d+)%s*$")
+        return id and ("rbxassetid://" .. id) or ""
+    end
+    function click.play(input, now)
+        if not click.enabled or click.asset == "" or Library.UI.Faded or now - click.last < 0.05 then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        local window = Library.UI.MainUI
+        if not window or not window.Parent or not window.Visible then return end
+        local pos = UserInputService:GetMouseLocation()
+        local at, size = window.AbsolutePosition, window.AbsoluteSize
+        if pos.X < at.X or pos.Y < at.Y or pos.X > at.X + size.X or pos.Y > at.Y + size.Y then return end
+        click.last = now
+        if not click.sound or not click.sound.Parent then
+            click.sound = Instance.new("Sound")
+            click.sound.Name, click.sound.Parent = "OVXMenuClick", Library.UI.ScreenGUI
+        end
+        click.sound.SoundId, click.sound.Volume = click.asset, click.volume
+        click.sound:Stop(); click.sound:Play()
+    end
+    hitFeedback:Toggle({Name = "Menu click sound", Flag = "ui_sound_enabled", Callback = function(v) click.enabled = v; if not v and click.sound then click.sound:Stop() end end})
+    hitFeedback:TextBox({Name = "Click sound asset ID", Flag = "ui_sound_asset", Default = "", Callback = function(v) click.asset = click.parse(v) end})
+    hitFeedback:Slider({Name = "Click sound volume", Flag = "ui_sound_volume", Min = 0, Max = 10, Decimal = 0.1, Default = 0.3, Callback = function(v) click.volume = v end})
+    Library:Connection(UserInputService.InputBegan, function(input) click.play(input, os.clock()) end, "menu click sound")
+end
 hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
 hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
@@ -14243,6 +14274,21 @@ inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 
 inventorySection:Slider({Name = "Item spacing", Flag = "inventory_spacing", Min = 0.5, Max = 2, Decimal = 0.1, Default = 1, Callback = function(v) state.inventorySpacing = v end})
 inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 20, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
 inventorySection:Label({Message = "Only replicated inventory is visible"})
+-- Backtrack-inspired optional edge/center snapping for shared HUD panels.
+-- Keep live pointer motion responsive; apply the snap only when dragging ends.
+function state.snapHudPosition(x, y, width, height, viewportX, viewportY, threshold)
+    local maxX, maxY = math.max(0, viewportX - width), math.max(0, viewportY - height)
+    x, y = math.clamp(x, 0, maxX), math.clamp(y, 0, maxY)
+    local function snap(value, maximum)
+        local best, distance = value, (threshold or 12) + 1
+        for _, anchor in ipairs({0, maximum / 2, maximum}) do
+            local delta = math.abs(value - anchor)
+            if delta <= (threshold or 12) and delta < distance then best, distance = anchor, delta end
+        end
+        return math.floor(best + 0.5)
+    end
+    return snap(x, maxX), snap(y, maxY)
+end
 -- Shared Gamesense-style HUD panels. Contents are scrollable and can be moved
 -- without changing the main menu; only replicated information is shown.
 local function createHudPanel(title, x, y, onMove)
@@ -14277,9 +14323,9 @@ local function createHudPanel(title, x, y, onMove)
     text.BackgroundTransparency, text.TextColor3, text.TextSize = 1, Color3.fromRGB(205, 205, 205), 13
     text.FontFace, text.TextXAlignment, text.TextYAlignment = Library.UI.NewFont, Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
     text.TextWrapped, text.RichText, text.Text, text.ZIndex, text.Parent = true, false, "", 103, scroll
-    local dragging, start, origin = false, nil, nil
+    local dragging, start, origin, dragStart = false, nil, nil, 0
     Library:Connection(header.InputBegan, function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin = true, input.Position, frame.AbsolutePosition end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin, dragStart = true, input.Position, frame.AbsolutePosition, os.clock() end
     end, title .. " drag start")
     Library:Connection(UserInputService.InputChanged, function(input)
         if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
@@ -14289,7 +14335,14 @@ local function createHudPanel(title, x, y, onMove)
         end
     end, title .. " drag")
     Library:Connection(UserInputService.InputEnded, function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if dragging and state.hudSnap and os.clock() - dragStart >= 0.75 and Workspace.CurrentCamera then
+                local size, position, viewport = frame.AbsoluteSize, frame.AbsolutePosition, Workspace.CurrentCamera.ViewportSize
+                local x, y = state.snapHudPosition(position.X, position.Y, size.X, size.Y, viewport.X, viewport.Y, 12)
+                if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
+            end
+            dragging = false
+        end
     end, title .. " drag end")
     return frame, header, text, scroll
 end
@@ -14675,6 +14728,7 @@ end
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
+style:Toggle({Name = "Snap shared HUDs on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
@@ -14998,7 +15052,7 @@ end)()
         ["Weapon settings"] = {"Weapons", "Springs"},
         ["Inventory viewer"] = {"Contents", "Appearance", "Finder"},
         ["World ESP"] = {"General", "Corpses", "Items", "Vehicles", "Exits", "Helicopters"},
-        ["Audio and hit feedback"] = {"Hit audio", "Gun audio", "Feedback"},
+        ["Audio and hit feedback"] = {"Hit audio", "Gun audio", "Feedback", "UI audio"},
         ["Crosshair and camera"] = {"Crosshair", "Motion"},
     }
     local function classify(section, flag)
@@ -15023,6 +15077,7 @@ end)()
             if flag == "world_esp_exit" or flag:match("_exit$") then return 5 end
             if flag == "world_esp_heli" or flag:match("_heli$") then return 6 end
         elseif section == "Audio and hit feedback" then
+            if flag:match("^ui_sound_") then return 4 end
             if flag:match("^gunsound_") or flag == "hitmarker_volume" then return 2 end
             if flag:match("^hitmarker") or flag:match("^hit_marker") or flag:match("^hitlogs") or flag:match("^hit_") then return 3 end
         elseif section == "Inventory viewer" then
@@ -15097,7 +15152,7 @@ end)()
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
     local v3 = {"target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v2 = {"hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
     local function level(control)
         local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""
