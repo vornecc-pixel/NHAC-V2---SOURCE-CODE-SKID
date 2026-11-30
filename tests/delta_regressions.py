@@ -683,13 +683,14 @@ local style={opacity=1,outline=true,outlineColor='black',visibleOutlineColor='bl
 local styles={name=style,secondaryName=style,distance=style,weapon=style,health=style,flagKd={enabled=false,opacity=1,outline=true},flagVisible={enabled=false,opacity=1,outline=true},flagDesync={enabled=false,opacity=1,outline=true},flagTransparent={enabled=false,opacity=1,outline=true},boxOutline=style,skeleton=style}
 local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={},names=true,distance=true,health=true,weapon=true,outline=true,espStyles=styles,espFont=0,fontSize=14,maxDistance=1000,espBox=true,espHealthBar=true,espHealthThickness=2,espBoxAlpha=1,espFillAlpha=0.5,espColor=function() return 'color' end,formatEspDistance=function() return '10' end,updateWeaponIcon=function() end,updateEspBoxGradient=function() end,updateEspBoxGlow=function() end,updateHealthGlow=function() end,updateHealthGradient=function() end}
 state.espWeaponName=function() return nil end
+state.skeletonLinksFor=function() return skeletonLinks end
 local camera={CFrame={Position=v},WorldToViewportPoint=function(_,p) return {X=100,Y=(p==v and 100 or 110),Z=10},true end}; local Workspace={CurrentCamera=camera}
 -- Distinguish projected top and bottom to produce a valid box.
 local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2 and 80 or i%3==0 and 120 or 100),Z=10},true end
 local ReplicatedStorage={FindFirstChild=function() return nil end}; local renderCallback; local Library={Errors={},Connection=function(_,_,f) renderCallback=f; f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    if state.worldEsp and state.worldEsp.enabled == false then'), '''
+''', fragment('function state.renderSkeleton(', '-- Pin.Reta\'s health glow') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    if state.worldEsp and state.worldEsp.enabled == false then'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
 local before=drawCount; assert(#playerShapes[good].lines==0); state.esp=false; local disabledOnly={}; overlay[disabledOnly]=objects(); renderCallback(); assert(playerShapes[disabledOnly]==nil); overlay[disabledOnly]=nil; assert(not a.name.Visible and not playerShapes[good].box.Visible and playerShapes[good].suspended and drawCount==before)
@@ -714,7 +715,7 @@ fallback=true; targeting.line=false; callbacks[1](); assert(not targetLine.Visib
 
 run('drawing defaults opacity explicitly', '''
 local Drawing={new=function() return {} end}
-''', fragment('local function drawing(kind, properties)', '\n-- Pin.Reta'), '''
+''', fragment('local function drawing(kind, properties)', '\n-- Shared by players'), '''
 local o=drawing('Line',{Visible=true}); assert(o.Transparency==1 and o.Visible)
 local p=drawing('Square',{Transparency=0.3}); assert(p.Transparency==0.3)
 ''')
@@ -2737,4 +2738,34 @@ controls.esp_fill_gradient_opacity_enabled(true); controls.esp_fill_gradient_opa
 assert(state.boxGradientOpacity.enabled and state.boxGradientOpacity.top==0.2 and state.boxGradientOpacity.bottom==0.8)
 assert(state.fillGradientOpacity.enabled and state.fillGradientOpacity.top==0.7 and state.fillGradientOpacity.bottom==0.1)
 controls.esp_box_gradient_opacity_enabled(false); assert(not state.boxGradientOpacity.enabled and state.boxGradientOpacity.top==0.2)
+''')
+
+run('R6 and R15 player and NPC skeletons reuse and hide old lines', '''
+local state={espStyles={skeleton={opacity=0.6}},espColor=function() return 'playerColor' end}; local Vector2={new=function(x,y) return {X=x,Y=y} end}; local made={}
+local function drawing(_,o) table.insert(made,o); return o end
+local function part(name) return {Name=name,Position={name=name},IsA=function(_,c) return c=='BasePart' end} end
+local function rig(names) local parts={}; for _,n in ipairs(names) do parts[n]=part(n) end; return {parts=parts,FindFirstChild=function(_,n) return parts[n] end} end
+local r6=rig({'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'})
+local r15=rig({'Head','UpperTorso','LowerTorso','LeftUpperArm','LeftLowerArm','LeftHand','RightUpperArm','RightLowerArm','RightHand','LeftUpperLeg','LeftLowerLeg','LeftFoot','RightUpperLeg','RightLowerLeg','RightFoot'})
+local camera={WorldToViewportPoint=function(_,pos) return {X=#pos.name,Y=2,Z=1},true end}; local shapes={lines={}}
+''', fragment('local skeletonLinks = {', 'local function removeShapes(player)') + '\n' + fragment('function state.renderSkeleton(', '-- Pin.Reta\'s health glow'), '''
+for _,color in ipairs({'playerColor','npcColor'}) do
+ state.renderSkeleton(shapes,r15,camera,true,color); assert(#shapes.lines==14 and shapes.lines[14].Visible and shapes.lines[1].Color==color and shapes.lines[1].Transparency==0.6)
+ state.renderSkeleton(shapes,r6,camera,true,color); assert(#shapes.lines==14 and shapes.lines[5].Visible and not shapes.lines[6].Visible and shapes.lines[1].Color==color)
+ r6.parts['Left Arm']=nil; state.renderSkeleton(shapes,r6,camera,true,color); assert(not shapes.lines[2].Visible and shapes.lines[3].Visible); r6.parts['Left Arm']=part('Left Arm')
+end
+assert(#made==14); state.renderSkeleton(shapes,r6,camera,false,nil); for _,line in ipairs(shapes.lines) do assert(not line.Visible) end
+''')
+
+run('skeleton preview resolves R6 and R15 for player and NPC', '''
+local state={espStyles={skeleton={opacity=0.7}}}; local registered={}; local function register(id,_,fn) registered[id]=fn end
+local vec={}; vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y,Magnitude=10},vec) end
+local Vector2={new=function(x,y) return setmetatable({X=x,Y=y},vec) end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
+local preview={project=function(p) return Vector2.new(p.x,p.y) end}; local function colorFor(ctx) return ctx.botColor or 'player' end
+local function rig(names) local parts={}; for i,n in ipairs(names) do parts[n]={Position={x=i,y=i},IsA=function(_,c) return c=='BasePart' end} end; return {FindFirstChild=function(_,n) return parts[n] end} end
+local r6=rig({'Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg'}); local r15=rig({'Head','UpperTorso','LowerTorso','LeftUpperArm','LeftLowerArm','LeftHand','RightUpperArm','RightLowerArm','RightHand','LeftUpperLeg','LeftLowerLeg','LeftFoot','RightUpperLeg','RightLowerLeg','RightFoot'})
+local objects={}; local ctx={clone=r6,botColor='npc',object=function(k) objects[k]=objects[k] or {}; return objects[k] end}
+''', fragment('local skeletonLinks = {', 'local function removeShapes(player)') + '\n' + fragment('    register("skeleton", "Skeleton"', '    function preview:Destroy()'), '''
+registered.skeleton(ctx,{espSkeleton=true}); assert(objects['1'].Visible and objects['5'].Visible and objects['5'].BackgroundColor3=='npc' and math.abs(objects['5'].BackgroundTransparency-0.3)<0.0001 and not objects['6'])
+ctx.clone=r15; ctx.botColor=nil; registered.skeleton(ctx,{espSkeleton=true}); assert(objects['14'].Visible and objects['14'].BackgroundColor3=='player')
 ''')

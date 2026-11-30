@@ -9084,6 +9084,18 @@ local skeletonLinks = {
     {"LowerTorso", "LeftUpperLeg"}, {"LeftUpperLeg", "LeftLowerLeg"}, {"LeftLowerLeg", "LeftFoot"},
     {"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"},
 }
+-- Keep the source R15 links and supply a minimal R6 compatibility mapping.
+-- This extends the existing skeleton; it is not a new ESP renderer.
+state.r6SkeletonLinks = {
+    {"Head", "Torso"}, {"Torso", "Left Arm"}, {"Torso", "Right Arm"},
+    {"Torso", "Left Leg"}, {"Torso", "Right Leg"},
+}
+function state.skeletonLinksFor(character)
+    if character and not character:FindFirstChild("UpperTorso") and character:FindFirstChild("Torso") then
+        return state.r6SkeletonLinks
+    end
+    return skeletonLinks
+end
 local function removeShapes(player)
     local shapes = playerShapes[player]
     if not shapes then return end
@@ -9121,6 +9133,30 @@ local function drawing(kind, properties)
     for key, value in pairs(properties) do object[key] = value end
     return object
 end
+-- Shared by players and tracked NPC proxies; keep old line pools reusable.
+function state.renderSkeleton(shapes, character, camera, enabled, botColor)
+    if not enabled then
+        for _, line in ipairs(shapes.lines) do if line.Visible then line.Visible = false end end
+        return
+    end
+    local links = state.skeletonLinksFor(character)
+    for index, link in ipairs(links) do
+        local line = shapes.lines[index]
+        if not line then line = drawing("Line", {Visible = false, Thickness = 1}); shapes.lines[index] = line end
+        local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
+        line.Visible = false
+        if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+            local pa, va = camera:WorldToViewportPoint(a.Position)
+            local pb, vb = camera:WorldToViewportPoint(b.Position)
+            if va and vb and pa.Z > 0 and pb.Z > 0 then
+                line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
+                line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+            end
+        end
+    end
+    for index = #links + 1, #shapes.lines do shapes.lines[index].Visible = false end
+end
+
 -- Pin.Reta's health glow uses six translucent strokes and rounded caps.
 -- Allocate only when enabled, and reuse drawings across frames.
 function state.updateHealthGlow(shapes, enabled, ratio)
@@ -12100,7 +12136,7 @@ end
     end)
     register("skeleton", "Skeleton", function(ctx, settings)
         if not settings.espSkeleton then return end
-        for i, link in ipairs(skeletonLinks) do
+        for i, link in ipairs(state.skeletonLinksFor(ctx.clone)) do
             local a, b = ctx.clone:FindFirstChild(link[1]), ctx.clone:FindFirstChild(link[2])
             if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
                 local p, q = preview.project(a.Position), preview.project(b.Position)
@@ -16522,7 +16558,7 @@ Library:Connection(RunService.RenderStepped, function()
                 playerShapes[player] = shapes
             end
             local character = player.Character
-            local root = character and (character:FindFirstChild("HumanoidRootPart") or (isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
+            local root = character and (character:FindFirstChild("HumanoidRootPart") or (isNpc and (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character.PrimaryPart)))
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local shown = false
             local cfg = isNpc and state.botEsp.separate and state.botEsp.settings or state
@@ -16639,24 +16675,8 @@ Library:Connection(RunService.RenderStepped, function()
                     state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
                     state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
-                    if cfg.espSkeleton then
-                        for index, link in ipairs(skeletonLinks) do
-                            local line = shapes.lines[index]
-                            if not line then line = drawing("Line", {Visible = false, Thickness = 1}); shapes.lines[index] = line end
-                            local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
-                            line.Visible = false
-                            if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
-                                local pa, va = camera:WorldToViewportPoint(a.Position)
-                                local pb, vb = camera:WorldToViewportPoint(b.Position)
-                                if va and vb and pa.Z > 0 and pb.Z > 0 then
-                                    line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
-                                    line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
-                                end
-                            end
-                        end
-                    else
-                        for _, line in ipairs(shapes.lines) do if line.Visible then line.Visible = false end end
-                    end
+                    state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor)
+
                 end
             end
             if state.boxChams then state.boxChams.update(shapes, character, shown, isNpc) end
