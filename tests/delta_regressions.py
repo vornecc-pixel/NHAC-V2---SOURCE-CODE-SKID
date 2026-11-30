@@ -1310,13 +1310,20 @@ local Vector3={new=function(x) return v(x) end}; local CFrame={new=function(p,lo
 local Color3={new=function() return 'white' end,fromRGB=function() return 'green' end}; local ColorSequence={new=function(a,b) return {a,b} end}
 local NumberSequence={new=function(x) return x end}; local NumberSequenceKeypoint={new=function(t,x) return {t,x} end}
 local Enum={TextureMode={Wrap='wrap'},EasingStyle={Linear='linear'}}; local TweenInfo={new=function() return {} end}; local TweenService={Create=function() return {Play=function() end} end}
-local Workspace={}; local Debris={AddItem=function() end}; local task={delay=function() end}
+local now=0; local os={clock=function() return now end}; local delays={}
+local Workspace={}; local Debris={AddItem=function(_,object,duration) object.expiry=duration end}; local task={delay=function(n,fn) table.insert(delays,{n,fn}) end}
 ''', fragment('local tracer = {enabled = false', "-- Tomboy's packet path renders"), '''
 tracer.enabled=true; tracer.style='Backtrack'; tracer.texture='DNA'; tracer.curve1=-3; tracer.curve2=4; tracer.segments=20; tracer.opacity1=0.8; tracer.opacity2=0.4
 local aim={Position=v(1),CFrame={LookVector=v(1)}}; local target={Position=v(10)}; emitTracer(aim,target,v(4))
 local beam=records[6]; assert(beam.Texture=='rbxassetid://119094363918228' and beam.CurveSize0==-3 and beam.CurveSize1==4 and beam.Segments==20)
 assert(math.abs(beam.Transparency[1][2]-0.2)<0.001 and math.abs(beam.Transparency[2][2]-0.6)<0.001 and records[2].CFrame.position.x==4 and records[3].CFrame=='rotated')
-for i=1,100 do emitTracer(aim,target,v(4)) end; assert(#tracer.active==100 and records[1].destroyed); clearTracers(); assert(#tracer.active==0)
+tracer.holdFade=true; tracer.lifetime=2; emitTracer(aim,target,v(4)); local folder=records[7]; local held=records[12]
+assert(folder.expiry==2.2 and tracer.fading[folder] and math.abs(held.Transparency[1][2]-0.2)<0.001)
+tracer.updateFades(1); assert(math.abs(held.Transparency[1][2]-0.2)<0.001)
+tracer.updateFades(2.1); assert(math.abs(held.Transparency[1][2]-0.6)<0.001 and math.abs(held.Transparency[2][2]-0.8)<0.001)
+tracer.updateFades(2.21); assert(not tracer.fading[folder] and held.Transparency[1][2]==1)
+for i=1,100 do emitTracer(aim,target,v(4)) end; assert(#tracer.active==100 and records[1].destroyed and folder.destroyed)
+clearTracers(); assert(#tracer.active==0 and next(tracer.fading)==nil); for _,v in ipairs(delays) do v[2]() end; assert(#tracer.active==0)
 ''')
 
 run('categorized hit sounds and restoration', '''
@@ -2330,18 +2337,18 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
+local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
 Library:OVXSelectVersion('V2'); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(vmMultiplier.OVXRow.Visible); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+Library:OVXSelectVersion('V3'); assert(tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 ''')
 
 run('HUD snapping clamps edges and centers', '''

@@ -10398,10 +10398,23 @@ end})
 targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
 -- Pin.Reta tracer styles, rendered locally from the shot's chosen origin.
 -- These show the intended client path, not server-confirmed ballistics.
-local tracer = {enabled = false, packetEnabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1}
+local tracer = {enabled = false, packetEnabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1, holdFade = false, fading = {}}
 local function clearTracers()
     for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
     table.clear(tracer.active)
+    table.clear(tracer.fading)
+end
+-- Backtrack holds a beam for its lifetime, then fades it instead of shrinking it.
+function tracer.updateFades(now)
+    for folder, fade in pairs(tracer.fading) do
+        local progress = math.clamp((now - fade.start) / 0.2, 0, 1)
+        if progress > 0 then
+            local a = fade.alpha1 + (1 - fade.alpha1) * progress
+            local b = fade.alpha2 + (1 - fade.alpha2) * progress
+            pcall(function() fade.beam.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b)}) end)
+        end
+        if progress >= 1 then tracer.fading[folder] = nil end
+    end
 end
 local function emitTracer(aimPart, target, manipulatedOrigin, packetShot)
     if not tracer.enabled and not (packetShot and tracer.packetEnabled) then return end
@@ -10442,18 +10455,30 @@ local function emitTracer(aimPart, target, manipulatedOrigin, packetShot)
         local function curve(value) return tracer.randomCurve and (math.random(0, 1) == 0 and -math.abs(value) or math.abs(value)) or value end
         beam.CurveSize0, beam.CurveSize1, beam.Segments = curve(tracer.curve1), curve(tracer.curve2), tracer.segments
     end
-    if #tracer.active >= 100 then pcall(function() table.remove(tracer.active, 1):Destroy() end) end
-    table.insert(tracer.active, folder)
-    for _, effect in ipairs(beams) do
-        TweenService:Create(effect, TweenInfo.new(tracer.lifetime, Enum.EasingStyle.Linear), {Width0 = 0, Width1 = 0}):Play()
+    if #tracer.active >= 100 then
+        local old = table.remove(tracer.active, 1)
+        tracer.fading[old] = nil
+        pcall(function() old:Destroy() end)
     end
-    Debris:AddItem(folder, tracer.lifetime)
-    task.delay(tracer.lifetime, function()
+    table.insert(tracer.active, folder)
+    local holdFade = tracer.style == "Backtrack" and tracer.holdFade
+    local duration = tracer.lifetime + (holdFade and 0.2 or 0)
+    if holdFade then
+        tracer.fading[folder] = {beam = beam, start = os.clock() + tracer.lifetime, alpha1 = 1 - tracer.opacity1, alpha2 = 1 - tracer.opacity2}
+    else
+        for _, effect in ipairs(beams) do
+            TweenService:Create(effect, TweenInfo.new(tracer.lifetime, Enum.EasingStyle.Linear), {Width0 = 0, Width1 = 0}):Play()
+        end
+    end
+    Debris:AddItem(folder, duration)
+    task.delay(duration, function()
+        tracer.fading[folder] = nil
         local index = table.find(tracer.active, folder)
         if index then table.remove(tracer.active, index) end
     end)
 end
 -- Tomboy's packet path renders a local tracer after its inflict request.
+Library:Connection(RunService.Heartbeat, function() if next(tracer.fading) then tracer.updateFades(os.clock()) end end, "tracer fade")
 -- It does not prove the server registered damage and never replaces the remote.
 if state.packetAuto then
     state.packetAuto.onShot = function(target, origin)
@@ -10531,7 +10556,8 @@ targetingSection:Slider({Name = "Tracer end opacity", Flag = "tracer_opacity2", 
 targetingSection:Label({Message = "Tracer second color"}):ColorPicker({Flag = "tracer_color2", Default = tracer.color2, Callback = function(v) tracer.color2 = v end})
 targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
 targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})
-targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
+targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
+targetingSection:Toggle({Name = "Backtrack tracer hold and fade", Flag = "tracer_hold_fade", Callback = function(v) tracer.holdFade = v end})
 -- Backtrack auto-shoot uses a delay, scan interval and short mouse pulse.
 -- Share the existing trigger ownership so disabling never leaves a held click.
 do
