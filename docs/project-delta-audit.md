@@ -1168,3 +1168,7 @@ A user reported `Initialization stopped in inventory: loadstring:2980: attempt t
 
 ### Hotkey, icon and preview follow-up
 Bound gameplay keys can now activate when Roblox marks input as processed (still blocked while typing, capturing, or the menu is open), with repeat presses suppressed until release and hold release on focus loss. Master options use the gear; component appearance options use plus. The preview shares weapon/equipped-item and icon lookup with live ESP, and supports weapon icon presentation and independent second-name color. See `docs/esp-preview-architecture.md` for remaining preview limitations; complete parity and actual executor input behavior are not verified.
+
+
+### ESP settings grouping and NPC routing
+The Player ESP boxes, health bar, chams, weapon icon, name and distance options are assigned to their corresponding expandable feature controls, including subordinate toggles. Explicit groups follow their owner page and collapse without changing feature values. Section routing checks both flags and visible names, fixing NPC body/glow chams whose generated flags do not contain the literal `npc_` substring. The NPC master groups NPC-only controls in its section; settings still shared by the live ESP remain shared rather than being duplicated. In-game visual interaction and all version combinations remain unverified.

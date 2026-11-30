@@ -150,7 +150,7 @@ finally:
 
 source = (root / "gamesense_combined.lua").read_text()
 assert 'Name = "FeatureGear"' in source
-assert 'npc_esp = {"npc_"}' in source
+assert 'npc_esp = {"npc_", "esp_body_npc_", "esp_body_chams_npc", "esp_body_chams_glowNpc"}' in source
 assert 'Register every remaining toggle deterministically' not in source
 for flag in ('aim_visibility', 'aim_npcs', 'aim_use_fov'):
     actions = source[source.index('    local actions = {'):source.index('    function binds.release(key)')]

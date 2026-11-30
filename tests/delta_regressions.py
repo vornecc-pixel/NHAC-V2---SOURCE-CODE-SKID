@@ -1887,6 +1887,7 @@ local called=false; local options={Flag='esp_chams',Callback=function() called=t
 local x={Flag='esp_health_bar'}; route:Toggle(x); assert(created.Health.last==x)
 local other={Flag='esp_names'}; route:Toggle(other); assert(base.last==other)
 local label={Message='Cham color'}; local result=route:Label(label):ColorPicker({Flag='chams_color'}); assert(created.Chams.last==label and result.Flag=='chams_color')
+local npcroute=state.organizeSection(tab,base,{{name='NPC ESP',patterns={'npc_', 'npc '}}}); local npcopt={Name='NPC glow chams',Flag='esp_body_chams_glowNpc'}; npcroute:Toggle(npcopt); assert(created['NPC ESP'].last==npcopt)
 ''')
 
 run('adaptive background refresh respects user rates and recovery', '''
@@ -2505,11 +2506,13 @@ end
 local name=control('esp_names',holder,true); local box=control('esp_boxes',holder,true); local second=control('esp_both_names',holder,true)
 local color=control('esp_component_name',holder); local opacity=control('esp_opacity_name',holder); local font=control('esp_font_name',holder)
 local secondary=control('esp_component_secondaryName',holder); local boxColor=control('esp_component_box',holder)
+local chams=control('esp_chams',holder,true); local chamsPulse=control('esp_chams_pulse',holder,true); local healthbar=control('esp_health_bar',holder,true); local healthGlow=control('esp_health_glow',holder,true); local weaponIcon=control('esp_weapon_icon',holder,true); local iconColor=control('esp_weapon_icon_color',holder)
 local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
 ''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
 assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
 assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
 assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
+assert(chamsPulse.OVXOwner=='esp_chams' and chamsPulse.Hiding and healthGlow.OVXOwner=='esp_health_bar' and healthGlow.Hiding and iconColor.OVXOwner=='esp_weapon_icon' and iconColor.Hiding)
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
 

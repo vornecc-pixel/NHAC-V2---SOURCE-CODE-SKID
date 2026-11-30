@@ -4144,7 +4144,7 @@ do -- Library
                         end
                         if child.SetVisible then
                             child:SetVisible(group.open and not child.OVXVersionHidden)
-                            if group.open and Library.OVXPageAllows and not Library:OVXPageAllows(child) then child.OVXRow.Visible = false end
+                            if not group.open or child.OVXVersionHidden or (Library.OVXPageAllows and not Library:OVXPageAllows(child)) then child.OVXRow.Visible = false end
                         end
                     end
                 end
@@ -7987,10 +7987,10 @@ function state.organizeSection(tab, defaultSection, routes)
     local sections = {}
     local proxy = {}
     function proxy.resolve(options)
-        local key = tostring(options.Flag or options.Message or options.Name or ""):lower()
+        local keys = {tostring(options.Flag or ""):lower(), tostring(options.Message or ""):lower(), tostring(options.Name or ""):lower()}
         for _, route in ipairs(routes) do
             for _, pattern in ipairs(route.patterns) do
-                if key:find(pattern, 1, true) then
+                if keys[1]:find(pattern, 1, true) or keys[2]:find(pattern, 1, true) or keys[3]:find(pattern, 1, true) then
                     if not sections[route.name] then sections[route.name] = (route.tab or tab):Section({Name = route.name, Side = route.side or "Right", Fill = true}) end
                     return sections[route.name]
                 end
@@ -15604,10 +15604,20 @@ end)()
         esp_box_alpha = "esp_boxes", esp_fill_alpha = "esp_box_fill",
         esp_health_thickness = "esp_health_bar", esp_health_damaged = "esp_health",
         esp_real_name = "esp_names", esp_desync_threshold = "esp_flagDesync",
+        esp_box_gradient = "esp_boxes", esp_box_glow = "esp_boxes",
+        esp_fill_gradient = "esp_box_fill", esp_high_kd_color = "esp_high_kd",
+        esp_distance_unit = "esp_distance", esp_distance_suffix = "esp_distance",
+        esp_health_position = "esp_health", esp_weapon_icon_pixelated = "esp_weapon_icon",
+        esp_gradient_espBoxGradientTop = "esp_boxes", esp_gradient_espBoxGradientBottom = "esp_boxes",
+        esp_gradient_espFillGradientTop = "esp_box_fill", esp_gradient_espFillGradientBottom = "esp_box_fill",
     }
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
         if explicit[flag] then return explicit[flag] end
+        if flag:sub(1, 10) == "esp_chams_" then return "esp_chams" end
+        if flag:sub(1, 16) == "esp_weapon_icon_" then return "esp_weapon_icon" end
+        if flag:sub(1, 13) == "esp_box_glow_" then return "esp_boxes" end
+        if flag:sub(1, 11) == "esp_health_" and flag ~= "esp_health_bar" then return "esp_health_bar" end
         -- Prefer longer prefixes so flag outline colors are not mistaken for toggles.
         for i = #prefixes, 1, -1 do
             local prefix = prefixes[i]
@@ -15670,7 +15680,7 @@ end)()
 ;(function()
     if Library.NewUI or not state.featureHotkeys then return end
     local prefixes = {
-        npc_esp = {"npc_"}, esp = {"esp_"}, crosshair = {"crosshair_"}, aim_enabled = {"aim_"},
+        npc_esp = {"npc_", "esp_body_npc_", "esp_body_chams_npc", "esp_body_chams_glowNpc"}, esp = {"esp_"}, crosshair = {"crosshair_"}, aim_enabled = {"aim_"},
         target_info = {"target_info_", "target_health_"}, target_status = {"target_status_"},
         target_line = {"target_line_"}, inventory_view = {"inventory_"}, finder_enabled = {"finder_"},
         bullet_tracer = {"tracer_", "bullet_tracer_"}, packet_tracer = {"packet_tracer_"}, shot_impact = {"shot_impact_"},
