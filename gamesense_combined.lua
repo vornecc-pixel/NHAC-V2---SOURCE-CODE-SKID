@@ -11493,16 +11493,49 @@ end
 display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
 -- Backtrack's spoke gradients, approximated by reusable Drawing segments.
 do
-    local gradient = {enabled = false, inner = Color3.new(1, 1, 1), outer = Color3.fromRGB(153, 196, 39), innerOpacity = 1, outerOpacity = 1, outline = Color3.new(0, 0, 0), outlineOpacity = 1, segments = {}}
+    local gradient = {enabled = false, inner = Color3.new(1, 1, 1), outer = Color3.fromRGB(153, 196, 39), innerOpacity = 1, outerOpacity = 1, outline = Color3.new(0, 0, 0), outlineOpacity = 1, segments = {}, renderer = "Drawing", gui = {}, generation = 1}
     state.crosshairGradient = gradient
     function gradient.hide()
         for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do line.Visible = false end end
+        for _, item in pairs(gradient.gui) do item.frame.Visible = false end
     end
     function gradient.clear()
         for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do pcall(function() line:Remove() end) end end
-        gradient.segments = {}
+        for _, item in pairs(gradient.gui) do pcall(function() item.frame:Destroy() end) end
+        gradient.segments, gradient.gui = {}, {}
+    end
+    function gradient.updateGui(index, from, to, thickness, visible)
+        local item = gradient.gui[index]
+        if not item and visible then
+            local frame = Instance.new("Frame")
+            frame.Name, frame.BackgroundColor3, frame.BorderSizePixel = "OVXCrosshairSpoke", Color3.new(1, 1, 1), 0
+            frame.AnchorPoint, frame.ZIndex, frame.Parent = Vector2.new(0, 0.5), 2, Library.UI.ScreenGUI
+            local color = Instance.new("UIGradient"); color.Parent = frame
+            local outline = Instance.new("UIStroke"); outline.Thickness, outline.Parent = 1, frame
+            item = {frame = frame, color = color, outline = outline, generation = 0}; gradient.gui[index] = item
+        end
+        if not item then return end
+        item.frame.Visible = visible
+        if not visible then return end
+        local delta = to - from
+        item.frame.Position = UDim2.fromOffset(from.X, from.Y)
+        item.frame.Size = UDim2.fromOffset(delta.Magnitude, thickness)
+        item.frame.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+        item.outline.Enabled, item.outline.Color, item.outline.Transparency = not not state.crosshairOutline, gradient.outline, 1 - gradient.outlineOpacity
+        if item.generation ~= gradient.generation then
+            item.color.Color = ColorSequence.new(gradient.inner, gradient.outer)
+            item.color.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - gradient.innerOpacity), NumberSequenceKeypoint.new(1, 1 - gradient.outerOpacity)})
+            item.generation = gradient.generation
+        end
     end
     function gradient.update(index, from, to, thickness, visible)
+        if gradient.renderer == "UIGradient" then
+            local lines = gradient.segments[index]
+            if lines then for _, line in ipairs(lines) do if line.Visible then line.Visible = false end end end
+            gradient.updateGui(index, from, to, thickness, visible)
+            return
+        end
+        if gradient.gui[index] then gradient.gui[index].frame.Visible = false end
         local lines = gradient.segments[index]
         if not lines and visible then
             lines = {}; gradient.segments[index] = lines
@@ -11522,10 +11555,11 @@ do
         end
     end
     display:Toggle({Name = "Crosshair gradient", Flag = "crosshair_gradient", Callback = function(v) gradient.enabled = v; if not v then gradient.hide() end end})
-    display:Label({Message = "Crosshair gradient inner"}):ColorPicker({Flag = "crosshair_gradient_inner", Default = gradient.inner, Callback = function(v) gradient.inner = v end})
-    display:Label({Message = "Crosshair gradient outer"}):ColorPicker({Flag = "crosshair_gradient_outer", Default = gradient.outer, Callback = function(v) gradient.outer = v end})
-    display:Slider({Name = "Gradient inner opacity", Flag = "crosshair_gradient_inner_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.innerOpacity = v / 100 end})
-    display:Slider({Name = "Gradient outer opacity", Flag = "crosshair_gradient_outer_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outerOpacity = v / 100 end})
+    display:Dropdown({Name = "Crosshair gradient renderer", Flag = "crosshair_gradient_renderer", Content = {"Drawing", "UIGradient"}, Default = "Drawing", Callback = function(v) gradient.hide(); gradient.renderer = v end})
+    display:Label({Message = "Crosshair gradient inner"}):ColorPicker({Flag = "crosshair_gradient_inner", Default = gradient.inner, Callback = function(v) gradient.inner = v; gradient.generation += 1 end})
+    display:Label({Message = "Crosshair gradient outer"}):ColorPicker({Flag = "crosshair_gradient_outer", Default = gradient.outer, Callback = function(v) gradient.outer = v; gradient.generation += 1 end})
+    display:Slider({Name = "Gradient inner opacity", Flag = "crosshair_gradient_inner_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.innerOpacity = v / 100; gradient.generation += 1 end})
+    display:Slider({Name = "Gradient outer opacity", Flag = "crosshair_gradient_outer_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outerOpacity = v / 100; gradient.generation += 1 end})
     display:Label({Message = "Crosshair outline color"}):ColorPicker({Flag = "crosshair_outline_color", Default = gradient.outline, Callback = function(v) gradient.outline = v end})
     display:Slider({Name = "Crosshair outline opacity", Flag = "crosshair_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outlineOpacity = v / 100 end})
 end
@@ -14455,7 +14489,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
             line.Color, line.Thickness = crosshairColor, state.thickness
             state.crosshairGradient.update(i, line.From, line.To, state.thickness, state.crosshair and state.crosshairGradient.enabled)
             local outline = outlineLines[i]
-            outline.Visible = state.crosshair and state.crosshairOutline
+            outline.Visible = state.crosshair and state.crosshairOutline and not (state.crosshairGradient.enabled and state.crosshairGradient.renderer == "UIGradient")
             outline.Color, outline.Transparency = state.crosshairGradient.outline, state.crosshairGradient.outlineOpacity
             outline.From, outline.To, outline.Thickness = line.From, line.To, state.thickness + 2
         end

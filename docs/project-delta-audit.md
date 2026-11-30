@@ -988,3 +988,17 @@ Luau compilation and both regression suites pass, but no Roblox renderer or
 Real 3.2.2 runtime was available. This is one visualization feature with eleven
 related controls, not twenty separate gameplay mechanics. Full source parity,
 in-game rendering, performance and server behavior remain unverified.
+
+## Backtrack crosshair UIGradient renderer
+
+Added an optional `UIGradient` renderer for the existing crosshair gradient,
+modeled on Backtrack's Frame/UIGradient/UIStroke spokes. It uses the existing
+inner/outer colors and opacity, geometry, position, width and outline settings;
+the segmented Drawing renderer remains the default. UI spokes and gradient
+sequences are created lazily, reused, hidden on disable or renderer change,
+and destroyed on unload. GUI outline replaces the Drawing outline in this mode
+to avoid one renderer obscuring the other. This is still driven by the existing
+Drawing crosshair path and does not provide a no-Drawing fallback. Focused mocks
+cover geometry, caching, opacity, outline and cleanup; real GUI rendering,
+executor compatibility and performance remain unverified. This one optional
+renderer does not complete source parity or the requested twenty-feature batch.

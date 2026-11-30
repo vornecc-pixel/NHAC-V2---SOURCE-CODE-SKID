@@ -1072,7 +1072,7 @@ local function v(x) return setmetatable({x=x},vec) end
 local function color(n) return {value=n,Lerp=function(self,other,t) return self.value+(other.value-self.value)*t end} end
 local Color3={new=function() return color(0) end,fromRGB=function() return color(8) end}
 local created={}; local function drawing(_,p) p.Remove=function(self) self.removed=true end; table.insert(created,p); return p end
-local state={}; local callbacks={}; local display={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+local state={}; local callbacks={}; local display={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
 ''', fragment('-- Backtrack\'s spoke gradients, approximated', 'display:Toggle({Name = "Outline", Flag = "crosshair_outline"'), '''
 local g=state.crosshairGradient; callbacks.crosshair_gradient(true); callbacks.crosshair_gradient_inner_opacity(100); callbacks.crosshair_gradient_outer_opacity(0)
 g.update(1,v(0),v(80),2,true); assert(#created==8 and created[1].From.x==0 and created[8].To.x==80 and created[1].Color==0.5 and created[8].Color==7.5 and created[1].Transparency==0.9375)
@@ -2019,4 +2019,21 @@ assert(#made==6 and s.holder.Visible and s.holder.Position[1]==10 and s.holder.S
 s.update({X=10,Y=20},50,true); assert(cs==2); callbacks.aim_fov_gradient_lineOpacityLeft(40); s.update({X=10,Y=20},50,true); assert(cs==4 and math.abs(s.lineGradient.Transparency[1][2]-0.6)<0.001)
 callbacks.aim_fov_gradient_spin(true); callbacks.aim_fov_gradient_speed(-1); s.update({X=10,Y=20},50,true); assert(s.lineGradient.Rotation==160)
 s.hide(); assert(not s.holder.Visible); s.update({X=10,Y=20},50,true); local holder=s.holder; s.clear(); assert(holder.destroyed and not s.holder)
+''')
+
+run('Backtrack crosshair UIGradient renderer lifecycle', '''
+local vec={}; vec.__index=function(v,k) if k=='Magnitude' then return math.sqrt(v.X*v.X+v.Y*v.Y) end end
+vec.__sub=function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y},vec) end
+local function v(x,y) return setmetatable({X=x,Y=y},vec) end
+local Color3={new=function() return 'white' end,fromRGB=function() return 'green' end}; local Vector2={new=function(x,y) return {x,y} end}; local UDim2={fromOffset=function(x,y) return {x,y} end}
+local made={}; local Instance={new=function(kind) local o={kind=kind}; function o:Destroy() self.destroyed=true end; table.insert(made,o); return o end}
+local count=0; local ColorSequence={new=function(a,b) count+=1; return {a,b} end}; local NumberSequence={new=function(a) return a end}; local NumberSequenceKeypoint={new=function(a,b) return {a,b} end}
+local drawing=function() error('UI renderer should not allocate Drawing segments') end; local Library={UI={ScreenGUI={}}}; local state={crosshairOutline=true}; local callbacks={}
+local display={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Dropdown=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+''', fragment('-- Backtrack\'s spoke gradients, approximated', 'display:Toggle({Name = "Outline", Flag = "crosshair_outline"'), '''
+local g=state.crosshairGradient; callbacks.crosshair_gradient(true); callbacks.crosshair_gradient_renderer('UIGradient')
+g.update(1,v(0,0),v(0,10),2,true); assert(#made==3 and g.gui[1].frame.Visible and g.gui[1].frame.Size[1]==10 and g.gui[1].frame.Rotation==90 and g.gui[1].outline.Enabled and g.gui[1].outline.Transparency==0 and count==1)
+g.update(1,v(3,4),v(3,14),4,true); assert(#made==3 and count==1 and g.gui[1].frame.Position[1]==3 and g.gui[1].frame.Size[2]==4)
+callbacks.crosshair_gradient_outer_opacity(25); g.update(1,v(0,0),v(10,0),2,true); assert(count==2 and g.gui[1].color.Transparency[2][2]==0.75)
+callbacks.crosshair_gradient(false); assert(not g.gui[1].frame.Visible); local frame=g.gui[1].frame; g.clear(); assert(frame.destroyed and next(g.gui)==nil)
 ''')
