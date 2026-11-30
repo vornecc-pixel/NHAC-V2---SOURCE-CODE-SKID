@@ -329,3 +329,13 @@ finally:
 assert 'Initialization stopped in ' in source and 'OVXStartupError' in source
 assert 'OVXLogoHolder' in source and 'Size = UDim2.fromScale(2.1, 2.1)' in source
 assert 'Name = "TabIconBacking"' not in source and 'Size = UDim2.fromOffset(73, 63)' in source
+
+# Core grouping and section pages must be ready even when executor config APIs
+# or optional search/watermark initialization fail later in startup.
+assert source.index('-- Group only controls with an explicit feature prefix') < source.index('local config = Configs:Section')
+assert source.index('-- Two-page sections reuse the original rows and flags.') < source.index('local config = Configs:Section')
+assert 'local ok, err = pcall(Library.OVXInstallSearch)' in source
+assert 'or control.OVXName' in source
+for kind in ('MultiBox', 'Dropdown', 'TextBox', 'Button'):
+    assert kind + '.OVXName = Options.Name' in source
+print('PASS core organization precedes optional startup and searchable control names')

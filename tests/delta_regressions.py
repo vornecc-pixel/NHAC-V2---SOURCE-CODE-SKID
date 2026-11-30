@@ -1601,7 +1601,7 @@ local function flag(initial)
  local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
-''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
+''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
 local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
@@ -1960,7 +1960,7 @@ local function fire(sig,...) for _,fn in ipairs(signals[sig] or {}) do fn(...) e
 local Settings={Section=function() return section end}; local UserInputService={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=function() end}; local RunService={Heartbeat=signal()}; local Workspace={CurrentCamera={ViewportSize={X=800,Y=600}}}
 local function flag() local f={value=false}; function f:Get() return self.value end; function f:Set(v) self.value=v end; function f:AttachFeatureBinding(e,b) self.entry=e; self.binds=b; function e.refresh() e.refreshed=true end end; return f end
 Library.Flags.aim_enabled=flag(); Library.Flags.silent_aim=flag()
-''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
+''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
 local h=state.featureHotkeys; assert(#h.entries==2); local entry=h.byFlag.aim_enabled; assert(entry and entry.key=='None')
 local key=Library.Flags.feature_key_aim_enabled; local mode=Library.Flags.feature_key_mode_aim_enabled
 key:Set('MouseButton4'); assert(key:Get()=='MB4'); key:Set('badkey'); assert(key:Get()=='MB4')
@@ -2110,7 +2110,7 @@ local esp=control('esp',a); local espOption=control('esp_boxes',a); local nested
 local item=control('world_esp_item',b); local itemFont=control('world_font_item',b); local vehicleFont=control('world_font_vehicle',b)
 local Library={Flags={npc_esp=npc,esp=esp,aim_wallbang=nestedMaster,world_esp_item=item},OVXControls={npc,style,color,otherSection,unrelated,esp,espOption,nestedMaster,item,itemFont,vehicleFont}}
 local state={featureHotkeys={byFlag={npc_esp={},esp={},aim_wallbang={},world_esp_item={}}}}
-''', fragment('-- Group only controls with an explicit feature prefix and the same section.', 'do local intro = getgenv().__OvertonightIntro'), '''
+''', fragment('-- Group only controls with an explicit feature prefix and the same section.', ';(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 assert(#npc.OVXGroup.children==2 and style.Hiding and color.Hiding and style.value and color.value)
 assert(not otherSection.Hiding and not unrelated.Hiding and not nestedMaster.Hiding)
 assert(#esp.OVXGroup.children==1 and espOption.Hiding)
@@ -2161,7 +2161,7 @@ local Library={UI={Faded=false},Popups={},OVXControls={aim,packet,teleport,statu
 local signals={}; function Library:CreateObject(_,p) p.MouseButton1Click={}; return p end
 function Library:Connection(signal,cb) signals[signal]=cb end
 local UDim2={new=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}; local Enum={Font={Code='code'}}
-''', fragment('-- Two-page sections reuse the original rows and flags.', 'do local intro = getgenv().__OvertonightIntro'), '''
+''', fragment('-- Two-page sections reuse the original rows and flags.', ';(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
 assert(aim.OVXRow.Visible and packet.OVXRow.Visible and teleport.OVXRow.Visible and not status.OVXRow.Visible)
 targetInfo.selectPage(2); assert(not aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and status.OVXRow.Visible and not statusChild.OVXRow.Visible)
 statusChild.Hiding=false; targetInfo.selectPage(2); assert(statusChild.OVXRow.Visible and statusChild.value)

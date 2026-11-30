@@ -2369,6 +2369,7 @@ do -- Library
         })
         MultiBox.OVXRow = PreviewMultiBox_5
         MultiBox.OVXFlag = Options.Flag
+        MultiBox.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, MultiBox)
         --
@@ -2908,6 +2909,7 @@ do -- Library
         })
         Dropdown.OVXRow = PreviewDropdown_5
         Dropdown.OVXFlag = Options.Flag
+        Dropdown.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Dropdown)
         --
@@ -3406,6 +3408,7 @@ do -- Library
         })
         Slider.OVXRow = PreviewSlider
         Slider.OVXFlag = Options.Flag
+        Slider.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Slider)
         --
@@ -3800,6 +3803,7 @@ do -- Library
         })
         Toggle.OVXRow = PreviewToggle
         Toggle.OVXFlag = Options.Flag
+        Toggle.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Toggle)
         --
@@ -4363,6 +4367,7 @@ do -- Library
         })
         TextBox.OVXRow = PreviewTextBox
         TextBox.OVXFlag = Options.Flag
+        TextBox.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, TextBox)
         --
@@ -4548,6 +4553,7 @@ do -- Library
         })
         List.OVXRow = PreviewList
         List.OVXFlag = Options.Flag
+        List.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, List)
         --
@@ -4940,6 +4946,7 @@ do -- Library
         })
         Button.OVXRow = PreviewButton
         Button.OVXFlag = Options.Flag
+        Button.OVXName = Options.Name
         Library.OVXControls = Library.OVXControls or {}
         table.insert(Library.OVXControls, Button)
         --
@@ -5329,7 +5336,7 @@ do -- Library
                 local info = row and self.OVXSections and self.OVXSections[row.Parent]
                 local flag = type(control.OVXFlag) == "string" and control.OVXFlag or ""
                 local isDescription = control.OVXIsLabel and flag == ""
-                local ok, name = pcall(function() return control.GetName and control:GetName() end)
+                local ok, name = pcall(function() return control.GetName and control:GetName() or control.OVXName end)
                 if info and not isDescription and ok and type(name) == "string" and name ~= "" then
                     local lower = name:lower()
                     local namePos = lower:find(query, 1, true)
@@ -7644,9 +7651,13 @@ do -- Library
         --
         function Library:Init()
             Library.UI.Initialized = true
-            if Library.OVXInstallSearch then Library.OVXInstallSearch() end
+            if Library.OVXInstallSearch then
+                local ok, err = pcall(Library.OVXInstallSearch)
+                if not ok then warn("[OV-X] Search setup: " .. tostring(err)) end
+            end
             --
-            Library:CreateWatermark()
+            local ok, err = pcall(function() Library:CreateWatermark() end)
+            if not ok then warn("[OV-X] Watermark setup: " .. tostring(err)) end
             --
             local viewportConnection
             local function watchCamera()
@@ -14778,137 +14789,7 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     end, "feature hotkey menu release and HUD")
 end)()
 
-;(function()
-local config = Configs:Section({Name = "Configurations", Fill = true})
-config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
-local selectedConfig
-local configList = config:Dropdown({Name = "Saved configs", Flag = "config_selection", Content = {}, Default = "Select config", Callback = function(v) selectedConfig = v end})
-local function validConfigName(name)
-    if type(name) ~= "string" or not name:match("^[%w_%-]+$") or #name > 40 then
-        error("Config name must contain only letters, numbers, underscores or hyphens")
-    end
-    return name
-end
-local function pathForConfig(name) return "gamesense/Configs/" .. validConfigName(name) .. ".cfg" end
-local function refreshConfigs(selectName)
-    if type(listfiles) ~= "function" then error("Executor does not support listfiles") end
-    local names, seen = {}, {}
-    for _, path in ipairs(listfiles("gamesense/Configs")) do
-        local name = path:gsub("\\", "/"):match("([^/]+)%.cfg$")
-        if name and #name <= 40 and name:match("^[%w_%-]+$") and not seen[name] then
-            seen[name] = true; table.insert(names, name)
-        end
-    end
-    table.sort(names, function(a,b) return a:lower() < b:lower() end)
-    selectedConfig = nil
-    configList:SetValues(names)
-    if selectName and seen[selectName] then configList:Set(selectName) end
-end
-local function runConfig(action)
-    local ok, err = pcall(action)
-    if not ok then warn("[gamesense] config: " .. tostring(err)); Library:Notify({Message = "Config error: " .. tostring(err), Delay = 6}) end
-end
-config:Button({Name = "Refresh saved configs", Callback = function() runConfig(function() refreshConfigs(selectedConfig) end) end})
-config:Button({Name = "Save as name above", Callback = function() runConfig(function()
-    local name = validConfigName(Library.Flags.config_name:Get())
-    writefile(pathForConfig(name), Library:GetConfig())
-    refreshConfigs(name)
-end) end})
-config:Button({Name = "Load selected config", Callback = function() runConfig(function()
-    if not selectedConfig then error("Select a saved config first") end
-    local name = selectedConfig
-    Library:LoadConfig(readfile(pathForConfig(name)))
-    configList:Set(name)
-    selectedConfig = name
-end) end})
-config:Button({Name = "Delete selected config", Callback = function() runConfig(function()
-    if not selectedConfig then error("Select a saved config first") end
-    local path = pathForConfig(selectedConfig)
-    if isfile(path) then delfile(path) end
-    refreshConfigs()
-end) end})
-runConfig(function() refreshConfigs() end)
-
-end)()
-
--- Save and restore properties touched by Project Delta visual options.
-state.viewmodelJoints = setmetatable({}, {__mode = "k"})
-state.hiddenScreenEffects = setmetatable({}, {__mode = "k"})
-function state.restoreVisualProperties()
-    for joint, original in pairs(state.viewmodelJoints) do
-        if joint.Parent then joint.C0 = original end
-        state.viewmodelJoints[joint] = nil
-    end
-    for effect, original in pairs(state.hiddenScreenEffects) do
-        if effect.Parent then effect.Visible = original end
-        state.hiddenScreenEffects[effect] = nil
-    end
-end
-if Library then Library.OVXStage = "interface finalization" end
-Library:Init()
--- Explanations remain available on hover without occupying permanent rows.
-;(function()
-    if Library.NewUI then return end
-    local descriptions = {
-        ["Requests streaming for missing characters; may increase bandwidth and memory."] = "esp_force_stream",
-        ["Tomboy CreateBullet path; silent aim needed for redirection. Hits unverified."] = "module_autoshoot",
-        ["Paused while triggerbot, mouse auto shoot or packet auto shoot is enabled."] = "module_autoshoot",
-        ["Sends real projectile remotes; server acceptance and damage are unverified."] = "packet_autoshoot",
-        ["Paused while triggerbot or mouse auto shoot is enabled."] = "packet_autoshoot",
-        ["Target stats depend on replicated data; unknown values are shown as --."] = "target_info",
-        ["Wallbang requires silent aim; server dependent"] = "aim_wallbang",
-        ["Manipulation requires silent aim"] = "aim_manipulation",
-        ["Packet tracer shows the requested path, not confirmed damage."] = "packet_tracer",
-        ["Predicted target point only; not a confirmed hit"] = "shot_impact",
-        ["Requires silent aim and visible target; sends mouse input"] = "auto_shoot",
-        ["Moves your character; may be rejected or unsafe"] = "target_peek",
-        ["Icons require asset IDs; dropped items can use replicated item icons"] = "world_esp_item",
-        ["Only replicated inventory is visible"] = "inventory_view",
-        ["Tomboy R7 sets every AmmoTypes RecoilStrength to 1; server effect unknown."] = "ammo_recoil_override",
-        ["Experimental; not a universal bypass"] = "aa_enabled",
-        ["Game UpdateTilt only; server acceptance is unknown"] = "custom_pitch",
-        ["Only plays the chosen track; game/asset permissions apply"] = "custom_animation",
-        ["Duplicates local CreateBullet calls; server acceptance is unknown"] = "gun_double_tap",
-        ["Multi use sends extra Consume requests; server acceptance varies"] = "multi_use",
-        ["Based on replicated facing, not aim confirmation"] = "look_indicator",
-        ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
-    }
-    local tip = Library:CreateObject("TextLabel", {
-        Name = "FeatureTooltip", BackgroundColor3 = Color3.fromRGB(30, 24, 41), BorderColor3 = Color3.fromRGB(125, 74, 168),
-        Size = UDim2.fromOffset(260, 42), Visible = false, TextWrapped = true, TextColor3 = Color3.fromRGB(225, 215, 237),
-        TextSize = 12, Font = Enum.Font.Code, ZIndex = 15000, Parent = Library.UI.ScreenGUI,
-    }, true)
-    local byTarget, recent, token = {}, {}, 0
-    for _, control in ipairs(Library.OVXControls or {}) do
-        local row = control.OVXRow
-        if row and control.ConfigType == "toggle" then recent[row.Parent] = control end
-        if row and control.OVXIsLabel and control.OVXFlag == nil and control.GetName and control.SetVisible then
-            local message = control:GetName()
-            local target = descriptions[message] and Library.Flags[descriptions[message]] or recent[row.Parent]
-            if target and target.OVXRow then
-                byTarget[target] = byTarget[target] and (byTarget[target] .. "\n" .. message) or message
-                control:SetVisible(false)
-            end
-        end
-    end
-    for control, message in pairs(byTarget) do
-        Library:Connection(control.OVXRow.MouseEnter, function()
-            token += 1; local expected = token
-            task.delay(0.6, function()
-                if token ~= expected or Library.UI.Faded or not control.OVXRow.Visible then return end
-                local mouse = UserInputService:GetMouseLocation()
-                local camera = Workspace.CurrentCamera
-                local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
-                tip.Text = message
-                tip.Size = UDim2.fromOffset(260, math.clamp(28 + math.floor(#message / 38) * 14, 42, 120))
-                tip.Position = UDim2.fromOffset(math.clamp(mouse.X + 14, 0, math.max(0, viewport.X - 260)), math.clamp(mouse.Y + 18, 0, math.max(0, viewport.Y - tip.Size.Y.Offset)))
-                tip.Visible = true
-            end)
-        end, "feature description hover")
-        Library:Connection(control.OVXRow.MouseLeave, function() token += 1; tip.Visible = false end, "feature description leave")
-    end
-    Library:Connection(RunService.RenderStepped, function() if Library.UI.Faded and tip.Visible then tip.Visible = false; token += 1 end end, "feature description visibility")
-end)()
+-- Install the core organization before optional config, search, or tooltip setup.
 -- Group only controls with an explicit feature prefix and the same section.
 -- Unmatched controls remain visible rather than being hidden under the wrong master.
 ;(function()
@@ -15036,7 +14917,7 @@ end)()
             for _, control in ipairs(Library.OVXControls or {}) do
                 if control.OVXRow and control.OVXRow.Parent == holder then
                     control.OVXPage = classify(info.name, type(control.OVXFlag) == "string" and control.OVXFlag or "")
-                    if info.name == "Inventory viewer" and tostring(control.GetName and control:GetName() or ""):lower():find("finder", 1, true) then control.OVXPage = 3 end
+                    if info.name == "Inventory viewer" and tostring(control.GetName and control:GetName() or control.OVXName or ""):lower():find("finder", 1, true) then control.OVXPage = 3 end
                     control.OVXPageState = page
                     table.insert(page.controls, control)
                 end
@@ -15062,6 +14943,143 @@ end)()
             info.selectPage(1)
         end
     end
+end)()
+
+;(function()
+local ok, err = pcall(function()
+local config = Configs:Section({Name = "Configurations", Fill = true})
+config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
+local selectedConfig
+local configList = config:Dropdown({Name = "Saved configs", Flag = "config_selection", Content = {}, Default = "Select config", Callback = function(v) selectedConfig = v end})
+local function validConfigName(name)
+    if type(name) ~= "string" or not name:match("^[%w_%-]+$") or #name > 40 then
+        error("Config name must contain only letters, numbers, underscores or hyphens")
+    end
+    return name
+end
+local function pathForConfig(name) return "gamesense/Configs/" .. validConfigName(name) .. ".cfg" end
+local function refreshConfigs(selectName)
+    if type(listfiles) ~= "function" then error("Executor does not support listfiles") end
+    local names, seen = {}, {}
+    for _, path in ipairs(listfiles("gamesense/Configs")) do
+        local name = path:gsub("\\", "/"):match("([^/]+)%.cfg$")
+        if name and #name <= 40 and name:match("^[%w_%-]+$") and not seen[name] then
+            seen[name] = true; table.insert(names, name)
+        end
+    end
+    table.sort(names, function(a,b) return a:lower() < b:lower() end)
+    selectedConfig = nil
+    configList:SetValues(names)
+    if selectName and seen[selectName] then configList:Set(selectName) end
+end
+local function runConfig(action)
+    local ok, err = pcall(action)
+    if not ok then
+        warn("[gamesense] config: " .. tostring(err))
+        if Library.Notify then pcall(function() Library:Notify({Message = "Config error: " .. tostring(err), Delay = 6}) end) end
+    end
+end
+config:Button({Name = "Refresh saved configs", Callback = function() runConfig(function() refreshConfigs(selectedConfig) end) end})
+config:Button({Name = "Save as name above", Callback = function() runConfig(function()
+    local name = validConfigName(Library.Flags.config_name:Get())
+    writefile(pathForConfig(name), Library:GetConfig())
+    refreshConfigs(name)
+end) end})
+config:Button({Name = "Load selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local name = selectedConfig
+    Library:LoadConfig(readfile(pathForConfig(name)))
+    configList:Set(name)
+    selectedConfig = name
+end) end})
+config:Button({Name = "Delete selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local path = pathForConfig(selectedConfig)
+    if isfile(path) then delfile(path) end
+    refreshConfigs()
+end) end})
+runConfig(function() refreshConfigs() end)
+end)
+if not ok then warn("[OV-X] Config setup: " .. tostring(err)) end
+end)()
+
+-- Save and restore properties touched by Project Delta visual options.
+state.viewmodelJoints = setmetatable({}, {__mode = "k"})
+state.hiddenScreenEffects = setmetatable({}, {__mode = "k"})
+function state.restoreVisualProperties()
+    for joint, original in pairs(state.viewmodelJoints) do
+        if joint.Parent then joint.C0 = original end
+        state.viewmodelJoints[joint] = nil
+    end
+    for effect, original in pairs(state.hiddenScreenEffects) do
+        if effect.Parent then effect.Visible = original end
+        state.hiddenScreenEffects[effect] = nil
+    end
+end
+if Library then Library.OVXStage = "interface finalization" end
+Library:Init()
+-- Explanations remain available on hover without occupying permanent rows.
+;(function()
+    if Library.NewUI then return end
+    local descriptions = {
+        ["Requests streaming for missing characters; may increase bandwidth and memory."] = "esp_force_stream",
+        ["Tomboy CreateBullet path; silent aim needed for redirection. Hits unverified."] = "module_autoshoot",
+        ["Paused while triggerbot, mouse auto shoot or packet auto shoot is enabled."] = "module_autoshoot",
+        ["Sends real projectile remotes; server acceptance and damage are unverified."] = "packet_autoshoot",
+        ["Paused while triggerbot or mouse auto shoot is enabled."] = "packet_autoshoot",
+        ["Target stats depend on replicated data; unknown values are shown as --."] = "target_info",
+        ["Wallbang requires silent aim; server dependent"] = "aim_wallbang",
+        ["Manipulation requires silent aim"] = "aim_manipulation",
+        ["Packet tracer shows the requested path, not confirmed damage."] = "packet_tracer",
+        ["Predicted target point only; not a confirmed hit"] = "shot_impact",
+        ["Requires silent aim and visible target; sends mouse input"] = "auto_shoot",
+        ["Moves your character; may be rejected or unsafe"] = "target_peek",
+        ["Icons require asset IDs; dropped items can use replicated item icons"] = "world_esp_item",
+        ["Only replicated inventory is visible"] = "inventory_view",
+        ["Tomboy R7 sets every AmmoTypes RecoilStrength to 1; server effect unknown."] = "ammo_recoil_override",
+        ["Experimental; not a universal bypass"] = "aa_enabled",
+        ["Game UpdateTilt only; server acceptance is unknown"] = "custom_pitch",
+        ["Only plays the chosen track; game/asset permissions apply"] = "custom_animation",
+        ["Duplicates local CreateBullet calls; server acceptance is unknown"] = "gun_double_tap",
+        ["Multi use sends extra Consume requests; server acceptance varies"] = "multi_use",
+        ["Based on replicated facing, not aim confirmation"] = "look_indicator",
+        ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
+    }
+    local tip = Library:CreateObject("TextLabel", {
+        Name = "FeatureTooltip", BackgroundColor3 = Color3.fromRGB(30, 24, 41), BorderColor3 = Color3.fromRGB(125, 74, 168),
+        Size = UDim2.fromOffset(260, 42), Visible = false, TextWrapped = true, TextColor3 = Color3.fromRGB(225, 215, 237),
+        TextSize = 12, Font = Enum.Font.Code, ZIndex = 15000, Parent = Library.UI.ScreenGUI,
+    }, true)
+    local byTarget, recent, token = {}, {}, 0
+    for _, control in ipairs(Library.OVXControls or {}) do
+        local row = control.OVXRow
+        if row and control.ConfigType == "toggle" then recent[row.Parent] = control end
+        if row and control.OVXIsLabel and control.OVXFlag == nil and control.GetName and control.SetVisible then
+            local message = control:GetName()
+            local target = descriptions[message] and Library.Flags[descriptions[message]] or recent[row.Parent]
+            if target and target.OVXRow then
+                byTarget[target] = byTarget[target] and (byTarget[target] .. "\n" .. message) or message
+                control:SetVisible(false)
+            end
+        end
+    end
+    for control, message in pairs(byTarget) do
+        Library:Connection(control.OVXRow.MouseEnter, function()
+            token += 1; local expected = token
+            task.delay(0.6, function()
+                if token ~= expected or Library.UI.Faded or not control.OVXRow.Visible then return end
+                local mouse = UserInputService:GetMouseLocation()
+                local camera = Workspace.CurrentCamera
+                local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+                tip.Text = message
+                tip.Size = UDim2.fromOffset(260, math.clamp(28 + math.floor(#message / 38) * 14, 42, 120))
+                tip.Position = UDim2.fromOffset(math.clamp(mouse.X + 14, 0, math.max(0, viewport.X - 260)), math.clamp(mouse.Y + 18, 0, math.max(0, viewport.Y - tip.Size.Y.Offset)))
+                tip.Visible = true
+            end)
+        end, "feature description hover")
+        Library:Connection(control.OVXRow.MouseLeave, function() token += 1; tip.Visible = false end, "feature description leave")
+    end
+    Library:Connection(RunService.RenderStepped, function() if Library.UI.Faded and tip.Visible then tip.Visible = false; token += 1 end end, "feature description visibility")
 end)()
 do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
 state.originalUnload = Library.Unload
