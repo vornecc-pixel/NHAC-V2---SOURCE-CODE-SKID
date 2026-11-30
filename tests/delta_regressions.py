@@ -2500,3 +2500,16 @@ assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OV
 assert(secondary.OVXOwner=='esp_both_names' and boxColor.OVXOwner=='esp_boxes')
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
+
+run('ESP appearance grouping failure restores controls and allows startup to continue', '''
+local holder={}; local warnings={}; local warn=function(v) table.insert(warnings,v) end
+local Library={OVXSections={[holder]={name='Player ESP'}},OVXControls={}}; local state={featureHotkeys={}}
+local owner={OVXFlag='esp_names',OVXRow={Parent=holder,LayoutOrder=0},ColorPickers={}}
+function owner:AttachFeatureOptions() self.OVXGear={Destroy=function(self) self.destroyed=true end} end
+local child={OVXFlag='esp_component_name',OVXRow={Parent=holder,LayoutOrder=0},Hiding=false}
+function child:SetVisible(v) self.Hiding=not v; if not v then error('mock layout failure') end end
+Library.OVXControls={owner,child}
+''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
+assert(Library.OVXEspGroupingFailed and #warnings==1 and not child.Hiding and not child.OVXOwner and not owner.OVXGroup and not owner.OVXGear)
+assert(owner.OVXRow.LayoutOrder==0 and child.OVXRow.LayoutOrder==0)
+''')

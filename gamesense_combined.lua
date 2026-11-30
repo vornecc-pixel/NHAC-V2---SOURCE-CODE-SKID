@@ -15324,6 +15324,7 @@ style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = 
 end)()
 style:Button({Name = "Unload", Callback = function() Library:Unload() end})
 
+if Library then Library.OVXStage = "interface organization" end
 -- Backtrack provides configurable binds for individual features. Keep these
 -- opt-in and drive the existing toggle callbacks rather than bypassing them.
 ;(function()
@@ -15546,6 +15547,8 @@ end)()
 -- flags; only their presentation/order changes. No extra hotkeys are created.
 ;(function()
     if Library.NewUI then return end
+    local changed, created, ordered = {}, {}, {}
+    local ok, err = pcall(function()
     local componentOwners = {
         name = "esp_names", secondaryName = "esp_both_names", distance = "esp_distance",
         weapon = "esp_weapon", health = "esp_health", skeleton = "esp_skeleton",
@@ -15578,8 +15581,9 @@ end)()
         local row = control.OVXRow
         local info = row and Library.OVXSections and Library.OVXSections[row.Parent]
         if info and info.name == "Player ESP" then
+            table.insert(ordered, {row = row, order = row.LayoutOrder})
             row.LayoutOrder = index * 1000
-            if componentOwners and type(control.OVXFlag) == "string" then owners[control.OVXFlag] = control end
+            if type(control.OVXFlag) == "string" then owners[control.OVXFlag] = control end
         end
     end
     for _, child in ipairs(controls) do
@@ -15589,15 +15593,32 @@ end)()
         if owner and owner ~= child and owner.AttachFeatureOptions and owner.OVXRow and child.OVXRow
             and owner.OVXRow.Parent == child.OVXRow.Parent and child.SetVisible and not child.Hiding then
             if not owner.OVXGroup then
+                table.insert(created, owner)
                 owner:AttachFeatureOptions(#owner.ColorPickers * 22, state.featureHotkeys)
                 owner.OVXGroup = {open = false, children = {}}
             end
             local group = owner.OVXGroup
-            child.OVXOwner = ownerFlag
+            child.OVXOwner, child.OVXExplicitOwner = ownerFlag, true
+            table.insert(changed, child)
             table.insert(group.children, child)
             child.OVXRow.LayoutOrder = owner.OVXRow.LayoutOrder + #group.children
             child:SetVisible(false)
         end
+    end
+    end)
+    if not ok then
+        Library.OVXEspGroupingFailed = true
+        -- An optional layout failure must not prevent ESP/gameplay startup.
+        for _, child in ipairs(changed) do
+            child.OVXOwner, child.OVXExplicitOwner = nil, nil
+            pcall(function() child:SetVisible(true) end)
+        end
+        for _, owner in ipairs(created) do
+            if owner.OVXGear then pcall(function() owner.OVXGear:Destroy() end) end
+            owner.OVXGear, owner.OVXGroup, owner.OVXSetGroupOpen = nil, nil, nil
+        end
+        for _, item in ipairs(ordered) do pcall(function() item.row.LayoutOrder = item.order end) end
+        warn("[OV-X] ESP appearance grouping failed; showing normal controls: " .. tostring(err))
     end
 end)()
 
@@ -15630,7 +15651,7 @@ end)()
     local masters = state.featureHotkeys.byFlag
     for flag in pairs(masters) do
         local control = Library.Flags[flag]
-        if control and control.OVXGear then
+        if control and control.OVXGear and not (flag == "esp" and Library.OVXEspGroupingFailed) then
             local group = {open = false, children = {}}
             control.OVXGroup = group
             local patterns = prefixes[flag] or {}
@@ -15741,7 +15762,7 @@ end)()
                 end
             end
             for _, control in ipairs(page.controls) do
-                if control.OVXOwner then
+                if control.OVXExplicitOwner then
                     local owner = Library.Flags[control.OVXOwner]
                     if owner and owner.OVXPageState == page then control.OVXPage = owner.OVXPage end
                 end

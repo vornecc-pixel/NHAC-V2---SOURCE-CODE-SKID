@@ -1156,3 +1156,7 @@ The player/NPC preview now reads the live flat-color selection and NPC override,
 
 ### ESP appearance organization
 Player ESP component color, opacity, font and outline rows are grouped under the matching component toggle using an expandable plus button. The existing controls, flags and callbacks are retained; search opens the owning group and grouped rows follow the owner page. The global Separate ESP colors switch still controls whether component colors are applied. This presentation is for the restored UI; in-game layout remains unverified.
+
+
+### ESP organization recovery
+The ESP appearance grouping is now isolated during initialization: on an error it restores affected rows and layout orders, skips generic ESP regrouping, and logs the failure instead of aborting the remaining script. Explicit ESP groups alone inherit their owner page; other groups keep their existing page assignments. This is a defensive fix, not confirmation of the reported Roblox failure.
