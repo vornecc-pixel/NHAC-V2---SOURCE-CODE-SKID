@@ -1871,12 +1871,12 @@ local module={}; local function require(x) assert(x==module); return {FireRate=0
 local weapon={FindFirstChild=function(_,n) return n=='SettingsModule' and module end}; local inventory={FindFirstChild=function(_,n) return n=='Rifle' and weapon end}
 local item={Name='Rifle'}; local equipped={Value=item,IsA=function(_,n) return n=='ObjectValue' end}; local vars={FindFirstChild=function(_,n) return n=='EquippedTool' and equipped end}; local status={FindFirstChild=function(_,n) return n=='GameplayVariables' and vars end}; local data={FindFirstChild=function(_,n) return n=='Inventory' and inventory or n=='Status' and status end}; local players={FindFirstChild=function(_,n) return n=='Me' and data end}
 local ReplicatedStorage={FindFirstChild=function(_,n) return n=='Players' and players or n=='Remotes' and remotes end}
-local character={FindFirstChildOfClass=function() return {Health=100} end}; local Client={Name='Me',Character=character}; local camera={CFrame={Position=vector(0)}}; local Workspace={CurrentCamera=camera}
+local character={FindFirstChildOfClass=function() return {Health=100} end}; local Client={Name='Me',Character=character}; local muzzle={Position=vector(-5),IsA=function(_,kind) return kind=='BasePart' end}; local viewmodel={FindFirstChild=function(_,name) return name=='AimPart' and muzzle end}; local camera={CFrame={Position=vector(0)},FindFirstChild=function(_,name) return name=='ViewModel' and viewmodel end}; local Workspace={CurrentCamera=camera}
 local parent={Parent=true}; local part={Parent=parent,Position=vector(100),IsA=function(_,n) return n=='BasePart' end,CFrame={ToObjectSpace=function(_,x) return x end}}
 local Library={UI={Faded=true},Connection=function() end}; local UserInputService={GetFocusedTextBox=function() end}; local RunService={Heartbeat={}}
 local targeting={}; local manipulation={}; local selected=true; local function selectTarget() return selected and part end; local visibility=true; local function canSee() return visibility end
 ''', fragment('-- Tomboy packet autoshoot:', '-- Pin.Reta-inspired position spoofing.'), '''
-state.createPacketAuto(section,targeting,manipulation,selectTarget,canSee); local p=state.packetAuto; local visual=0; p.onShot=function(target,origin) assert(target==part and origin==camera.CFrame.Position); visual+=1 end; p.update(1); assert(#calls==0)
+state.createPacketAuto(section,targeting,manipulation,selectTarget,canSee); local p=state.packetAuto; local visual=0; p.onShot=function(target,origin) assert(target==part and origin==muzzle.Position); visual+=1 end; p.update(1); assert(#calls==0)
 controls.packet_autoshoot(true); visibility=false; p.update(1); assert(#calls==0)
 visibility=true; p.update(2); assert(#calls==1 and calls[1][1]=='invoke' and math.abs(calls[1][4]-99.9)<0.001 and p.busy)
 p.update(3); assert(#calls==1); assert(coroutine.resume(thread,true)); assert(#calls==2 and calls[2][1]=='hit' and calls[2][2]==part and calls[2][4]==calls[1][3] and not p.busy and visual==1)
@@ -1971,4 +1971,26 @@ local entry={key='None'}; local binds; binds={closePopup=function() end,openPopu
 Toggle:AttachFeatureBinding(entry,binds); assert(buttonRow.Size[2]==-88 and textRow.Size[2]==-88 and Library.button.Position[2]==-44)
 calls[Library.button.MouseButton1Click](); assert(binds.capturing==entry and Library.button.Text=='[...]'); binds.capturing=nil; entry.refresh(); assert(Library.button.Text=='[-]')
 calls[Library.button.MouseButton2Click](); assert(binds.opened)
+''')
+
+run('Tomboy CreateBullet module autoshoot guards and cancellation', '''
+local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}; local state={}
+local function node(children) local n={children=children or {},Parent=true}; function n:FindFirstChild(k) return self.children[k] end; function n:FindFirstChildOfClass(k) return self.children[k] end; function n:IsA(k) return self.class==k end; return n end
+local inventory=node(); local ammo=node(); function ammo:GetAttribute(k) return k=='AmmoType' and 'Ammo556' end
+local loaded=node({Folder=ammo}); ammo.Parent=loaded; local props=node({LoadedAmmo=loaded}); local magazine=node({ItemProperties=props}); local slot=node({StringValue=magazine}); local attachments=node({Magazine=slot})
+local settings=node(); local weapon=node({SettingsModule=settings,Attachments=attachments}); weapon.Parent=inventory; inventory.children.Rifle=weapon
+local item={Name='Rifle'}; local equipped=node(); equipped.class='ObjectValue'; equipped.Value=item; local vars=node({EquippedTool=equipped}); local status=node({GameplayVariables=vars}); local data=node({Status=status,Inventory=inventory}); local players=node({Me=data})
+local aim=node(); local viewmodel=node({AimPart=aim}); aim.Parent=viewmodel; local camera=node({ViewModel=viewmodel}); local characterWeapon=node(); local humanoid={Health=100}; local character=node({Rifle=characterWeapon,Humanoid=humanoid}); characterWeapon.Parent=character
+local bulletModule=node(); local modules=node({FPS=node({Bullet=bulletModule})}); local ReplicatedStorage=node({Players=players,Modules=modules}); local Client={Name='Me',Character=character}; local Workspace={CurrentCamera=camera}
+local parent={Parent=true}; local target=node(); target.Parent=parent; target.class='BasePart'; local targeting={}; local visible=true; local function selectTarget() return target end; local function canSee() return visible end
+local times=0; local bullet={}; function bullet.CreateBullet(...) times+=1; local args={...}; assert(args[1]==bullet and args[2]==weapon and args[3]==characterWeapon and args[4]==viewmodel and args[5]=='Idle' and args[6]=='Ammo556' and args[7]==0 and args[8]==1 and args[9]==aim) end
+local yieldRequire=false; local function require(module) if yieldRequire then yieldRequire=false; coroutine.yield() end; if module==settings then return {FireRate=.25} elseif module==bulletModule then return bullet end; error('bad module') end
+local thread; local task={spawn=function(f) thread=coroutine.create(f); local ok,err=coroutine.resume(thread); assert(ok,err) end}; local os={clock=function() return 0 end}; local function warn() end
+local Library={UI={Faded=true},Connection=function() end}; local UserInputService={GetFocusedTextBox=function() end}; local RunService={Heartbeat={}}
+''', fragment('-- Tomboy\'s CreateBullet autoshoot path', '-- Tomboy packet autoshoot:'), '''
+state.createModuleAuto(section,targeting,selectTarget,canSee); local a=state.moduleAuto; a.update(0); assert(times==0)
+controls.module_autoshoot(true); visible=false; a.update(1); assert(times==0); visible=true; a.update(2); assert(times==1 and not a.busy)
+targeting.trigger=true; a.update(3); assert(times==1); targeting.trigger=false; state.packetAuto={enabled=true}; a.update(4); assert(times==1); state.packetAuto.enabled=false
+yieldRequire=true; a.update(5); assert(a.busy); controls.module_autoshoot(false); assert(coroutine.resume(thread)); assert(times==1 and not a.busy)
+controls.module_autoshoot(true); ammo.Parent=nil; a.update(6); assert(times==1); ammo.Parent=loaded; a.update(7); assert(times==2)
 ''')

@@ -7664,6 +7664,79 @@ function state.createStreamRequests(section)
     section:Label({Message = "Requests streaming for missing characters; may increase bandwidth and memory."})
     Library:Connection(RunService.Heartbeat, function() stream.update(os.clock()) end, "player streaming requests")
 end
+-- Tomboy's CreateBullet autoshoot path uses the game's Bullet module and
+-- replicated magazine rather than synthesizing input or sending packet RPCs.
+function state.createModuleAuto(section, targeting, selectTarget, canSee)
+    local auto = {enabled = false, generation = 0, busy = false, nextAt = 0, multiplier = 1, requireVisibility = true}
+    state.moduleAuto = auto
+    function auto.setEnabled(value)
+        auto.enabled = not not value
+        auto.generation += 1
+        auto.nextAt = 0
+    end
+    function auto.update(now)
+        if not auto.enabled or auto.busy or now < auto.nextAt then return end
+        auto.nextAt = now + 0.15
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        if targeting.trigger or (targeting.autoShoot and targeting.autoShoot.enabled) or (state.packetAuto and state.packetAuto.enabled) then return end
+        local camera, character = Workspace.CurrentCamera, Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not camera or not humanoid or humanoid.Health <= 0 then return end
+        local targetOk, part = pcall(selectTarget, camera)
+        if not targetOk or not part or not part.Parent or not part:IsA("BasePart") then return end
+        if auto.requireVisibility then
+            local visibleOk, visible = pcall(canSee, camera, part.Parent, part)
+            if not visibleOk or not visible then return end
+        end
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local vars = status and status:FindFirstChild("GameplayVariables")
+        local equipped = vars and vars:FindFirstChild("EquippedTool")
+        local item = equipped and equipped:IsA("ObjectValue") and equipped.Value
+        local inventory = data and data:FindFirstChild("Inventory")
+        local weapon = item and inventory and inventory:FindFirstChild(item.Name)
+        local settings = weapon and weapon:FindFirstChild("SettingsModule")
+        local attachments = weapon and weapon:FindFirstChild("Attachments")
+        local magazineSlot = attachments and attachments:FindFirstChild("Magazine")
+        local magazine = magazineSlot and magazineSlot:FindFirstChildOfClass("StringValue")
+        local properties = magazine and magazine:FindFirstChild("ItemProperties")
+        local loaded = properties and properties:FindFirstChild("LoadedAmmo")
+        local ammo = loaded and loaded:FindFirstChildOfClass("Folder")
+        local ammoType = ammo and ammo:GetAttribute("AmmoType")
+        local viewmodel = camera:FindFirstChild("ViewModel")
+        local aimPart = viewmodel and viewmodel:FindFirstChild("AimPart")
+        local characterWeapon = item and character:FindFirstChild(item.Name)
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local fps = modules and modules:FindFirstChild("FPS")
+        local bulletModule = fps and fps:FindFirstChild("Bullet")
+        if not settings or not ammoType or not aimPart or not characterWeapon or not bulletModule then return end
+        local generation, targetParent = auto.generation, part.Parent
+        auto.busy = true
+        task.spawn(function()
+            local okSettings, values = pcall(require, settings)
+            local okBullet, bullet = pcall(require, bulletModule)
+            local rate = okSettings and type(values) == "table" and tonumber(rawget(values, "FireRate")) or nil
+            if auto.enabled and auto.generation == generation and Library.UI.Faded and not UserInputService:GetFocusedTextBox()
+                and not targeting.trigger and not (targeting.autoShoot and targeting.autoShoot.enabled) and not (state.packetAuto and state.packetAuto.enabled)
+                and Workspace.CurrentCamera == camera and Client.Character == character and humanoid.Health > 0 and equipped.Value == item and part.Parent == targetParent and targetParent.Parent
+                and weapon.Parent == inventory and aimPart.Parent == viewmodel and characterWeapon.Parent == character and ammo.Parent == loaded and ammo:GetAttribute("AmmoType") == ammoType
+                and okBullet and type(bullet) == "table" and type(rawget(bullet, "CreateBullet")) == "function"
+                and rate and rate == rate and rate > 0 then
+                auto.nextAt = os.clock() + math.clamp(rate * auto.multiplier, 0.1, 3)
+                local ok, err = pcall(bullet.CreateBullet, bullet, weapon, characterWeapon, viewmodel, "Idle", ammoType, 0, 1, aimPart)
+                if not ok then warn("[OV-X] Module auto shoot failed: " .. tostring(err)) end
+            end
+            auto.busy = false
+        end)
+    end
+    section:Toggle({Name = "Module auto shoot (experimental)", Flag = "module_autoshoot", Callback = auto.setEnabled})
+    section:Slider({Name = "Module fire interval multiplier", Flag = "module_speed_multiplier", Min = 1, Max = 30, Default = 10, Callback = function(v) auto.multiplier = v / 10 end})
+    section:Toggle({Name = "Module require visibility", Flag = "module_visibility", Default = true, Callback = function(v) auto.requireVisibility = v end})
+    section:Label({Message = "Tomboy CreateBullet path; silent aim needed for redirection. Hits unverified."})
+    section:Label({Message = "Paused while triggerbot, mouse auto shoot or packet auto shoot is enabled."})
+    Library:Connection(RunService.Heartbeat, function() auto.update(os.clock()) end, "module auto shoot")
+end
 -- Tomboy packet autoshoot: explicit opt-in, one in-flight request at a time.
 -- It sends real remotes and is not proof of server-authorized damage.
 function state.createPacketAuto(section, targeting, manipulation, selectTarget, canSee)
@@ -7712,6 +7785,14 @@ function state.createPacketAuto(section, targeting, manipulation, selectTarget, 
         local rate = settingsOk and type(values) == "table" and tonumber(rawget(values, "FireRate")) or nil
         local delta = part.Position - origin
         if not rate or rate ~= rate or rate <= 0 or delta.Magnitude < 0.001 then return end
+        -- Tomboy draws from the viewmodel muzzle unless using manipulation or
+        -- free camera. This is only a visual origin; packet direction is unchanged.
+        local tracerOrigin = origin
+        if not manipulated and not state.freecamOn then
+            local viewmodel = camera:FindFirstChild("ViewModel")
+            local aimPart = viewmodel and viewmodel:FindFirstChild("AimPart")
+            if aimPart and aimPart:IsA("BasePart") then tracerOrigin = aimPart.Position end
+        end
         local generation, targetParent = packet.generation, part.Parent
         local seed, shotAt = math.random(-10000, 10000), tick()
         local direction, timestamp = delta.Unit, shotAt - delta.Magnitude / 1000
@@ -7721,7 +7802,7 @@ function state.createPacketAuto(section, targeting, manipulation, selectTarget, 
             if fired and accepted and packet.enabled and packet.generation == generation and not targeting.trigger and not (targeting.autoShoot and targeting.autoShoot.enabled) and Client.Character == character and equipped.Value == item and part.Parent == targetParent and targetParent.Parent then
                 local sent, err = pcall(function() inflict:FireServer(part, part.CFrame:ToObjectSpace(CFrame.new(0, 0.0001, 0)), seed, tick()) end)
                 if not sent then warn("[Overtonight] Packet inflict failed: " .. tostring(err))
-                elseif packet.onShot then pcall(packet.onShot, part, origin) end
+                elseif packet.onShot then pcall(packet.onShot, part, tracerOrigin) end
             end
             packet.busy = false
         end)
@@ -9043,6 +9124,7 @@ local function findAimTarget(camera, infoOnly)
     return best
 end
 state.createPacketAuto(targetingSection, targeting, manipulation, findAimTarget, visibleTarget)
+state.createModuleAuto(targetingSection, targeting, findAimTarget, visibleTarget)
 -- Pin.Reta's replicated LastVerifiedPos resolver and hitbox lifting. Only
 -- restore a transform if it still matches our last local write, so a new
 -- replication update is not overwritten during cleanup.
@@ -14134,6 +14216,7 @@ Library.Unload = function(self)
     cleanupGunFrameworks()
     if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end
     if state.packetAuto then state.packetAuto.setEnabled(false) end
+    if state.moduleAuto then state.moduleAuto.setEnabled(false) end
     if state.streamRequests then state.streamRequests.setEnabled(false) end
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end

@@ -929,3 +929,25 @@ buttons depend on what Roblox/executor input events expose. This supersedes the
 previous note that inline bindings were not ported. UI behavior and gameplay
 still need a real Roblox/Real 3.2.2 test; this update does not establish full
 source parity or implement twenty additional source features.
+
+## Tomboy CreateBullet auto shoot
+
+Added an opt-in module auto shooter based on Tomboy's separate
+`shoot_weapon` path: it resolves the equipped weapon, magazine AmmoType,
+viewmodel AimPart, character weapon and `Modules.FPS.Bullet.CreateBullet`,
+then invokes the same argument shape. It uses the existing target selection,
+optional visibility check and weapon FireRate multiplier; it pauses while
+triggerbot, mouse auto shoot or packet auto shoot is enabled. One request can
+be in flight, and generation and object checks prevent firing after a yielded
+module load completes if the feature was disabled or the weapon changed.
+Requires and CreateBullet can yield and cannot be forcibly cancelled. This
+calls a game function that can cause actual shots; silent aim is separately
+required for its redirection hook, and hook availability, shot behavior,
+server acceptance and damage remain unverified.
+
+The packet-shot visual now follows Tomboy's muzzle origin when available,
+while retaining manipulated/freecam origins and leaving the packet direction
+unchanged. Tracers are not evidence of server damage. Focused mocks cover
+argument shape, visibility, competing shooters, cancellation and muzzle origin;
+real Project Delta/Real 3.2.2 testing is still required. This is one additional
+mechanic and a tracer fidelity improvement, not twenty mechanics or full parity.
