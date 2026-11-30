@@ -216,7 +216,7 @@ local Color3={fromRGB=function(...) return {...} end}
 local Enum={Font={Code=1,GothamBold=2},TextXAlignment={Left=1},TextTruncate={AtEnd=1},KeyCode={Escape='esc'},UserInputType={MouseButton1='m1'}}
 local task={delay=function(_,fn) table.insert(queued,fn) end,defer=function(fn) fn() end}
 local Workspace={CurrentCamera={ViewportSize=vec(1200,800)}}; local MainUI={}; local brandHeader={}; local RunService={RenderStepped=sig()}
-local UserInputService={InputBegan=sig(),GetMouseLocation=function() return vec(800,200) end}
+local UserInputService={InputBegan=sig(),GetMouseLocation=function() return vec(800,200) end,GetFocusedTextBox=function() return nil end}
 local Library={UI={Faded=false,TweenSpeed=.2},Flags={}}
 function Library:CreateObject(_,p)
  p.AbsolutePosition=vec(800,100); p.AbsoluteSize=vec(172,22); p.MouseEnter=sig(); p.MouseLeave=sig(); p.MouseButton1Click=sig(); p.Focused=sig(); p.textChanged=sig()
@@ -328,4 +328,4 @@ finally:
     os.unlink(path)
 assert 'Initialization stopped in ' in source and 'OVXStartupError' in source
 assert 'OVXLogoHolder' in source and 'Size = UDim2.fromScale(2.1, 2.1)' in source
-assert 'Name = "TabIconBacking"' in source and 'Size = UDim2.fromOffset(68, 60)' in source
+assert 'Name = "TabIconBacking"' not in source and 'Size = UDim2.fromOffset(73, 63)' in source

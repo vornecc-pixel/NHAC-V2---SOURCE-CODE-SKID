@@ -2754,8 +2754,18 @@ do -- Library
                 MultiBoxMainOutline.Size = UDim2.fromOffset(width, height)
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
                 local y = MultiBoxOutline_5.AbsolutePosition.Y + MultiBoxOutline_5.AbsoluteSize.Y + 2
-                if y + height > viewport.Y then y = math.max(0, MultiBoxOutline_5.AbsolutePosition.Y - height - 2) end
-                MultiBoxMainOutline.Position = UDim2.fromOffset(math.clamp(MultiBoxOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
+                local x = math.clamp(MultiBoxOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width))
+                if y + height > viewport.Y then
+                    local right = MultiBoxOutline_5.AbsolutePosition.X + MultiBoxOutline_5.AbsoluteSize.X + 4
+                    local left = MultiBoxOutline_5.AbsolutePosition.X - width - 4
+                    if right + width <= viewport.X or left >= 0 then
+                        x = right + width <= viewport.X and right or left
+                        y = math.clamp(MultiBoxOutline_5.AbsolutePosition.Y, 0, math.max(0, viewport.Y - height))
+                    else
+                        y = math.max(0, MultiBoxOutline_5.AbsolutePosition.Y - height - 22)
+                    end
+                end
+                MultiBoxMainOutline.Position = UDim2.fromOffset(x, y)
                 --
                 if MultiBox.Open then
                     MultiBoxMainOutline.Visible = Library:ScrollingCheck(Options.Parent, MultiBoxOutline_5)
@@ -3052,6 +3062,9 @@ do -- Library
         --
         do -- Functions
             function Dropdown:Set(State)
+                if Options.Flag == "manipulation_method" then
+                    if State == "Tomboy" then State = "V1" elseif State == "Pin.Reta" then State = "V2" end
+                end
                 for Index, Value in Dropdown.Items do
                     if Index == State then
                         Value:Activate()
@@ -3239,8 +3252,18 @@ do -- Library
                 DropdownMainOutline.Size = UDim2.fromOffset(width, height)
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
                 local y = DropdownOutline_5.AbsolutePosition.Y + DropdownOutline_5.AbsoluteSize.Y + 2
-                if y + height > viewport.Y then y = math.max(0, DropdownOutline_5.AbsolutePosition.Y - height - 2) end
-                DropdownMainOutline.Position = UDim2.fromOffset(math.clamp(DropdownOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
+                local x = math.clamp(DropdownOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width))
+                if y + height > viewport.Y then
+                    local right = DropdownOutline_5.AbsolutePosition.X + DropdownOutline_5.AbsoluteSize.X + 4
+                    local left = DropdownOutline_5.AbsolutePosition.X - width - 4
+                    if right + width <= viewport.X or left >= 0 then
+                        x = right + width <= viewport.X and right or left
+                        y = math.clamp(DropdownOutline_5.AbsolutePosition.Y, 0, math.max(0, viewport.Y - height))
+                    else
+                        y = math.max(0, DropdownOutline_5.AbsolutePosition.Y - height - 22)
+                    end
+                end
+                DropdownMainOutline.Position = UDim2.fromOffset(x, y)
                 --
                 if Dropdown.Open then
                     DropdownMainOutline.Visible = Library:ScrollingCheck(Options.Parent, DropdownOutline_5)
@@ -5411,7 +5434,11 @@ do -- Library
                 generation += 1
                 local request = generation
                 local query = search.Text:lower():match("^%s*(.-)%s*$")
-                if Library.UI.Faded or not searchOpen then close(); return end
+                if Library.UI.Faded then close(); return end
+                if not searchOpen then
+                    if UserInputService:GetFocusedTextBox() ~= search then close(); return end
+                    searchOpen = true
+                end
                 table.clear(matches)
                 for _, entry in ipairs(buttons) do entry.button.Visible = false end
                 results.Size = UDim2.fromOffset(300, 56)
@@ -5656,19 +5683,13 @@ do -- Library
                 Parent = TabActive
             })
             --
-            local iconBacking = Library:CreateObject("Frame", {
-                Name = "TabIconBacking", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.fromOffset(68, 60), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(51, 35, 67),
-                BackgroundTransparency = 0.3, ZIndex = 2, Parent = TabActive,
-            })
-            Library:CreateObject("UICorner", {CornerRadius = UDim.new(0, 4), Parent = iconBacking})
             local Icon = Library:CreateObject("ImageLabel", {
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 Name = "Button",
                 Image = Options.Icon,
                 BackgroundTransparency = 1,
                 AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.fromOffset(68, 60), ScaleType = Enum.ScaleType.Fit,
+                Size = UDim2.fromOffset(73, 63), ScaleType = Enum.ScaleType.Fit,
                 ImageColor3 = Color3.fromRGB(255, 255, 255),
                 BorderSizePixel = 0,
                 ZIndex = 3,
@@ -9751,7 +9772,7 @@ local function installBulletHook()
                     local oldCFrame = aimPart.CFrame
                     local redirected = pcall(function()
                         local origin = manager.origin or aimPart.Position
-                        if manager.origin and manager.aimOriginMode == "Tomboy" then
+                        if manager.origin and (manager.aimOriginMode == "V1" or manager.aimOriginMode == "Tomboy") then
                             aimPart.CFrame = CFrame.new(aimPart.Position, aimPart.Position + (target.Position - origin))
                         else
                             aimPart.CFrame = CFrame.new(origin, target.Position)
@@ -9847,7 +9868,7 @@ targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manip
     if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
 end})
 targetingSection:Label({Message = "Manipulation requires silent aim"})
-targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"Tomboy", "Pin.Reta"}, Default = "Tomboy", Callback = function(v) manipulation.method = v end})
+targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"V1", "V2"}, Default = "V1", Callback = function(v) manipulation.method = v end})
 targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v) manipulation.distance = v; manipulation.origin = nil; manipulation.cursor = 1 end})
 targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
 -- Tomboy's wider, target-sorted offset search with cached-origin validation.
@@ -10744,7 +10765,7 @@ do
             if generation == mines.generation then Library:Notify({Message = string.format("Landmine touch attempts: %d (server result unknown)", attempted), Delay = 5}) end
         end)
     end
-    local section = Misc:Section({Name = "Landmine utility", Side = "Right", Fill = true})
+    local section = Misc:Section({Name = "Landmine utility", Side = "Left", Fill = true})
     section:Dropdown({Name = "Detonation mode", Flag = "landmine_mode", Content = {"One", "All"}, Default = "One", Callback = function(v) mines.mode = v end})
     section:Button({Name = "Attempt landmine touches", Confirmation = true, Callback = mines.run})
     section:Button({Name = "Cancel landmine touches", Callback = function() if mines.busy then mines.generation += 1 end end})
@@ -11210,7 +11231,7 @@ end, "Project Delta movement")
 -- Signals are heuristics, not evidence that a player is staff or cheating.
 local detectors = {stream = false, mods = false, suspicious = false, lastScan = 0, lastStream = 0}
 local detectorAlerts, streamRequests, pendingDetectorAlerts = {}, {}, {}
-local detectorSection = Misc:Section({Name = "Streaming and detectors", Side = "Right", Fill = true})
+local detectorSection = Settings:Section({Name = "Streaming and detectors", Side = "Left", Fill = true})
 detectorSection:Toggle({Name = "Request streamed players", Flag = "force_render", Callback = function(v) detectors.stream = v end})
 detectorSection:Toggle({Name = "Staff signals (unverified)", Flag = "mod_detector", Callback = function(v) detectors.mods = v end})
 detectorSection:Toggle({Name = "Suspicious statistics", Flag = "cheat_detector", Callback = function(v) detectors.suspicious = v end})
@@ -11831,13 +11852,7 @@ end
 -- Backtrack world categories and Pin.Reta corpse-specific settings.
 do
     local section = Visuals:Section({Name = "World ESP", Side = "Right", Fill = true})
-    section = state.organizeSection(Visuals, section, {
-        {name = "Corpse ESP", side = "Right", patterns = {"corpse"}},
-        {name = "Dropped item ESP", side = "Right", patterns = {"world_esp_item", "_item", "dropped item"}},
-        {name = "Vehicle ESP", side = "Right", patterns = {"vehicle"}},
-        {name = "Exit ESP", side = "Right", patterns = {"exit"}},
-        {name = "Helicopter ESP", side = "Right", patterns = {"heli"}},
-    })
+    section = state.organizeSection(Visuals, section, {})
     local styles = {
         corpse = {enabled = false, name = true, distance = false, outline = false, color = Color3.fromRGB(0, 255, 0), opacity = 1},
         item = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
@@ -12941,11 +12956,8 @@ local function restoreHitSounds(category)
     end
 end
 if Library then Library.OVXStage = "audio" end
-local hitFeedback = Settings:Section({Name = "Hit sounds", Side = "Right", Fill = true})
-hitFeedback = state.organizeSection(Settings, hitFeedback, {
-    {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume", "hitmarker_volume"}},
-    {name = "Hit feedback", side = "Right", tab = Combat, patterns = {"hitlogs", "hitmarker", "hit_marker", "hit_stars", "hit_vfx", "hit_impact", "hit particle", "hit impact", "hit stars"}},
-})
+local hitFeedback = Settings:Section({Name = "Audio and hit feedback", Side = "Right", Fill = true})
+hitFeedback = state.organizeSection(Settings, hitFeedback, {})
 hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
 hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
@@ -13949,7 +13961,7 @@ do
             end
         end)
     end
-    local section = Misc:Section({Name = "Inventory sorting", Side = "Right", Fill = true})
+    local section = Misc:Section({Name = "Inventory sorting", Side = "Left", Fill = true})
     section:Label({Message = "Moves items through the game remote; stops on unconfirmed changes"})
     section:Button({Name = "Sort inventory", Confirmation = true, Callback = function() sorter.run("Inventory") end})
     section:Button({Name = "Sort vault", Confirmation = true, Callback = function() sorter.run("Vault") end})
@@ -13958,9 +13970,7 @@ end
 
 if Library then Library.OVXStage = "inventory" end
 local inventorySection = Visuals:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
-inventorySection = state.organizeSection(Visuals, inventorySection, {
-    {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
-})
+inventorySection = state.organizeSection(Visuals, inventorySection, {})
 inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
 inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
 inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
@@ -14079,7 +14089,7 @@ inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max
 inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
 inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) state.inventoryScale = v end})
 inventorySection:Slider({Name = "Item spacing", Flag = "inventory_spacing", Min = 0.5, Max = 2, Decimal = 0.1, Default = 1, Callback = function(v) state.inventorySpacing = v end})
-inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 100, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
+inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 20, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
 inventorySection:Label({Message = "Only replicated inventory is visible"})
 -- Shared Gamesense-style HUD panels. Contents are scrollable and can be moved
 -- without changing the main menu; only replicated information is shown.
@@ -14122,7 +14132,8 @@ local function createHudPanel(title, x, y, onMove)
     Library:Connection(UserInputService.InputChanged, function(input)
         if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
             local delta = input.Position - start
-            onMove(math.max(0, math.floor(origin.X + delta.X)), math.max(0, math.floor(origin.Y + delta.Y)))
+            local x, y = math.max(0, math.floor(origin.X + delta.X)), math.max(0, math.floor(origin.Y + delta.Y))
+            if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
         end
     end, title .. " drag")
     Library:Connection(UserInputService.InputEnded, function(input)
@@ -14138,6 +14149,17 @@ do
     local section = Visuals:Section({Name = "Look indicator", Side = "Right", Fill = true})
     look.panel, look.header, look.text = createHudPanel("Players facing you", look.x, look.y, function(x, y) look.x, look.y = x, y end)
     look.panel.Size = UDim2.fromOffset(290, 145)
+    pcall(function()
+        look.panel.BackgroundTransparency = 1
+        local inner = look.header.Parent
+        inner.BackgroundTransparency = 1; inner.BorderSizePixel = 0
+        local accent = inner:FindFirstChild("PanelAccent"); if accent then accent.Visible = false end
+        local logo = look.header:FindFirstChild("OVXLogo"); if logo then logo.Visible = false end
+        look.header.Text = ""; look.header.Size = UDim2.new(1, -12, 1, -8)
+        look.text.Parent.Position = UDim2.fromOffset(6, 4)
+        look.text.Parent.Size = UDim2.new(1, -12, 1, -8)
+        look.text.Parent.ScrollBarThickness = 0
+    end)
     look.text.TextStrokeTransparency = 0
     function look.measure(localPos, otherPos, facing)
         local difference = localPos - otherPos
@@ -14188,7 +14210,7 @@ do
     end, "look direction indicator")
 end
 
-local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) if state.inventoryDrag ~= false then state.inventoryX, state.inventoryY = x, y end end)
+local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) if state.inventoryDrag == false then return false end; state.inventoryX, state.inventoryY = x, y end)
 -- Optional Pin.Reta appearance controls retain the Gamesense theme by default.
 do
     local appearance = {custom = false, background = Color3.fromRGB(27, 27, 27), border = Color3.fromRGB(55, 55, 55), accent = Library.Theme.Default.Accent, glow = Library.Theme.Default.Accent, intensity = 0}
@@ -14215,23 +14237,33 @@ end
 
 state.inventoryScaleObject = Instance.new("UIScale")
 state.inventoryScaleObject.Scale, state.inventoryScaleObject.Parent = state.inventoryScale, inventoryPanel
-local inventoryLayout = Instance.new("UIListLayout")
-inventoryLayout.SortOrder, inventoryLayout.Padding, inventoryLayout.Parent = Enum.SortOrder.LayoutOrder, UDim.new(0, 3), inventoryScroll
+state.inventoryColumns, state.inventoryRows = 6, 4
+inventorySection:Slider({Name = "Icons per row", Flag = "inventory_columns", Min = 2, Max = 8, Default = 6, Callback = function(v) state.inventoryColumns = v end})
+inventorySection:Slider({Name = "Maximum icon rows", Flag = "inventory_rows", Min = 1, Max = 6, Default = 4, Callback = function(v) state.inventoryRows = v end})
+local inventoryLayout = Instance.new("UIGridLayout")
+inventoryLayout.SortOrder, inventoryLayout.CellSize, inventoryLayout.CellPadding, inventoryLayout.Parent = Enum.SortOrder.LayoutOrder, UDim2.fromOffset(40, 40), UDim2.fromOffset(3, 3), inventoryScroll
+inventoryScroll.AutomaticCanvasSize, inventoryScroll.ScrollingEnabled, inventoryScroll.ScrollBarThickness = Enum.AutomaticSize.None, false, 0
+inventoryText.Parent = inventoryScroll.Parent
+inventoryText.Position = UDim2.fromOffset(8, 31)
 local inventoryRows = {}
 local function renderInventoryRows(items, message)
     inventoryText.Visible, inventoryText.LayoutOrder = #items == 0, 0
     inventoryText.Text = message or ""
-    for index, item in ipairs(items) do
+    local shown = 0
+    for _, item in ipairs(items) do
+        if item.role ~= "section" and shown < state.inventoryColumns * state.inventoryRows then
+        shown += 1
+        local index = shown
         local row = inventoryRows[index]
         if not row then
             local frame = Instance.new("Frame")
-            frame.Size, frame.BackgroundColor3, frame.BorderColor3 = UDim2.new(1, -5, 0, 38), Color3.fromRGB(35, 35, 35), Color3.fromRGB(55, 55, 55)
+            frame.Size, frame.BackgroundColor3, frame.BorderColor3 = UDim2.fromOffset(40, 40), Color3.fromRGB(35, 35, 35), Color3.fromRGB(55, 55, 55)
             frame.ZIndex, frame.Parent = 103, inventoryScroll
             local icon = Instance.new("ImageLabel")
             icon.Size, icon.Position, icon.BackgroundTransparency = UDim2.fromOffset(32, 32), UDim2.fromOffset(3, 3), 1
             icon.ScaleType, icon.ZIndex, icon.Parent = Enum.ScaleType.Fit, 104, frame
             local label = Instance.new("TextLabel")
-            label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(40, 0), UDim2.new(1, -44, 1, 0), 1
+            label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(2, 2), UDim2.new(1, -4, 1, -4), 1
             label.FontFace, label.TextSize, label.TextColor3 = Library.UI.NewFont, 13, Color3.fromRGB(220, 220, 220)
             label.TextXAlignment, label.TextTruncate, label.ZIndex, label.Parent = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 104, frame
             label.RichText = true
@@ -14240,10 +14272,13 @@ local function renderInventoryRows(items, message)
         end
         row.frame.LayoutOrder, row.frame.Visible = index, true
         local colors = state.inventoryFilters
-        row.label.Text, row.icon.Image = colors.renderText(item), item.icon or ""
+        row.icon.Image = item.icon or ""
+        row.label.Visible = row.icon.Image == ""
+        row.label.Text = colors.renderText(item)
         row.label.TextColor3 = item.role == "section" and colors.sectionColor or (item.role == "attachment" and colors.attachmentColor or colors.itemColor)
+        end
     end
-    for index = #items + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
+    for index = shown + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
 end
 
 -- Pin.Reta targets the current aim target, falling back to the closest
@@ -14275,7 +14310,9 @@ Library:Connection(RunService.Heartbeat, function()
     lastInventoryUpdate = os.clock()
     inventoryPanel.Position = UDim2.fromOffset(state.inventoryX, state.inventoryY)
     state.inventoryScaleObject.Scale = state.inventoryScale
-    inventoryLayout.Padding = UDim.new(0, 3 * state.inventorySpacing)
+    inventoryLayout.CellPadding = UDim2.fromOffset(3 * state.inventorySpacing, 3 * state.inventorySpacing)
+    inventoryLayout.FillDirectionMaxCells = state.inventoryColumns
+    inventoryPanel.Size = UDim2.fromOffset(16 + state.inventoryColumns * (40 + 3 * state.inventorySpacing), 38 + state.inventoryRows * (40 + 3 * state.inventorySpacing))
     local camera = Workspace.CurrentCamera
     if not camera then inventoryHeader.Text = "Inventory"; renderInventoryRows({}, "Waiting for camera"); return end
     local character, player
@@ -14884,7 +14921,7 @@ end)()
         bunnyhop = {"bunnyhop_"}, move_jump_height = {"move_jump_value"}, move_gravity = {"move_gravity_"}, move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
         transform_position = {"transform_x", "transform_y", "transform_z"}, transform_rotation = {"transform_pitch", "transform_yaw", "transform_roll", "transform_spin_"},
         freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_", "walk_speed"},
-        aim_manipulation = {"manipulation_"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
+        aim_manipulation = {"manipulation_", "aim_manipulation_", "trigger_manipulation"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
         aa_enabled = {"aa_"}, auto_shoot = {"auto_shoot_"}, triggerbot = {"triggerbot_"},
         module_autoshoot = {"module_"}, packet_autoshoot = {"packet_"}, tpkill = {"tpkill_"},
         gun_double_tap = {"gun_double_tap_"}, pickup_aura = {"pickup_aura_"},
@@ -14914,7 +14951,10 @@ end)()
                     end
                     local style = worldStyles[flag]
                     if style and childFlag:sub(1, 6) == "world_" and childFlag:sub(-#style - 1) == "_" .. style then matches = true end
-                    if matches and not child.OVXOwner then
+                    local owner
+                    if childFlag:match("^aim_manipulation_") or childFlag == "trigger_manipulation" or childFlag:match("^manipulation_") then owner = "aim_manipulation"
+                    end
+                    if matches and (not owner or owner == flag) and not child.OVXOwner then
                         child.OVXOwner = flag
                         table.insert(group.children, child)
                         child:SetVisible(false)
@@ -14934,7 +14974,9 @@ end)()
         ["Player ESP"] = {"General", "Style"},
         ["Movement"] = {"Movement", "Jump"},
         ["Weapon settings"] = {"Weapons", "Springs"},
-        ["Inventory viewer"] = {"Contents", "Appearance"},
+        ["Inventory viewer"] = {"Contents", "Appearance", "Finder"},
+        ["World ESP"] = {"General", "Corpses", "Items", "Vehicles", "Exits", "Helicopters"},
+        ["Audio and hit feedback"] = {"Hit audio", "Gun audio", "Feedback"},
         ["Crosshair and camera"] = {"Crosshair", "Motion"},
     }
     local function classify(section, flag)
@@ -14947,7 +14989,18 @@ end)()
             if flag:match("^bunnyhop") or flag:match("^long_jump") or flag:match("^move_jump") then return 2 end
         elseif section == "Weapon settings" then
             if flag:match("^gun_spring") or flag == "gun_no_recoil" or flag == "gun_no_bob" or flag == "gun_no_obstruction" then return 2 end
+        elseif section == "World ESP" then
+            if flag == "world_esp_master" or flag == "world_esp_range" then return 0 end
+            if flag == "corpse_esp" or flag:find("corpse", 1, true) then return 2 end
+            if flag == "world_esp_item" or flag:match("_item$") then return 3 end
+            if flag == "world_esp_vehicle" or flag:match("_vehicle$") then return 4 end
+            if flag == "world_esp_exit" or flag:match("_exit$") then return 5 end
+            if flag == "world_esp_heli" or flag:match("_heli$") then return 6 end
+        elseif section == "Audio and hit feedback" then
+            if flag:match("^gunsound_") or flag == "hitmarker_volume" then return 2 end
+            if flag:match("^hitmarker") or flag:match("^hit_marker") or flag:match("^hitlogs") or flag:match("^hit_") then return 3 end
         elseif section == "Inventory viewer" then
+            if flag:match("^finder_") then return 3 end
             if flag == "inventory_view" then return 0 end
             if flag:match("^inventory_color") or flag:match("^inventory_scale") or flag:match("^inventory_spacing") or flag:match("^inventory_[xy]$") or flag:match("^inventory_drag") or flag:match("^inventory_custom") or flag:match("^inventory_.*color") then return 2 end
         elseif section == "Crosshair and camera" then
@@ -14965,16 +15018,17 @@ end)()
         if names then
             local page = {selected = 1, controls = {}, buttons = {}}
             info.page = page
+            local columns = math.min(3, #names)
             local bar = Library:CreateObject("Frame", {
-                Name = "SectionPages", LayoutOrder = -100, Size = UDim2.new(1, 0, 0, 24),
+                Name = "SectionPages", LayoutOrder = -100, Size = UDim2.new(1, 0, 0, 24 * math.ceil(#names / columns)),
                 BackgroundColor3 = Color3.fromRGB(25, 20, 34), BorderSizePixel = 0, ZIndex = 4, Parent = holder,
             })
             for index, name in ipairs(names) do
                 local button = Library:CreateObject("TextButton", {
-                    Name = "SectionPage", Position = UDim2.new((index - 1) / #names, 0, 0, 0),
-                    Size = UDim2.new(1 / #names, -1, 1, 0), BackgroundColor3 = Color3.fromRGB(45, 32, 59),
+                    Name = "SectionPage", Position = UDim2.new(((index - 1) % columns) / columns, 0, 0, math.floor((index - 1) / columns) * 24),
+                    Size = UDim2.new(1 / columns, -1, 0, 24), BackgroundColor3 = Color3.fromRGB(45, 32, 59),
                     BorderSizePixel = 0, TextColor3 = Color3.fromRGB(220, 207, 235),
-                    Text = name, TextSize = 12, Font = Enum.Font.Code, ZIndex = 5, Parent = bar,
+                    Text = name, TextSize = #names > 3 and 10 or 12, Font = Enum.Font.Code, ZIndex = 5, Parent = bar,
                 })
                 page.buttons[index] = button
                 Library:Connection(button.MouseButton1Click, function() if not Library.UI.Faded then info.selectPage(index) end end, "section page")
@@ -14982,6 +15036,7 @@ end)()
             for _, control in ipairs(Library.OVXControls or {}) do
                 if control.OVXRow and control.OVXRow.Parent == holder then
                     control.OVXPage = classify(info.name, type(control.OVXFlag) == "string" and control.OVXFlag or "")
+                    if info.name == "Inventory viewer" and tostring(control.GetName and control:GetName() or ""):lower():find("finder", 1, true) then control.OVXPage = 3 end
                     control.OVXPageState = page
                     table.insert(page.controls, control)
                 end
