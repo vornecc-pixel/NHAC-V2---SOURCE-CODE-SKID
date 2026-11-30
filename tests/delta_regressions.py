@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'gamesense_combined.lua').read_text()
+SOURCE = (ROOT / os.environ.get('DELTA_SOURCE', 'gamesense_combined.lua')).read_text()
 LUAU = os.environ.get('LUAU') or shutil.which('luau')
 if not LUAU:
     raise SystemExit('Set LUAU to a Luau interpreter executable')

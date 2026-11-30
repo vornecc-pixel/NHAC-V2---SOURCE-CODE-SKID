@@ -810,3 +810,33 @@ asset availability are unverified. Regression mocks cover preset switching,
 external changes, created/replaced skies and cloud restoration, but are not a
 live visual test. The presets are options within one feature, not ten separate
 mechanics; this work does not meet the 20-feature target or complete parity.
+
+## Experimental OverTonight v2 UI build
+
+The supplied `UI.txt` is staged as `ui/overtonight_v2.lua`, excluding its demo.
+`scripts/build_overtonight_test.py` embeds it and `ui/compat.lua` into the
+standalone `gamesense_overtonight_test.lua`. The original `gamesense_combined.lua`
+remains unchanged as a fallback. The experimental build uses the new menu for
+the existing tabs and organized sections; the legacy UI core remains hidden as
+the host for the existing HUD, watermark, notifications and cleanup. Those
+legacy overlays are not fully restyled to the new UI. Menu visibility is bridged
+to the gameplay input guard, and the menu key and unload are bridged as well.
+
+The adapter maps existing flags, controls, callbacks, dynamic lists and the old
+config format. Dropdown popups are height-bounded and scrollable; popup placement
+is constrained to the viewport; search is debounced; executor UI parenting uses
+`gethui` when available. Animation and glow are off by default, and disabled
+animations skip Tween creation. Menu scale, compact layout, animation and glow
+are exposed in Settings. These changes are not measured FPS improvements. Menu
+tween style, direction and speed controls belong to the legacy core and do not
+control the new library's animation; its Animated menu toggle controls that.
+
+Luau compilation, adapter mocks, static literal-flag comparison and the existing
+regressions against both builds pass. They do not instantiate the real Roblox UI
+or establish Real 3.2.2 compatibility, visual correctness, all callbacks, menu
+input, saved configuration round trips, or gameplay. In particular, the adapter's
+text boxes apply callbacks on focus loss rather than each keystroke; the new
+library's list is represented as a dropdown. Test menu navigation, resizing,
+search, keybinds, color pickers, dynamic player/item lists, save/load, unload and
+combat interactions in-game before using this experimental build. There is no
+claim of complete organization, full parity, or performance targets.

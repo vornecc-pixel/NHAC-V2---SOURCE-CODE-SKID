@@ -1,0 +1,16018 @@
+if Library and Library.Unload then
+    Library:Unload()
+end
+--
+local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Stats = game:GetService("Stats")
+local GuiService = game:GetService("GuiService")
+--
+local Client = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera or Workspace:FindFirstChildWhichIsA("Camera")
+local cameraDeadline = os.clock() + 15
+while not Camera and os.clock() < cameraDeadline do task.wait(0.1); Camera = Workspace.CurrentCamera or Workspace:FindFirstChildWhichIsA("Camera") end
+if not Camera then error("[gamesense] No camera is available; wait for the game to load and rerun") end
+local Viewport = Camera.ViewportSize
+-- Backtrack-inspired startup: a temporary dimmed, blurred screen and centered
+-- brand. Stages describe actual initialization, not a claimed AC bypass.
+do
+    local env = getgenv()
+    local previous = env.__OvertonightIntro
+    if type(previous) == "table" and previous.destroy then pcall(previous.destroy) end
+    local screen, blur
+    local ok, err = pcall(function()
+        screen = Instance.new("ScreenGui")
+        screen.Name, screen.IgnoreGuiInset, screen.ResetOnSpawn = "OvertonightIntro", true, false
+        screen.DisplayOrder, screen.Parent = 10000, gethui()
+        local shade = Instance.new("Frame")
+        shade.Size, shade.BackgroundColor3, shade.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 1
+        shade.BorderSizePixel, shade.Active, shade.Parent = 0, false, screen
+        local card = Instance.new("Frame")
+        card.AnchorPoint, card.Position, card.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(350, 116)
+        card.BackgroundColor3, card.BorderColor3, card.Parent = Color3.fromRGB(18, 18, 18), Color3.fromRGB(65, 65, 65), shade
+        local accent = Instance.new("Frame")
+        accent.Size, accent.Position, accent.BorderSizePixel, accent.Parent = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0, card
+        accent.BackgroundColor3 = Color3.fromRGB(153, 196, 39)
+        local title = Instance.new("TextLabel")
+        title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 14), 1
+        title.Font, title.Text, title.TextSize, title.TextColor3 = Enum.Font.GothamBold, "OVERTONIGHT", 22, Color3.fromRGB(235, 235, 235)
+        title.Parent = card
+        local status = Instance.new("TextLabel")
+        status.Size, status.Position, status.BackgroundTransparency = UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 49), 1
+        status.Font, status.Text, status.TextSize, status.TextColor3 = Enum.Font.SourceSans, "Preparing interface...", 14, Color3.fromRGB(190, 190, 190)
+        status.Parent = card
+        local track = Instance.new("Frame")
+        track.Size, track.Position, track.BorderSizePixel = UDim2.new(1, -40, 0, 6), UDim2.fromOffset(20, 85), 0
+        track.BackgroundColor3, track.Parent = Color3.fromRGB(40, 40, 40), card
+        local fill = Instance.new("Frame")
+        fill.Size, fill.BorderSizePixel, fill.BackgroundColor3, fill.Parent = UDim2.fromScale(0, 1), 0, Color3.fromRGB(153, 196, 39), track
+        pcall(function()
+            blur = Instance.new("BlurEffect")
+            blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
+        end)
+        local intro = {alive = true, started = os.clock()}
+        function intro.destroy()
+            if not intro.alive then return end
+            intro.alive = false
+            pcall(function() screen:Destroy() end)
+            pcall(function() blur:Destroy() end)
+            if env.__OvertonightIntro == intro then env.__OvertonightIntro = nil end
+        end
+        function intro.stage(message, progress)
+            if not intro.alive then return end
+            status.Text = message
+            TweenService:Create(fill, TweenInfo.new(0.25), {Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)}):Play()
+        end
+        function intro.finish()
+            if not intro.alive then return end
+            intro.stage("Ready", 1)
+            task.delay(math.max(0.6, 2 - (os.clock() - intro.started)), function()
+                if not intro.alive then return end
+                pcall(function()
+                    TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+                    if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 0}):Play() end) end
+                    TweenService:Create(card, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+                    TweenService:Create(title, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+                    TweenService:Create(status, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+                end)
+                task.delay(0.45, intro.destroy)
+            end)
+        end
+        env.__OvertonightIntro = intro
+        TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 0.4}):Play()
+        if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 18}):Play() end) end
+        intro.stage("Preparing interface...", 0.1)
+        -- A failed or interrupted initialization cannot leave a permanent blur.
+        task.delay(60, intro.destroy)
+    end)
+    if not ok then
+        if env.__OvertonightIntro and env.__OvertonightIntro.destroy then pcall(env.__OvertonightIntro.destroy) end
+        if screen then pcall(function() screen:Destroy() end) end
+        if blur then pcall(function() blur:Destroy() end) end
+        warn("[Overtonight] Startup screen unavailable: " .. tostring(err))
+    else task.wait(0.15) end
+end
+--
+do -- Folders
+    if not isfolder("gamesense") then
+        makefolder("gamesense")
+    end
+    --
+    if not isfolder("gamesense/Configs") then
+        makefolder("gamesense/Configs")
+    end
+end
+--
+do -- Library
+    getgenv().Library = {
+        Connections = {},
+        Popups = {},
+        Errors = {},
+        Tweens = {},
+        Objects = {},
+        Sections = {},
+        ThemeSections = {},
+        Flags = {},
+        UnnamedFlags = 0,
+        Build = "Beta",
+        UID = "1",
+        UnsafeMode = false,
+        InitTime = os.clock(),
+        Folder = "gamesense",
+        ConfigFolder = "gamesense/Configs",
+        UI = {
+            Name = "gamesense",
+            CloseBind = Enum.KeyCode.Insert,
+            SectionResizeIncrements = 1,
+            WatermarkRefreshRate = 1,
+            MainUI = nil,
+            Initialized = false,
+            Faded = false,
+            LastCopiedColor = nil,
+            TabIndex = 0,
+            Viewing = false,
+            CurrentSelectedColorPicker = nil,
+            CurrentSelectedColorPickerExtra = nil,
+            CurrentSelectedKeybindMode = nil,
+            TotalColorPickers = 0,
+            TotalKeybindModes = 0,
+            WatermarkPosition = "Top Right",
+            SectionZIndex = 100,
+            Resizing = false,
+            DropdownZIndex = 1,
+            OpenColorFrames = 0,
+            ScreenGUI = nil,
+            TweenSpeed = 0.15,
+            NewFont = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            FontSize = 13,
+            DraggingGui = nil,
+            Notifications = {TopLeft = {}, Middle = {}},
+            Keys = {
+                [Enum.KeyCode.LeftShift] = "LSHF",
+                [Enum.KeyCode.RightShift] = "RSHF",
+                [Enum.KeyCode.LeftControl] = "LCTR",
+                [Enum.KeyCode.RightControl] = "RCTR",
+                [Enum.KeyCode.LeftAlt] = "LALT",
+                [Enum.KeyCode.RightAlt] = "RALT",
+                [Enum.KeyCode.CapsLock] = "CAPS",
+                [Enum.KeyCode.Space] = "SPCE",
+                [Enum.KeyCode.One] = "ONE",
+                [Enum.KeyCode.Two] = "TWO",
+                [Enum.KeyCode.Three] = "THREE",
+                [Enum.KeyCode.Four] = "FOUR",
+                [Enum.KeyCode.Five] = "FIVE",
+                [Enum.KeyCode.Six] = "SIX",
+                [Enum.KeyCode.Seven] = "SEVEN",
+                [Enum.KeyCode.Eight] = "EIGHT",
+                [Enum.KeyCode.Nine] = "NINE",
+                [Enum.KeyCode.Zero] = "ZERO",
+                [Enum.KeyCode.KeypadOne] = "NUM1",
+                [Enum.KeyCode.KeypadTwo] = "NUM2",
+                [Enum.KeyCode.KeypadThree] = "NUM3",
+                [Enum.KeyCode.KeypadFour] = "NUM4",
+                [Enum.KeyCode.KeypadFive] = "NUM5",
+                [Enum.KeyCode.KeypadSix] = "NUM6",
+                [Enum.KeyCode.KeypadSeven] = "NUM7",
+                [Enum.KeyCode.KeypadEight] = "NUM8",
+                [Enum.KeyCode.KeypadNine] = "NUM9",
+                [Enum.KeyCode.KeypadZero] = "NUM0",
+                [Enum.KeyCode.Insert] = "INS",
+                [Enum.KeyCode.Minus] = "-",
+                [Enum.KeyCode.Equals] = "=",
+                [Enum.KeyCode.Tilde] = "~",
+                [Enum.KeyCode.LeftBracket] = "[",
+                [Enum.KeyCode.RightBracket] = "]",
+                [Enum.KeyCode.RightParenthesis] = ")",
+                [Enum.KeyCode.LeftParenthesis] = "(",
+                [Enum.KeyCode.Semicolon] = ",",
+                [Enum.KeyCode.Quote] = "'",
+                [Enum.KeyCode.BackSlash] = "\\",
+                [Enum.KeyCode.Comma] = ",",
+                [Enum.KeyCode.Period] = ".",
+                [Enum.KeyCode.Slash] = "/",
+                [Enum.KeyCode.Asterisk] = "*",
+                [Enum.KeyCode.Plus] = "+",
+                [Enum.KeyCode.Period] = ".",
+                [Enum.KeyCode.Backquote] = "`",
+                [Enum.UserInputType.MouseButton1] = "M1",
+                [Enum.UserInputType.MouseButton2] = "M2",
+                [Enum.UserInputType.MouseButton3] = "M3"
+            },
+        },
+        Theme = {
+            Objects = {},
+            Default = {
+                Accent = Color3.fromRGB(153, 196, 39),
+                SecondAccent = Color3.fromRGB(124, 158, 32),
+                TextColor = Color3.fromRGB(205, 205, 205),
+                Risky = Color3.fromRGB(165, 165, 120),
+            }
+        }
+    }
+    --
+    function Library:Validate(Defaults, Options)
+        for Index, Value in Defaults do
+            if Options[Index] == nil then
+                Options[Index] = Value
+            end
+        end
+        --
+        return Options
+    end
+    --
+    function Library:Connection(Signal, Func, Name, Table)
+        Name = Name or "Unknown"
+        Table = Table or Library.Connections
+        -- A temporary missing character/camera must not permanently disconnect
+        -- an entire feature. Back off persistent errors instead of spamming.
+        local retryAt, failures = 0, 0
+        local Connection = Signal:Connect(function(...)
+            if os.clock() < retryAt then return end
+            local Args = table.pack(...)
+            local Success, Message = pcall(function() coroutine.wrap(Func)(table.unpack(Args, 1, Args.n)) end)
+            if Success then
+                retryAt, failures = 0, 0
+                return
+            end
+            failures += 1
+            retryAt = os.clock() + math.min(0.25 * 2 ^ math.min(failures - 1, 6), 10)
+            local key = tostring(Name) .. ": " .. tostring(Message)
+            if not Library.Errors[key] then
+                Library.Errors[key] = true
+                warn(("[gamesense] %s: %s (retrying)"):format(Name, tostring(Message)))
+                if Library.Notify then pcall(function() Library:Notify({Message = "Error in " .. Name .. "; retrying. See console.", Delay = 6}) end) end
+            end
+        end)
+        if Connection and Table then table.insert(Table, Connection) end
+        return Connection
+    end
+    --
+    function Library:TweenObject(Object, Info, Goal, Callback)
+        if not Object then return end
+        --
+        if Library.UI.TweenStyle or Library.UI.TweenDirection then
+            Info = TweenInfo.new(Info.Time, Library.UI.TweenStyle or Info.EasingStyle, Library.UI.TweenDirection or Info.EasingDirection, Info.RepeatCount, Info.Reverses, Info.DelayTime)
+        end
+        local Tween = TweenService:Create(Object, Info, Goal)
+        --
+        Library:Connection(Tween.Completed, Callback or function() end)
+        --
+        Tween:Play()
+        --
+        Library.Tweens[#Library.Tweens + 1] = Tween
+    end
+    --
+    function Library:NewFlag()
+        Library.UnnamedFlags += 1
+        --
+        return ("UnknownFlag%s"):format(tostring(Library.UnnamedFlags))
+    end
+    --
+    function Library:ClampString(String, MaxWidth)
+        local Clamped = String
+        --
+        local TextLabel = Library:CreateObject("TextLabel", {
+            FontFace = Library.UI.NewFont,
+            TextStrokeTransparency = 0,
+            Text = String,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextScaled = false,
+            TextWrapped = false,
+            Visible = false,
+            TextSize = Library.UI.FontSize,
+            Parent = Client.PlayerGui
+        })
+        --
+        if TextLabel.TextBounds.X <= MaxWidth then
+            TextLabel:Destroy()
+            --
+            return String
+        end
+        --
+        while TextLabel.TextBounds.X > MaxWidth and #Clamped > 0 do
+            Clamped = Clamped:sub(1, #Clamped - 1)
+            --
+            TextLabel.Text = Clamped .. "..."
+            --
+            task.wait()
+        end
+        --
+        TextLabel:Destroy()
+        --
+        return Clamped .. "..."
+    end
+    --
+    function Library:GetConfig()
+        local Config = {}
+        for Index, Value in Library.Flags do
+            if Value.Get and Index ~= "config_name" and Index ~= "config_selection" and Index ~= "tpkill" and not string.find(Index, "_Status") then
+                local ok, current = pcall(function() return Value:Get() end)
+                if ok and current ~= nil then
+                    if typeof(current) == "table" and current.Color and current.Transparency ~= nil then
+                        local h, sat, v = current.Color:ToHSV()
+                        Config[Index] = {h, sat, v, current.Transparency}
+                    else Config[Index] = current end
+                end
+            end
+        end
+        return HttpService:JSONEncode(Config)
+    end
+    --
+    function Library:LoadConfig(encoded)
+        local Config = HttpService:JSONDecode(encoded)
+        if type(Config) ~= "table" then error("Invalid config data") end
+        local keys, toggles, errors = {}, {}, {}
+        for index in pairs(Config) do
+            local control = Library.Flags[index]
+            if control and control.Set and index ~= "config_name" and index ~= "config_selection" and index ~= "tpkill" then
+                table.insert(control.ConfigType == "toggle" and toggles or keys, index)
+            end
+        end
+        table.sort(keys); table.sort(toggles)
+        for _, group in ipairs({keys, toggles}) do
+            for _, index in ipairs(group) do
+                local ok, err = pcall(function() Library.Flags[index]:Set(Config[index]) end)
+                if not ok then table.insert(errors, index .. ": " .. tostring(err)) end
+            end
+        end
+        if #errors > 0 then
+            warn("[gamesense] Some config values could not be loaded: " .. table.concat(errors, "; "))
+            if Library.Notify then Library:Notify({Message = "Some config values could not be loaded; see console.", Delay = 6}) end
+        end
+    end
+    --
+    function Library:SectionDragging(Frame)
+        local MousePosition = UserInputService:GetMouseLocation()
+        local Position = Frame.AbsolutePosition
+        local Size = Frame.AbsoluteSize
+        --
+        local InsideX = MousePosition.X >= Position.X and MousePosition.X <= Position.X + Size.X
+        local InsideY = MousePosition.Y >= Position.Y and MousePosition.Y <= Position.Y + Size.Y
+        --
+        return InsideX and InsideY
+    end
+    --
+    function Library:CreateObject(Type, Properties, Hidden)
+        local Hidden = Hidden or false
+        local Object = Instance.new(Type)
+        --
+        for Index, Value in Properties do
+            if (not RunService:IsStudio()) and Index == "Name" and not string.match(Value, "%d") then
+                Value = "\0"
+            end
+            --
+            if Index == "TextStrokeTransparency" and Value == 0 then
+                local Stroke = Instance.new("UIStroke")
+                --
+                Stroke.Parent = Object
+                Stroke.LineJoinMode = Enum.LineJoinMode.Miter
+                --
+                Library.Objects[Stroke] = {Stroke, {Parent = Object, LineJoinMode = Enum.LineJoinMode.Miter}, Hidden}
+            else
+                Object[Index] = Value
+            end
+        end
+        --
+        Library.Objects[Object] = {Object, Properties, Hidden}
+        --
+        return Object
+    end
+    --
+    function Library:AddTheme(Object, Properties)
+        for Index, Value in Properties do
+            Library.Theme.Objects[Object] = Library.Theme.Objects[Object] or {}
+            Library.Theme.Objects[Object][Index] = Value
+        end
+    end
+    --
+    function Library:GetTableIndexes(Table, Custom)
+        local Table2 = {}
+        --
+        for Index, Value in Table do
+            Table2[Custom and Value[1] or #Table2 + 1] = Index
+        end
+        --
+        return Table2
+    end
+    --
+    function Library:UpdateConfigList(List, Type)
+        for _, File in listfiles("gamesense/Configs") do
+            local FileName = File:gsub("\\", "/"):gsub("gamesense/Configs/", ""):gsub(".cfg", "")
+            --
+            if Type == "Remove" then
+                List:RemoveValue(FileName)
+            else
+                List:AddValue(FileName)
+            end
+        end
+    end
+    --
+    function Library:GetObjectsTable(MainUI, AddMain, Ignored)
+        local AddMain = AddMain or false
+        local Ignored = Ignored or {}
+        local DescendantTable = {}
+        local NewTable = {}
+        --
+        for _, Descendant in MainUI:GetDescendants() do
+            if table.find(Ignored, Descendant) then continue end
+            --
+            DescendantTable[#DescendantTable + 1] = Descendant
+        end
+        --
+        if AddMain then
+            DescendantTable[#DescendantTable + 1] = MainUI
+        end
+        --
+        for _, Descendant in DescendantTable do
+            local Found = Library.Objects[Descendant]
+            --
+            if Found then
+                local Properties = Found[2]
+                local HiddenValue = Found[3]
+                --
+                NewTable[#NewTable + 1] = {Descendant, Properties, HiddenValue}
+            end
+        end
+        --
+        return NewTable
+    end
+    --
+    function Library:SetTableVisible(Table, State, Ignored)
+        local Ignored = Ignored or {}
+        --
+        for _, Object in Table do
+            if table.find(Ignored, Object) then continue end
+            --
+            if typeof(Object) == "table" and Object.SetVisible then
+                Object:SetVisible(State)
+            end
+        end
+    end
+    --
+    function Library:UpdateColor(ColorType, ColorValue)
+        Library.Theme.Default[ColorType] = ColorValue
+        --
+        for Object, Properties in Library.Theme.Objects do
+            for Property, ThemeKeys in Properties do
+                if typeof(ThemeKeys) == "table" then
+                    if Object:IsA("UIGradient") and Property == "Color" then
+                        if Library.Theme.Default[ThemeKeys[1]] then
+                            Object.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, Library.Theme.Default[ThemeKeys[1]]), ColorSequenceKeypoint.new(1, Library.Theme.Default[ThemeKeys[2]])}
+                        end
+                    end
+                else
+                    if ThemeKeys == ColorType then
+                        Object[Property] = Library.Theme.Default[ThemeKeys]
+                    end
+                end
+            end
+        end
+    end
+    --
+    function Library:ViewPlayer(Player)
+        if not Library.UI.Viewing then
+            Camera.CameraSubject = Player.Character.Humanoid
+        else
+            if Client.Character and Client.Character:FindFirstChildOfClass("Humanoid") and Workspace.CurrentCamera then
+                Workspace.CurrentCamera.CameraSubject = Client.Character:FindFirstChildOfClass("Humanoid")
+            end
+        end
+        --
+        Library.UI.Viewing = not Library.UI.Viewing
+    end
+    --
+    function Library:GetTableLength(Table)
+        local Length = 0
+        --
+        for Index, Value in pairs(Table) do
+            Length += 1
+        end
+        --
+        return Length
+    end
+    --
+    function Library:ScrollingCheck(ScrollingFrame, Frame)
+        if not ScrollingFrame:IsA("ScrollingFrame") then return true end
+        --
+        local VisibleTopLeft = ScrollingFrame.CanvasPosition
+        local VisibleBottomRight = VisibleTopLeft + ScrollingFrame.AbsoluteWindowSize
+        --
+        local FrameTopLeft = Frame.AbsolutePosition - ScrollingFrame.AbsolutePosition + ScrollingFrame.CanvasPosition
+        local FrameBottomRight = FrameTopLeft + Frame.AbsoluteSize
+        --
+        return FrameBottomRight.X > VisibleTopLeft.X and FrameTopLeft.X < VisibleBottomRight.X and FrameBottomRight.Y > VisibleTopLeft.Y and FrameTopLeft.Y < VisibleBottomRight.Y
+    end
+    --
+    function Library:ClampPosition(Object, Position, Offset)
+        local ClampedX = math.clamp(Position.X.Offset, Offset, Viewport.X - Object.AbsoluteSize.X - Offset)
+        local ClampedY = math.clamp(Position.Y.Offset, Offset, Viewport.Y - Object.AbsoluteSize.Y - Offset)
+        --
+        return UDim2.new(Position.X.Scale, ClampedX, Position.Y.Scale, ClampedY)
+    end
+    --
+    function Library:Fade(State, Table, MainUI, Speed)
+        local IsMainUI = Table == Library.Objects
+        --
+        MainUI.Active = State
+        --
+        if State then
+            MainUI.Visible = true
+        end
+        --
+        if IsMainUI then
+            Library.UI.Faded = not State
+        end
+        --  handle toggle transparency when fading out since im not using fade out for now as it causes fps issues
+        if not State and IsMainUI then
+            -- find all toggle elements and force them transparent immediately instead of waiting since some things may not leave instantly
+            for _, obj in pairs(MainUI:GetDescendants()) do
+                if obj.ClassName == "Frame" then
+                    if obj.Name == "ToggleMain" then
+                        obj.BackgroundTransparency = 1
+                    end
+                end
+            end
+        end
+        --
+        for _, Object in Table do
+            if not Object[3] then
+                if Object[1].ClassName == "Frame" and (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
+                    -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
+                    Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                elseif Object[1].ClassName == "ImageLabel" or Object[1].ClassName == "ImageButton" then
+                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
+                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                    end
+                    --
+                    if (Object[2]["ImageTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {ImageTransparency = State and (Object[2]["ImageTransparency"] or 0) or 1})
+                        Object[1].ImageTransparency = State and (Object[2]["ImageTransparency"] or 0) or 1
+                    end
+                elseif Object[1].ClassName == "TextLabel" or Object[1].ClassName == "TextButton" or Object[1].ClassName == "TextBox" then
+                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
+                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                    end
+                    --
+                    if (Object[2]["TextTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {TextTransparency = State and (Object[2]["TextTransparency"] or 0) or 1})
+                        Object[1].TextTransparency = State and (Object[2]["TextTransparency"] or 0) or 1
+                    end
+                elseif Object[1].ClassName == "ScrollingFrame" then
+                    if (Object[2]["BackgroundTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1})
+                        Object[1].BackgroundTransparency = State and (Object[2]["BackgroundTransparency"] or 0) or 1
+                    end
+                    --
+                    if (Object[2]["ScrollBarImageTransparency"] or 0) ~= 1 then
+                        -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {ScrollBarImageTransparency = State and (Object[2]["ScrollBarImageTransparency"] or 0) or 1})
+                        Object[1].ScrollBarImageTransparency = State and (Object[2]["ScrollBarImageTransparency"] or 0) or 1
+                    end
+                elseif Object[1].ClassName == "UIStroke" then
+                    -- Library:TweenObject(Object[1], TweenInfo.new(Speed, Enum.EasingStyle.Linear, State and Enum.EasingDirection["Out"] or Enum.EasingDirection["In"]), {Transparency = State and (Object[2]["Transparency"] or 0) or 1})
+                    Object[1].Transparency = State and (Object[2]["Transparency"] or 0) or 1
+                end
+            end
+        end
+        --
+        if not State then
+            task.delay(Speed, function()
+                if not MainUI.Parent then return end
+                MainUI.Visible = false
+            end)
+        end
+    end
+    --
+    function Library:CheckFrameFirst(FrameA, FrameB)
+        local Parent = FrameA.Parent
+        local Frames = {}
+        local IndexA, IndexB
+        --
+        for _, Child in Parent:GetChildren() do
+            if Child:IsA("Frame") then
+                table.insert(Frames, Child)
+            end
+        end
+        --
+        table.sort(Frames, function(a, b)
+            if a.LayoutOrder == b.LayoutOrder then
+                for _, Child in Parent:GetChildren() do
+                    if Child == a then return true end
+                    if Child == b then return false end
+                end
+            end
+            --
+            return a.LayoutOrder < b.LayoutOrder
+        end)
+        --
+        for i, Frame in Frames do
+            if Frame == FrameA then IndexA = i end
+            if Frame == FrameB then IndexB = i end
+        end
+        --
+        return IndexA and IndexB and IndexA < IndexB
+    end
+    --
+    function Library:Resizable(Object, DragFrame, MinResize, MaxResize, Increments, UseIcon, UseParent, Delay)
+        local StartingSize, ObjectSize, Dragging, MouseLocation, PerformanceDragUI, NewMouse, Hovering
+        --
+        local function UpdateSize()
+            if not MouseLocation then return end
+            --
+            Library.UI.Resizing = true
+            --
+            local CurrentMousePosition = UserInputService:GetMouseLocation()
+            local Delta = CurrentMousePosition - MouseLocation
+            local NewSizeX = StartingSize.X.Offset + Delta.X
+            local NewSizeY = StartingSize.Y.Offset + Delta.Y
+            local Parent = Object.Parent
+            local ParentSize = Parent.AbsoluteSize
+            --
+            if UseParent then
+                local OccupiedSpaceY = 0
+                local FrameCount = 0
+                --
+                for _, Child in Parent:GetChildren() do
+                    if Child:IsA("Frame") and Child ~= Object then
+                        FrameCount += 1
+                        --
+                        if Library:CheckFrameFirst(Object, Child) then
+                            if Child.AbsoluteSize.Y >= (ParentSize.Y - Object.AbsoluteSize.Y) - 57 then
+                                Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (ParentSize.Y - Object.AbsoluteSize.Y) - 57))
+                            end
+                        else
+                            OccupiedSpaceY += Child.AbsoluteSize.Y + 19
+                        end
+                    end
+                end
+                --
+                if OccupiedSpaceY == 0 then
+                    MaxResize = UDim2.new(0, 0, 0, (ParentSize.Y - OccupiedSpaceY) - (FrameCount * (50 + 19)) - 38)
+                else
+                    MaxResize = UDim2.new(0, 0, 0, (ParentSize.Y - OccupiedSpaceY) - 38)
+                end
+            end
+            --
+            if Increments then
+                NewSizeY = math.clamp(math.round(NewSizeY / Increments) * Increments, MinResize.Y.Offset, MaxResize.Y.Offset)
+            else
+                NewSizeY = math.clamp(NewSizeY, MinResize.Y.Offset, MaxResize.Y.Offset)
+                NewSizeX = math.clamp(NewSizeX, MinResize.X.Offset, MaxResize.X.Offset)
+            end
+            --
+            return UseParent and UDim2.new(1, 0, 0, NewSizeY) or UDim2.new(0, NewSizeX, 0, NewSizeY)
+        end
+
+        --
+        Library:Connection(DragFrame.MouseEnter, function()
+            Hovering = true
+        end)
+        --
+        Library:Connection(DragFrame.MouseLeave, function()
+            if NewMouse then NewMouse:Destroy() NewMouse = nil end
+            --
+            UserInputService.MouseIconEnabled = true
+            Hovering = false
+        end)
+        --
+        Library:Connection(DragFrame.InputBegan, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                Dragging = true
+                MouseLocation = UserInputService:GetMouseLocation()
+                StartingSize = Object.Size
+            end
+        end)
+        --
+        Library:Connection(RunService.PreRender, function()
+            if (Hovering or Dragging) and UseIcon then
+                local MousePosition = UserInputService:GetMouseLocation()
+                --
+                UserInputService.MouseIconEnabled = false
+                --
+                if not NewMouse then
+                    NewMouse = Library:CreateObject("ImageLabel", {
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Image = "rbxassetid://87982048533100",
+                        BackgroundTransparency = 1,
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Name = "Transparency",
+                        Size = UDim2.new(0, 35, 0, 35),
+                        ZIndex = 10000,
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = Library.UI.ScreenGUI
+                    }, true)
+                end
+                --
+                NewMouse.Position = UDim2.new(0, MousePosition.X, 0, MousePosition.Y)
+            end
+            --
+            if Dragging then
+                if Delay then task.delay(Delay, function()
+                        Object.Size = UpdateSize()
+                    end)
+                else
+                    Object.Size = UpdateSize()
+                end
+            end
+        end)
+        --
+        Library:Connection(UserInputService.InputEnded, function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 and Dragging then
+                if NewMouse then NewMouse:Destroy() NewMouse = nil end
+                --
+                if UseParent then
+                    for _, Child in Object.Parent:GetChildren() do
+                        if Child:IsA("Frame") and Child ~= Object then
+                            if Library:CheckFrameFirst(Object, Child) then
+                                if Child.AbsoluteSize.Y >= (Object.Parent.AbsoluteSize.Y - Object.AbsoluteSize.Y) - 57 then
+                                    Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (Object.Parent.AbsoluteSize.Y - Object.AbsoluteSize.Y) - 57))
+                                end
+                            end
+                        end
+                    end
+                end
+                --
+                UserInputService.MouseIconEnabled = true
+                Dragging = false
+                Library.UI.Resizing = false
+            end
+        end)
+    end
+    --
+    Library.__index = Library
+    Library.Sections.__index = Library.Sections
+    --
+    local Sections = Library.Sections
+    --
+    function Library:ColorPicker(Options)
+        Options = Library:Validate({
+            Name = "Preview Color Picker",
+            Default = Library.Theme.Default.Accent,
+            Alpha = 0,
+            AlphaBar = true,
+            Parent = nil,
+            MainUI = nil,
+            TabUI = nil,
+            Count = 1,
+            Keybind = false,
+            Flag = Library:NewFlag(),
+            Callback = function() end,
+        }, Options or {})
+        --
+        local Hue, Saturation, Value = Options.Default:ToHSV()
+        --
+        local ColorPicker = {
+            Hover = false,
+            Active = false,
+            MouseDown = false,
+            MainFrameHover = false,
+            Color = Options.Default,
+            SecondColor = Color3.fromRGB(math.max(math.floor(Options.Default.R * 255) - 14, 0), math.max(math.floor(Options.Default.G * 255) - 14, 0), math.max(math.floor(Options.Default.B * 255) - 14, 0)),
+            Saturation = {Saturation, Value},
+            Alpha = Options.Alpha,
+            Hue = Hue,
+            ActiveFrame = false,
+            LastCopiedColor = {self.Color, self.Alpha},
+            FrameOpened = false,
+        }
+        --
+        Library.Flags[Options.Flag] = ColorPicker
+        --
+        Library.UI.TotalColorPickers += 1
+        --
+        if Options.Keybind then
+            Options.Count += 1
+        end
+        --
+        local ColorPickerOutline_1 = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(1, 0),
+            Name = "ColorPickerOutline" .. Library.UI.TotalColorPickers,
+            Position = UDim2.new(1, 0 - (Options.Count - 1) * 22, 0, 0),
+            Size = UDim2.new(0, 17, 0, 9),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = Options.Parent
+        })
+        --
+        local ColorPickerChecker = Library:CreateObject("Frame", {
+            AnchorPoint = Vector2.new(0, 1),
+            Position = UDim2.new(0, 0, 1, 4),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, 0, 0, 1),
+            Visible = false,
+            BorderSizePixel = 0,
+            Parent = ColorPickerOutline_1
+        })
+        --
+        local Button_9 = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_9",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ColorPickerOutline_1
+        })
+        --
+        local ColorPickerTransparency = Library:CreateObject("ImageLabel", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Image = "rbxassetid://18249241978",
+            ImageColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 1,
+            Name = "Transparency",
+            Size = UDim2.new(1, -2, 1, -2),
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderSizePixel = 0,
+            ZIndex = 3,
+            ScaleType = Enum.ScaleType.Tile,
+            TileSize = UDim2.new(0, 6, 0, 6),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ColorPickerOutline_1
+        })
+        --
+        local ColorPickerInline_1 = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ColorPickerInline_1",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundTransparency = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ColorPickerOutline_1
+        })
+        --
+        local UIGradient_24 = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, ColorPicker.Color),
+                ColorSequenceKeypoint.new(1, ColorPicker.SecondColor)
+            },
+            Parent = ColorPickerInline_1
+        })
+        --
+        do -- Functions
+            function ColorPicker:SetVisible(Bool)
+                ColorPickerOutline_1.Visible = Bool
+                --
+                if Bool == false then
+                    ColorPicker:RemoveFrame()
+                end
+            end
+            --
+            function ColorPicker:AddFrame()
+                Library.UI.CurrentSelectedColorPicker = {ColorPicker = ColorPicker, ColorPickerOutline = ColorPickerOutline_1, Parent = Options.Parent}
+                --
+                Library.UI.OpenColorFrames += 1
+                --
+                local ColorPickerOutline = Library:CreateObject("Frame", {
+                    Size = UDim2.new(0, 180, 0, 175),
+                    Name = "ColorPickerFrame" .. Library.UI.TotalColorPickers,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Library.UI.ScreenGUI
+                })
+                --
+                ColorPickerOutline.BackgroundTransparency = 1
+                --
+                local ColorPickerInline = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "ColorPickerInline",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(60, 60, 60),
+                    Parent = ColorPickerOutline
+                })
+                --
+                ColorPickerInline.BackgroundTransparency = 1
+                --
+                local ColorPickerMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "ColorPickerMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                    Parent = ColorPickerInline
+                })
+                --
+                ColorPickerMain.BackgroundTransparency = 1
+                --
+                local MainPicker = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -24, 1, -19),
+                    Name = "MainPicker",
+                    Position = UDim2.new(0, 2, 0, 2),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = ColorPickerMain
+                })
+                --
+                MainPicker.BackgroundTransparency = 1
+                --
+                local Button_91 = Library:CreateObject("TextButton", {
+                    FontFace = Library.UI.NewFont,
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_9",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    ZIndex = 250,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = MainPicker
+                })
+                --
+                local MainPickerColor = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "MainPickerColor",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = MainPicker
+                })
+                --
+                MainPickerColor.BackgroundTransparency = 1
+                --
+                local UIGradient_20 = Library:CreateObject("UIGradient", {
+                    Rotation = 180,
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 4)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+                    },
+                    Parent = MainPickerColor
+                })
+                --
+                local BackImage = Library:CreateObject("ImageLabel", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Image = "rbxassetid://13966897785",
+                    BackgroundTransparency = 1,
+                    Name = "BackImage",
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    Parent = MainPickerColor
+                })
+                --
+                BackImage.ImageTransparency = 1
+                --
+                local DraggingMainOutline = Library:CreateObject("Frame", {
+                    Size = UDim2.new(0, 4, 0, 4),
+                    Name = "DraggingMainOutline",
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = MainPicker
+                })
+                --
+                DraggingMainOutline.BackgroundTransparency = 1
+                --
+                local DraggingMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "DraggingMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = DraggingMainOutline
+                })
+                --
+                DraggingMain.BackgroundTransparency = 1
+                --
+                local SaturationSlider = Library:CreateObject("Frame", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    AnchorPoint = Vector2.new(0, 1),
+                    Name = "SaturationSlider",
+                    Position = UDim2.new(0, 2, 1, -2),
+                    Size = UDim2.new(1, -24, 0, 12),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = ColorPickerMain
+                })
+                --
+                SaturationSlider.BackgroundTransparency = 1
+                --
+                local Button_915241 = Library:CreateObject("TextButton", {
+                    FontFace = Library.UI.NewFont,
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_9",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    ZIndex = 250,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = SaturationSlider
+                })
+                --
+                local SaturationColor = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "SaturationColor",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = SaturationSlider
+                })
+                --
+                SaturationColor.BackgroundTransparency = 1
+                --
+                local UIGradient_21 = Library:CreateObject("UIGradient", {
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 4)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+                    },
+                    Transparency = NumberSequence.new{
+                        NumberSequenceKeypoint.new(0, 0.10000000149011612),
+                        NumberSequenceKeypoint.new(0.5, 0.800000011920929),
+                        NumberSequenceKeypoint.new(1, 1)
+                    },
+                    Rotation = 180,
+                    Parent = SaturationColor
+                })
+                --
+                local BackImage_1 = Library:CreateObject("ImageLabel", {
+                    ScaleType = Enum.ScaleType.Tile,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "BackImage_1",
+                    TileSize = UDim2.new(0, 12, 0, 12),
+                    Image = "rbxassetid://18249241978",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 1, 0, 1),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    Parent = SaturationSlider
+                })
+                --
+                BackImage_1.ImageTransparency = 1
+                --
+                local DraggingSatOutline = Library:CreateObject("Frame", {
+                    Size = UDim2.new(0, 4, 1, 0),
+                    Name = "DraggingSatOutline",
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = SaturationSlider
+                })
+                --
+                DraggingSatOutline.BackgroundTransparency = 1
+                --
+                local DraggingSatMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "DraggingSatMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = DraggingSatOutline
+                })
+                --
+                DraggingSatMain.BackgroundTransparency = 1
+                --
+                local HueSlider = Library:CreateObject("Frame", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    AnchorPoint = Vector2.new(1, 0),
+                    Name = "HueSlider",
+                    Position = UDim2.new(1, -2, 0, 2),
+                    Size = UDim2.new(0, 17, 1, -19),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = ColorPickerMain
+                })
+                --
+                HueSlider.BackgroundTransparency = 1
+                --
+                local Button_9141 = Library:CreateObject("TextButton", {
+                    FontFace = Library.UI.NewFont,
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_9",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    ZIndex = 250,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = HueSlider
+                })
+                --
+                local BackImage_2 = Library:CreateObject("ImageLabel", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "BackImage_2",
+                    TileSize = UDim2.new(0, 12, 0, 12),
+                    Image = "rbxassetid://8180989234",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 1, 0, 1),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    ZIndex = 250,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    Parent = HueSlider
+                })
+                --
+                BackImage_2.ImageTransparency = 1
+                --
+                local DraggingHueOutline = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, 0, 0, 4),
+                    Name = "DraggingHueOutline",
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = HueSlider
+                })
+                --
+                DraggingHueOutline.BackgroundTransparency = 1
+                --
+                local DraggingHueMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "DraggingHueMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 251,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = DraggingHueOutline
+                })
+                --
+                DraggingHueMain.BackgroundTransparency = 1
+                --
+                do -- Functions
+                    function ColorPicker:UpdateSize()
+                        ColorPickerOutline.Position = UDim2.new(0, ColorPickerOutline_1.AbsolutePosition.X, 0, (ColorPickerOutline_1.AbsolutePosition.Y + ColorPickerOutline_1.AbsoluteSize.Y + GuiService:GetGuiInset().Y + 2))
+                    end
+                    --
+                    ColorPicker:UpdateSize()
+                    --
+                    Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsolutePosition"), ColorPicker.UpdateSize)
+                    --
+                    local StartingY = ColorPickerOutline_1.AbsolutePosition.Y
+                    local MainUIStartingY = Options.MainUI.AbsolutePosition.Y
+                    local StartingCanvasPosition = Options.Parent.Parent.CanvasPosition
+                    --
+                    Library:Connection(ColorPickerOutline_1:GetPropertyChangedSignal("AbsolutePosition"), function()
+                        local CurrentY = ColorPickerOutline_1.AbsolutePosition.Y
+                        local MainUICurrentY = Options.MainUI.AbsolutePosition.Y
+                        local CurrentCanvasPosition = Options.Parent.Parent.CanvasPosition
+                        --
+                        if MainUICurrentY ~= MainUIStartingY then
+                            MainUIStartingY = MainUICurrentY
+                            StartingY = CurrentY
+                            --
+                            return
+                        end
+                        --
+                        if CurrentCanvasPosition ~= StartingCanvasPosition then
+                            StartingCanvasPosition = CurrentCanvasPosition
+                            StartingY = CurrentY
+                            --
+                            return
+                        end
+                        --
+                        if Library.UI.Resizing then
+                            return
+                        end
+                        --
+                        if CurrentY ~= StartingY then
+                            ColorPicker:RemoveFrame(true)
+                        end
+                        --
+                        StartingY = CurrentY
+                    end)
+                    --
+                    Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsoluteSize"), function()
+                        if ColorPicker.Active then
+                            ColorPickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, ColorPickerChecker)
+                        end
+                        --
+                        ColorPicker:UpdateSize()
+                    end)
+                    --
+                    if Options.Parent.Parent:IsA("ScrollingFrame") then
+                        Library:Connection(Options.Parent.Parent:GetPropertyChangedSignal("CanvasPosition"), function()
+                            ColorPicker:UpdateSize()
+                            --
+                            if ColorPicker.Active then
+                                ColorPickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, ColorPickerChecker)
+                            end
+                        end)
+                    end
+                    --
+                    Library:Connection(Options.MainUI:GetPropertyChangedSignal("Visible"), function()
+                        if not Options.MainUI.Visible then
+                            ColorPickerOutline.Visible = false
+                        else
+                            ColorPickerOutline.Visible = ColorPicker.Active
+                        end
+                    end)
+                    --
+                    Library:Connection(Options.Parent.Parent:GetPropertyChangedSignal("Visible"), function()
+                        if not Options.Parent.Parent.Visible then
+                            ColorPickerOutline.Visible = false
+                        else
+                            ColorPickerOutline.Visible = ColorPicker.Active
+                        end
+                    end)
+                    --
+                    function ColorPicker:Update()
+                        ColorPicker.Color = Color3.fromHSV(ColorPicker.Hue, ColorPicker.Saturation[1], ColorPicker.Saturation[2])
+                        ColorPicker.SecondColor = Color3.fromRGB(math.max(math.floor(ColorPicker.Color.R * 255) - 23, 0), math.max(math.floor(ColorPicker.Color.G * 255) - 23, 0), math.max(math.floor(ColorPicker.Color.B * 255) - 23, 0))
+                        --
+                        UIGradient_24.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, ColorPicker.Color), ColorSequenceKeypoint.new(1, ColorPicker.SecondColor)}
+                        UIGradient_20.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, ColorPicker.Color), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))}
+                        UIGradient_21.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, ColorPicker.Color), ColorSequenceKeypoint.new(1, ColorPicker.Color)}
+                        UIGradient_20.Color = ColorSequence.new{ColorSequenceKeypoint.new(0.000, Color3.fromHSV(ColorPicker.Hue, 1, 1)), ColorSequenceKeypoint.new(1.000, Color3.fromRGB(255, 255, 255))}
+                        --
+                        local MaxSaturationX = math.max(0, MainPickerColor.AbsoluteSize.X - DraggingMainOutline.AbsoluteSize.X) / MainPickerColor.AbsoluteSize.X
+                        local MaxSaturationY = math.max(0, MainPickerColor.AbsoluteSize.Y - DraggingMainOutline.AbsoluteSize.Y) / MainPickerColor.AbsoluteSize.Y
+                        local MaxAlpha = math.max(0, SaturationColor.AbsoluteSize.X - DraggingSatOutline.AbsoluteSize.X) / SaturationColor.AbsoluteSize.X
+                        local MaxHue = math.max(0, BackImage_2.AbsoluteSize.Y - DraggingHueOutline.AbsoluteSize.Y) / BackImage_2.AbsoluteSize.Y
+                        --
+                        Library:TweenObject(DraggingMainOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.fromScale(math.clamp(ColorPicker.Saturation[1], 0, MaxSaturationX), math.clamp(1 - ColorPicker.Saturation[2], 0, MaxSaturationY))})
+                        Library:TweenObject(DraggingSatOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(math.clamp(1 - ColorPicker.Alpha, 0, MaxAlpha), 0, 0, 0)})
+                        Library:TweenObject(DraggingHueOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, math.clamp(ColorPicker.Hue, 0, MaxHue), 0)})
+                        --
+                        DraggingMain.BackgroundColor3 = ColorPicker.Color
+                        DraggingSatMain.BackgroundColor3 = ColorPicker.Color
+                        DraggingHueMain.BackgroundColor3 = ColorPicker.Color
+                        ColorPickerInline_1.BackgroundTransparency = ColorPicker.Alpha
+                        UIGradient_21.Transparency = NumberSequence.new{NumberSequenceKeypoint.new(0, 0.304 + (0.604 - 0.304) * ColorPicker.Alpha), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1)}
+                        --
+                        Options.Callback(ColorPicker.Color, ColorPicker.Alpha)
+                        Library.Flags[Options.Flag] = ColorPicker
+                    end
+                    --
+                    function ColorPicker:Set(Color, Transparency)
+                        if typeof(Color) == "table" then
+                            ColorPicker.Color = Color3.fromHSV(Color[1], Color[2], Color[3])
+                            ColorPicker.Alpha = Color[4]
+                            ColorPicker.Hue = Color[1]
+                            ColorPicker.Saturation[1] = Color[2]
+                            ColorPicker.Saturation[2] = Color[3]
+                            ColorPicker:Update()
+                            Options.Callback(ColorPicker.Color, ColorPicker.Alpha)
+                        elseif typeof(Color) == "Color3" then
+                            local h, s, v = Color:ToHSV()
+                            --
+                            ColorPicker.Color = Color3.fromHSV(h, s, v)
+                            ColorPicker.Alpha = Transparency or 1
+                            ColorPicker.Hue = h
+                            ColorPicker.Saturation[1] = s
+                            ColorPicker.Saturation[2] = v
+                            ColorPicker:Update()
+                            Options.Callback(ColorPicker.Color, ColorPicker.Alpha)
+                        end
+                    end
+                    --
+                    function ColorPicker:Get()
+                        return {Color = ColorPicker.Color, Transparency = ColorPicker.Alpha}
+                    end
+                    --
+                    function ColorPicker:UpdateHue(Percentage)
+                        local Percentage = typeof(Percentage) == "number" and math.clamp(Percentage, 0, 1) or 0
+                        --
+                        ColorPicker.Hue = Percentage
+                        --
+                        ColorPicker:Update()
+                    end
+                    --
+                    function ColorPicker:UpdateAlpha(Percentage)
+                        local Percentage = typeof(Percentage) == "number" and math.clamp(Percentage, 0, 1) or 0
+                        --
+                        ColorPicker.Alpha = Percentage
+                        --
+                        ColorPicker:Update()
+                    end
+                    --
+                    function ColorPicker:UpdateSaturation(PercentageX, PercentageY)
+                        local PercentageX = typeof(PercentageX) == "number" and math.clamp(PercentageX, 0, 1) or 0
+                        local PercentageY = typeof(PercentageY) == "number" and math.clamp(PercentageY, 0, 1) or 0
+                        --
+                        ColorPicker.Saturation[1] = PercentageX
+                        ColorPicker.Saturation[2] = 1 - PercentageY
+                        --
+                        ColorPicker:Update()
+                    end
+                end
+                --
+                do -- Connections
+                    Library:Connection(Button_91.InputBegan, function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                            Library.UI.DraggingGui = MainPickerColor
+                            --
+                            local InputPosition = Vector2.new(Input.Position.X, Input.Position.Y)
+                            local Percentage = (InputPosition - MainPickerColor.AbsolutePosition) / MainPickerColor.AbsoluteSize
+                            --
+                            ColorPicker:UpdateSaturation(Percentage.X, Percentage.Y)
+                        end
+                    end)
+                    --
+                    Library:Connection(Button_915241.InputBegan, function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                            Library.UI.DraggingGui = SaturationColor
+                            --
+                            local InputPosition = Vector2.new(Input.Position.X, Input.Position.Y)
+                            local GuiPosition = SaturationColor.AbsolutePosition.X
+                            local GuiSize = SaturationColor.AbsoluteSize.X
+                            local Percentage = ((GuiPosition + GuiSize - InputPosition.X) / GuiSize)
+                            --
+                            ColorPicker:UpdateAlpha(Percentage)
+                        end
+                    end)
+                    --
+                    Library:Connection(Button_9141.InputBegan, function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                            Library.UI.DraggingGui = BackImage_2
+                            --
+                            local InputPosition = Vector2.new(Input.Position.X, Input.Position.Y)
+                            local Percentage = (InputPosition - BackImage_2.AbsolutePosition) / BackImage_2.AbsoluteSize
+                            --
+                            ColorPicker:UpdateHue(Percentage.Y)
+                        end
+                    end)
+                    --
+                    Library:Connection(UserInputService.InputChanged, function(Input)
+                        if (Library.UI.DraggingGui ~= SaturationColor and Library.UI.DraggingGui ~= MainPickerColor and Library.UI.DraggingGui ~= BackImage_2) then return end
+                        --
+                        if not (UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
+                            Library.UI.DraggingGui = nil
+                            return
+                        end
+                        --
+                        local InputPosition = Vector2.new(Input.Position.X, Input.Position.Y)
+                        --
+                        if (Input.UserInputType == Enum.UserInputType.MouseMovement) then
+                            if Library.UI.DraggingGui == MainPickerColor then
+                                local Percentage = (InputPosition - MainPickerColor.AbsolutePosition) / MainPickerColor.AbsoluteSize
+                                --
+                                ColorPicker:UpdateSaturation(Percentage.X, Percentage.Y)
+                            end
+                            --
+                            if Library.UI.DraggingGui == SaturationColor then
+                                local GuiPosition = SaturationColor.AbsolutePosition.X
+                                local GuiSize = SaturationColor.AbsoluteSize.X
+                                local Percentage = ((GuiPosition + GuiSize - InputPosition.X) / GuiSize)
+                                --
+                                ColorPicker:UpdateAlpha(Percentage)
+                            end
+                            --
+                            if Library.UI.DraggingGui == BackImage_2 then
+                                local Percentage = (InputPosition - BackImage_2.AbsolutePosition) / BackImage_2.AbsoluteSize
+                                --
+                                ColorPicker:UpdateHue(Percentage.Y)
+                            end
+                        end
+                    end)
+                end
+                --
+                ColorPicker:Update()
+                Library:Fade(true, Library:GetObjectsTable(ColorPickerOutline, true), ColorPickerOutline, 0.1)
+            end
+            --
+            function ColorPicker:RemoveFrame(Fast)
+                local Fast = Fast or false
+                --
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "ColorPickerFrame" .. Library.UI.TotalColorPickers then
+                        if Fast then
+                            Value:Destroy()
+                        else
+                            Library:Fade(false, Library:GetObjectsTable(Value, true), Value, 0.1)
+                            --
+                            task.delay(Library.UI.TweenSpeed, function()
+                                Value:Destroy()
+                            end)
+                        end
+                    end
+                end
+            end
+            --
+            function ColorPicker:FindFrame()
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "ColorPickerFrame" .. Library.UI.TotalColorPickers then
+                        return true
+                    end
+                end
+                --
+                return false
+            end
+            --
+            function ColorPicker:Toggle()
+                if Library.UI.CurrentSelectedColorPicker and Library.UI.CurrentSelectedColorPicker.ColorPickerOutline.Name ~= ColorPickerOutline_1.Name then
+                    Library.UI.CurrentSelectedColorPicker.ColorPicker:RemoveFrame()
+                end
+                --
+                if not ColorPicker:FindFrame() then
+                    ColorPicker.Active = true
+                    ColorPicker:AddFrame()
+                else
+                    ColorPicker.Active = false
+                    ColorPicker:RemoveFrame()
+                end
+            end
+            --
+            function ColorPicker:AddOtherFrame()
+                Library.UI.CurrentSelectedColorPickerExtra = {ColorPicker = ColorPicker, ColorPickerObject = ColorPickerOutline_1, Parent = Options.Parent}
+                --
+                local KeybindModePickerOutline = Library:CreateObject("Frame", {
+                    Name = "ColorPickerOutline" .. Library.UI.TotalColorPickers,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(0, 100, 0, 55),
+                    BorderSizePixel = 0,
+                    ZIndex = 25,
+                    AnchorPoint = Vector2.new(1, 0),
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Library.UI.ScreenGUI
+                })
+                --
+                local KeybindModePickerMain = Library:CreateObject("Frame", {
+                    Name = "KeybindModePickerMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    ZIndex = 25,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = KeybindModePickerOutline
+                })
+                --
+                KeybindModePickerOutline.BackgroundTransparency = 1
+                KeybindModePickerMain.BackgroundTransparency = 1
+                --
+                local UIListLayout_9 = Library:CreateObject("UIListLayout", {
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = KeybindModePickerMain
+                })
+                --
+                function ColorPicker:UpdateSize()
+                    KeybindModePickerOutline.Position = UDim2.new(0, ColorPickerOutline_1.AbsolutePosition.X - 2, 0, ColorPickerOutline_1.AbsolutePosition.Y + ColorPickerOutline_1.AbsoluteSize.Y + KeybindModePickerOutline.AbsoluteSize.Y - 4)
+                end
+                --
+                ColorPicker:UpdateSize()
+                --
+                Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsolutePosition"), ColorPicker.UpdateSize)
+                --
+                local StartingY = ColorPickerOutline_1.AbsolutePosition.Y
+                local MainUIStartingY = Options.MainUI.AbsolutePosition.Y
+                local StartingCanvasPosition = Options.Parent.Parent.CanvasPosition
+                --
+                Library:Connection(ColorPickerOutline_1:GetPropertyChangedSignal("AbsolutePosition"), function()
+                    local CurrentY = ColorPickerOutline_1.AbsolutePosition.Y
+                    local MainUICurrentY = Options.MainUI.AbsolutePosition.Y
+                    local CurrentCanvasPosition = Options.Parent.Parent.CanvasPosition
+                    --
+                    if MainUICurrentY ~= MainUIStartingY then
+                        MainUIStartingY = MainUICurrentY
+                        StartingY = CurrentY
+                        --
+                        return
+                    end
+                    --
+                    if CurrentCanvasPosition ~= StartingCanvasPosition then
+                        StartingCanvasPosition = CurrentCanvasPosition
+                        StartingY = CurrentY
+                        --
+                        return
+                    end
+                    --
+                    if Library.UI.Resizing then
+                        return
+                    end
+                    --
+                    if CurrentY ~= StartingY then
+                        ColorPicker:RemoveOtherFrame(true)
+                    end
+                    --
+                    StartingY = CurrentY
+                end)
+                --
+                Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsoluteSize"), function()
+                    if ColorPicker.ActiveFrame then
+                        KeybindModePickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, ColorPickerChecker)
+                    end
+                    --
+                    ColorPicker:UpdateSize()
+                end)
+                --
+                if Options.Parent.Parent:IsA("ScrollingFrame") then
+                    Library:Connection(Options.Parent.Parent:GetPropertyChangedSignal("CanvasPosition"), function()
+                        ColorPicker:UpdateSize()
+                        --
+                        if ColorPicker.ActiveFrame then
+                            KeybindModePickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, ColorPickerChecker)
+                        end
+                    end)
+                end
+                --
+                for Index, Value in {"Copy", "Paste", "Reset"} do
+                    local ModeItem = {
+                        Active = false,
+                        Hovering = false,
+                    }
+                    --
+                    local Inactive = Library:CreateObject("TextLabel", {
+                        FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                        TextColor3 = Color3.fromRGB(208, 208, 208),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = Value,
+                        Text = Value,
+                        RichText = true,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        Size = UDim2.new(1, 0, 0, 17),
+                        BorderSizePixel = 0,
+                        TextSize = Library.UI.FontSize,
+                        ZIndex = 25,
+                        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                        Parent = KeybindModePickerMain
+                    })
+                    --
+                    local Button_4 = Library:CreateObject("TextButton", {
+                        FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                        TextColor3 = Color3.fromRGB(0, 0, 0),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = "Button_4",
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        BorderSizePixel = 0,
+                        TextTransparency = 1,
+                        TextSize = Library.UI.FontSize,
+                        ZIndex = 25,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = Inactive
+                    })
+                    --
+                    local UIPadding_48 = Library:CreateObject("UIPadding", {
+                        PaddingLeft = UDim.new(0, 8),
+                        Parent = Inactive
+                    })
+                    --
+                    Inactive.TextTransparency = 1
+                    --
+                    do -- Functions
+                        function ModeItem:Activate()
+                            if not ModeItem.Active then
+                                ModeItem.Active = true
+                                --
+                                Inactive.Text = "<b>" .. Value .. "</b>"
+                                Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.Accent})
+                                --
+                                if Value == "Copy" then
+                                    Library.UI.LastCopiedColor = {Color = ColorPicker.Color, Alpha = ColorPicker.Alpha}
+                                elseif Value == "Paste" then
+                                    if Library.UI.LastCopiedColor then
+                                        ColorPicker:Set(Library.UI.LastCopiedColor.Color, Library.UI.LastCopiedColor.Alpha)
+                                    end
+                                elseif Value == "Reset" then
+                                    ColorPicker:Set(Options.Default, Options.Alpha)
+                                end
+                                --
+                                ColorPicker:RemoveOtherFrame()
+                            end
+                        end
+                        --
+                        function ModeItem:Deactivate()
+                            if ModeItem.Active then
+                                ModeItem.Active = false
+                                ModeItem.Hovering = false
+                                Inactive.Text = Value
+                                Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                            end
+                        end
+                    end
+                    --
+                    do -- Connections
+                        Library:Connection(Button_4.MouseButton1Click, function()
+                            ModeItem:Activate()
+                        end)
+                        --
+                        Library:Connection(Inactive.MouseEnter, function()
+                            Inactive.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                            --
+                            if ModeItem.Active then return end
+                            --
+                            Inactive.Text = "<b>" .. Value .. "</b>"
+                        end)
+                        --
+                        Library:Connection(Inactive.MouseLeave, function()
+                            Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                            --
+                            if ModeItem.Active then return end
+                            --
+                            Inactive.Text = Value
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                        end)
+                    end
+                end
+                --
+                Library:Fade(true, Library:GetObjectsTable(KeybindModePickerOutline, true), KeybindModePickerOutline, 0.1)
+            end
+            --
+            function ColorPicker:RemoveOtherFrame(Fast)
+                local Fast = Fast or false
+                --
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "ColorPickerOutline" .. Library.UI.TotalColorPickers then
+                        if Fast then
+                            Value:Destroy()
+                        else
+                            Library:Fade(false, Library:GetObjectsTable(Value, true), Value, 0.1)
+                            --
+                            task.delay(Library.UI.TweenSpeed, function()
+                                Value:Destroy()
+                            end)
+                        end
+                    end
+                end
+            end
+            --
+            function ColorPicker:FindOtherFrame()
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "ColorPickerOutline" .. Library.UI.TotalColorPickers then
+                        return true
+                    end
+                end
+                --
+                return false
+            end
+            --
+            function ColorPicker:ToggleOtherFrame()
+                if Library.UI.CurrentSelectedColorPickerExtra and Library.UI.CurrentSelectedColorPickerExtra.ColorPickerObject.Name ~= ColorPickerOutline_1.Name then
+                    Library.UI.CurrentSelectedColorPickerExtra.ColorPicker:RemoveFrame()
+                end
+                --
+                if not ColorPicker:FindOtherFrame() then
+                    ColorPicker.ActiveFrame = true
+                    ColorPicker:AddOtherFrame()
+                else
+                    ColorPicker.ActiveFrame = false
+                    ColorPicker:RemoveOtherFrame()
+                end
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(Button_9.MouseButton2Click, function()
+                ColorPicker:ToggleOtherFrame()
+            end)
+            --
+            Library:Connection(Button_9.MouseButton1Click, function()
+                ColorPicker:Toggle()
+            end)
+        end
+        --
+        ColorPicker:AddFrame()
+        ColorPicker:Update()
+        ColorPicker:RemoveFrame()
+        --
+        return ColorPicker
+    end
+    --
+    function Library:Keybind(Options)
+        Options = Library:Validate({
+            Default = Enum.KeyCode.Backspace,
+            Mode = "Toggle",
+            UseMode = true,
+            HideFromList = false,
+            Blacklisted = {},
+            Parent = nil,
+            Toggle = nil,
+            MainUI = nil,
+            Hiding = false,
+            ToggleState = false,
+            Flag = Library.NewFlag(),
+            Count = 1,
+            ChangeToggle = false,
+            Callback = function() end,
+        }, Options or {})
+        --
+        if Options.Toggle == nil then return end
+        --
+        local Keybind = {
+            Hover = false,
+            ActiveFrame = false,
+            Keybind = Options.Default,
+            RegKeybind = nil,
+            State = false,
+            SelectingKeybind = false,
+            Toggle = false,
+            Connection = nil,
+            Mode = Options.Mode,
+            ConfigKeybind = nil,
+            Current = {},
+            CurrentMode = nil,
+            Hiding = false,
+        }
+        --
+        Library.Flags[Options.Flag] = Keybind
+        Library.UI.TotalKeybindModes += 1
+        --
+        local KeybindObject = Library:CreateObject("TextLabel", {
+            FontFace = Font.new("rbxassetid://12187371840", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(117, 117, 117),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = "[-]",
+            Name = "KeybindOutline" .. Library.UI.TotalKeybindModes,
+            AnchorPoint = Vector2.new(1, 0),
+            BorderSizePixel = 0,
+            Size = UDim2.new(0, 16, 0, 7),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, 0 - (Options.Count - 1) * 22, 0, 0),
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 3,
+            TextStrokeTransparency = 0,
+            TextSize = 9,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local KeybindChecker = Library:CreateObject("Frame", {
+            Position = UDim2.new(0, 0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, 0, 0, 1),
+            Visible = false,
+            BorderSizePixel = 0,
+            Parent = KeybindObject
+        })
+        --
+        local Button_4 = Library:CreateObject("TextButton", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_4",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = KeybindObject
+        })
+        --
+        local UserInputTypeBinds = {"MouseButton1", "MouseButton2", "MouseButton3"}
+        --
+        do -- Functions
+            function Keybind:SetVisible(Bool)
+                local OldValues = Library.Objects[KeybindObject]
+                --
+                Keybind.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[KeybindObject] = {KeybindObject, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(KeybindObject), KeybindObject, 0.075)
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[KeybindObject] = {KeybindObject, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function Keybind:Set(Key)
+                if Keybind.Hiding then return end
+                if typeof(Key) == "boolean" then return end
+                --
+                if typeof(Key) == "EnumItem" then
+                    Keybind.RegKeybind = Key
+                elseif typeof(Key) == "string" then
+                    if table.find(UserInputTypeBinds, Key) then
+                        Keybind.RegKeybind = Enum.UserInputType[Key]
+                        Key = Enum.UserInputType[Key]
+                    else
+                        Keybind.RegKeybind = Enum.KeyCode[Key]
+                        Key = Enum.KeyCode[Key]
+                    end
+                end
+                --
+                if typeof(Key) == "string" then
+                    if Key:find("KEY") then
+                        Key = Enum.KeyCode[Key:gsub("KEY_", "")]
+                    elseif Key:find("Input") then
+                        Key = Enum.UserInputType[Key:gsub("Input_", "")]
+                    end
+                end
+                --
+                local ValidKey = false
+                local KeyString = ""
+                --
+                if table.find(Options.Blacklisted, Key) then
+                    Key = nil
+                end
+                --
+                if Key then
+                    if ((Key.EnumType == Enum.KeyCode and UserInputService:GetStringForKeyCode(Key) ~= "") or Library.UI.Keys[Key]) then
+                        ValidKey = true
+                        KeyString = Library.UI.Keys[Key] or UserInputService:GetStringForKeyCode(Key)
+                    end
+                end
+                --
+                if ValidKey then
+                    Keybind.Keybind = KeyString
+                    KeybindObject.Text = "[" .. KeyString:upper() .. "]"
+                    --
+                    Options.Callback(Key)
+                    Library.Flags[Options.Flag] = Keybind
+                else
+                    Keybind.Keybind = "[-]"
+                    KeybindObject.Text = Keybind.Keybind
+                end
+                --
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(117, 117, 117)})
+                KeybindObject.Size = UDim2.new(0, KeybindObject.TextBounds.X + 2, 0, 7)
+            end
+            --
+            function Keybind:Toggle(Bool)
+                if Keybind.Hiding then return end
+                --
+                if Bool == nil then
+                    Keybind.State = not Keybind.State
+                else
+                    Keybind.State = Bool
+                end
+                --
+                if not Options.HideFromList then
+                    if Keybind.State then
+                        --Library:AddKeybindFrame(Keybind.Mode, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                    else
+                        --Library:RemoveKeybindFrame(Options.Toggle:GetName(), Options.Toggle:GetSection())
+                    end
+                end
+                --
+                if Options.Toggle.GetFlag then
+                    Library.Flags[Options.Toggle:GetFlag()] = Keybind
+                end
+                --
+                if Options.ChangeToggle then
+                    -- viuslaly toggle the UI element and update its state
+                    Options.Toggle:Set(Keybind.State)
+                else
+                    Options.Toggle:GetCallback(Keybind.State)
+                end
+            end
+            --
+            task.delay(1, function()
+                if not Keybind.RegKeybind then Keybind:Set(Options.Default) end
+            end)
+            --
+            function Keybind:Get()
+                if not Keybind.RegKeybind then return nil end
+                local KeyString = Keybind.RegKeybind.EnumType == Enum.KeyCode and tostring(Keybind.RegKeybind):match("^Enum%.KeyCode%.(.+)$") or tostring(Keybind.RegKeybind):match("^Enum%.UserInputType%.(.+)$")
+                --
+                return KeyString
+            end
+            --
+            function Keybind:Active()
+                return (Keybind.Keybind:lower() == "[-]" and true or Keybind.State)
+            end
+            --
+            if Options.Mode == "Always on" then
+                Keybind:Toggle(true)
+            end
+            --
+            function Keybind:SetMode(Mode)
+                Keybind.Mode = Mode
+                --
+                if Mode == "Always on" then
+                    if Mode == "Always on" then
+                        Keybind:Toggle(true)
+                    end
+                    --
+                    if not Keybind.State then
+                        Keybind.State = true
+                        --
+                        --Library:AddKeybindFrame(Mode, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                    else
+                        --Library:UpdateKeybindFrame(Mode, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                    end
+                elseif Mode == "Toggle" then
+                    if Keybind.State then
+                        --Library:UpdateKeybindFrame(Mode, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                    end
+                elseif Mode == "On hotkey" then
+                    Keybind.State = false
+                    --
+                    --Library:RemoveKeybindFrame(Options.Toggle:GetName(), Options.Toggle:GetSection())
+                end
+            end
+            --
+            function Keybind:AddFrame()
+                Library.UI.CurrentSelectedKeybindMode = {Keybind = Keybind, KeybindObject = KeybindObject, Parent = Options.Parent}
+                --
+                local KeybindModePickerOutline = Library:CreateObject("Frame", {
+                    Name = "KeybindModePickerOutline" .. Library.UI.TotalKeybindModes,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(0, 100, 0, 55),
+                    BorderSizePixel = 0,
+                    ZIndex = 25,
+                    AnchorPoint = Vector2.new(1, 0),
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Library.UI.ScreenGUI
+                })
+                --
+                local KeybindModePickerMain = Library:CreateObject("Frame", {
+                    Name = "KeybindModePickerMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    ZIndex = 25,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = KeybindModePickerOutline
+                })
+                --
+                KeybindModePickerOutline.BackgroundTransparency = 1
+                KeybindModePickerMain.BackgroundTransparency = 1
+                --
+                local UIListLayout_9 = Library:CreateObject("UIListLayout", {
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = KeybindModePickerMain
+                })
+                --
+                function Keybind:UpdateSize()
+                    KeybindModePickerOutline.Position = UDim2.new(0, KeybindObject.AbsolutePosition.X , 0, KeybindObject.AbsolutePosition.Y + KeybindObject.AbsoluteSize.Y + KeybindModePickerOutline.AbsoluteSize.Y - 2)
+                end
+                --
+                Keybind:UpdateSize()
+                --
+                Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsolutePosition"), Keybind.UpdateSize)
+                --
+                local StartingY = KeybindObject.AbsolutePosition.Y
+                local MainUIStartingY = Options.MainUI.AbsolutePosition.Y
+                local StartingCanvasPosition = Options.Parent.Parent.CanvasPosition
+                --
+                Library:Connection(KeybindObject:GetPropertyChangedSignal("AbsolutePosition"), function()
+                    local CurrentY = KeybindObject.AbsolutePosition.Y
+                    local MainUICurrentY = Options.MainUI.AbsolutePosition.Y
+                    local CurrentCanvasPosition = Options.Parent.Parent.CanvasPosition
+                    --
+                    if MainUICurrentY ~= MainUIStartingY then
+                        MainUIStartingY = MainUICurrentY
+                        StartingY = CurrentY
+                        --
+                        return
+                    end
+                    --
+                    if CurrentCanvasPosition ~= StartingCanvasPosition then
+                        StartingCanvasPosition = CurrentCanvasPosition
+                        StartingY = CurrentY
+                        --
+                        return
+                    end
+                    --
+                    if Library.UI.Resizing then
+                        return
+                    end
+                    --
+                    if CurrentY ~= StartingY then
+                        Keybind:RemoveFrame(true)
+                    end
+                    --
+                    StartingY = CurrentY
+                end)
+                --
+                Library:Connection(Options.MainUI:GetPropertyChangedSignal("AbsoluteSize"), function()
+                    if Keybind.ActiveFrame then
+                        KeybindModePickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, KeybindChecker)
+                    end
+                    --
+                    Keybind:UpdateSize()
+                end)
+                --
+                Library:Connection(KeybindObject:GetPropertyChangedSignal("AbsoluteSize"), function()
+                    Keybind:UpdateSize()
+                end)
+                --
+                if Options.Parent.Parent:IsA("ScrollingFrame") then
+                    Library:Connection(Options.Parent.Parent:GetPropertyChangedSignal("CanvasPosition"), function()
+                        Keybind:UpdateSize()
+                        --
+                        if Keybind.ActiveFrame then
+                            KeybindModePickerOutline.Visible = Library:ScrollingCheck(Options.Parent.Parent, KeybindChecker)
+                        end
+                    end)
+                end
+                --
+                for Index, Value in {"Always on", "On hotkey", "Toggle"} do
+                    local ModeItem = {
+                        Active = false,
+                        Hovering = false,
+                    }
+                    --
+                    local Inactive = Library:CreateObject("TextLabel", {
+                        FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                        TextColor3 = Color3.fromRGB(208, 208, 208),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = Value,
+                        Text = Value,
+                        RichText = true,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        Size = UDim2.new(1, 0, 0, 17),
+                        BorderSizePixel = 0,
+                        TextSize = Library.UI.FontSize,
+                        ZIndex = 25,
+                        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                        Parent = KeybindModePickerMain
+                    })
+                    --
+                    local Button_4 = Library:CreateObject("TextButton", {
+                        FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                        TextColor3 = Color3.fromRGB(0, 0, 0),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = "Button_4",
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        BorderSizePixel = 0,
+                        TextTransparency = 1,
+                        TextSize = Library.UI.FontSize,
+                        ZIndex = 25,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = Inactive
+                    })
+                    --
+                    local UIPadding_48 = Library:CreateObject("UIPadding", {
+                        PaddingLeft = UDim.new(0, 8),
+                        Parent = Inactive
+                    })
+                    --
+                    Inactive.TextTransparency = 1
+                    --
+                    do -- Functions
+                        function ModeItem:Activate()
+                            if not ModeItem.Active then
+                                if Keybind.CurrentMode ~= nil then
+                                    Keybind.CurrentMode:Deactivate()
+                                end
+                                --
+                                ModeItem.Active = true
+                                --
+                                Keybind.Mode = Value
+                                Keybind.CurrentMode = ModeItem
+                                --
+                                Inactive.Text = "<b>" .. Value .. "</b>"
+                                Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.Accent})
+                                --
+                                if Value == "Always on" then
+                                    if Keybind.Mode == "Always on" then
+                                        Keybind:Toggle(true)
+                                    end
+                                    --
+                                    if not Keybind.State then
+                                        Keybind.State = true
+                                        --
+                                        --Library:AddKeybindFrame(Value, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                                    else
+                                        --Library:UpdateKeybindFrame(Value, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                                    end
+                                elseif Value == "Toggle" then
+                                    if Keybind.State then
+                                        --Library:UpdateKeybindFrame(Value, Options.Toggle:GetName(), Keybind.Keybind, Options.Toggle:GetSection())
+                                    end
+                                elseif Value == "On hotkey" then
+                                    Keybind.State = false
+                                    --
+                                    --Library:RemoveKeybindFrame(Options.Toggle:GetName(), Options.Toggle:GetSection())
+                                end
+                            end
+                        end
+                        --
+                        function ModeItem:Deactivate()
+                            if ModeItem.Active then
+                                ModeItem.Active = false
+                                ModeItem.Hovering = false
+                                Inactive.Text = Value
+                                Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                            end
+                        end
+                    end
+                    --
+                    do -- Connections
+                        Library:Connection(Button_4.MouseButton1Click, function()
+                            ModeItem:Activate()
+                        end)
+                        --
+                        Library:Connection(Inactive.MouseEnter, function()
+                            Inactive.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                            --
+                            if ModeItem.Active then return end
+                            --
+                            Inactive.Text = "<b>" .. Value .. "</b>"
+                        end)
+                        --
+                        Library:Connection(Inactive.MouseLeave, function()
+                            Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                            --
+                            if ModeItem.Active then return end
+                            --
+                            Inactive.Text = Value
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                        end)
+                    end
+                    --
+                    if Value == Keybind.Mode then
+                        ModeItem:Activate()
+                    end
+                end
+                --
+                Library:Fade(true, Library:GetObjectsTable(KeybindModePickerOutline, true), KeybindModePickerOutline, 0.1)
+            end
+            --
+            function Keybind:RemoveFrame(Fast)
+                local Fast = Fast or false
+                --
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "KeybindModePickerOutline" .. Library.UI.TotalKeybindModes then
+                        if Fast then
+                            Value:Destroy()
+                        else
+                            Library:Fade(false, Library:GetObjectsTable(Value, true), Value, 0.1)
+                            --
+                            task.delay(Library.UI.TweenSpeed, function()
+                                Value:Destroy()
+                            end)
+                        end
+                    end
+                end
+            end
+            --
+            function Keybind:FindFrame()
+                for Index, Value in Library.UI.ScreenGUI:GetChildren() do
+                    if Value:IsA("Frame") and Value.Name == "KeybindModePickerOutline" .. Library.UI.TotalKeybindModes then
+                        return true
+                    end
+                end
+                --
+                return false
+            end
+            --
+            function Keybind:ToggleFrame()
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(176, 176, 176)})
+                --
+                if Library.UI.CurrentSelectedKeybindMode and Library.UI.CurrentSelectedKeybindMode.KeybindObject.Name ~= KeybindObject.Name then
+                    Library.UI.CurrentSelectedKeybindMode.Keybind:RemoveFrame()
+                    --
+                    Library:TweenObject(Library.UI.CurrentSelectedKeybindMode.KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(117, 117, 117)})
+                end
+                --
+                if not Keybind:FindFrame() then
+                    Keybind.ActiveFrame = true
+                    Keybind:AddFrame()
+                else
+                    Keybind.ActiveFrame = false
+                    Keybind:RemoveFrame()
+                end
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(KeybindObject.MouseEnter, function()
+                if Keybind.SelectingKeybind then return end
+                --
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(176, 176, 176)})
+            end)
+            --
+            Library:Connection(KeybindObject.MouseLeave, function()
+                if Keybind.SelectingKeybind then return end
+                --
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(117, 117, 117)})
+            end)
+            --
+            Library:Connection(Button_4.MouseButton2Click, function()
+                if not Options.UseMode then return end
+                --
+                Keybind:ToggleFrame()
+            end)
+            --
+            Library:Connection(Button_4.MouseButton1Click, function()
+                if Keybind.Connection then
+                    Keybind.Connection:Disconnect()
+                end
+                --
+                Keybind.SelectingKeybind = true
+                --
+                Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(255, 0, 0)})
+                --
+                Keybind.Connection = Library:Connection(UserInputService.InputBegan, function(Input)
+                    Keybind:Set(Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode or Input.UserInputType)
+                    --
+                    if Keybind.Connection then
+                        Keybind.Connection:Disconnect()
+                        --
+                        task.delay(0.1, function()
+                            Keybind.Connection = nil
+                            Keybind.SelectingKeybind = false
+                        end)
+                    end
+                end)
+            end)
+            --
+            Library:Connection(UserInputService.InputBegan, function(Input, Proccessed)
+                if Proccessed then return end
+                --
+                if (Input.UserInputType == Enum.UserInputType.Keyboard and Keybind.Keybind ~= "[-]" and Input.KeyCode == Keybind.RegKeybind) or (Input.UserInputType == Enum.UserInputType.MouseButton1 and Keybind.Keybind == "MB1") or (Input.UserInputType == Enum.UserInputType.MouseButton2 and Keybind.Keybind == "MB2") or (Input.UserInputType == Enum.UserInputType.MouseButton3 and Keybind.Keybind == "MMB") then
+                    if Keybind.Mode == "Always on" then
+                        Keybind:Toggle(true)
+                    else
+                        Keybind:Toggle()
+                    end
+                end
+            end)
+            --
+            Library:Connection(UserInputService.InputEnded, function(Input, Proccessed)
+                if Proccessed then return end
+                --
+                if Keybind.Mode == "On hotkey" then
+                    if (Input.UserInputType == Enum.UserInputType.Keyboard and Keybind.Keybind ~= "[-]" and Input.KeyCode == Keybind.RegKeybind) or (Input.UserInputType == Enum.UserInputType.MouseButton1 and Keybind.Keybind == "MB1") or (Input.UserInputType == Enum.UserInputType.MouseButton2 and Keybind.Keybind == "MB2") or (Input.UserInputType == Enum.UserInputType.MouseButton3 and Keybind.Keybind == "MMB") then
+                        Keybind:Toggle()
+                    end
+                end
+            end)
+        end
+        --
+        if Options.Hiding then
+            Keybind:SetVisible(false)
+        end
+        --
+        return Keybind
+    end
+    --
+    function Library:MultiBox(Options)
+        Options = Library:Validate({
+            Default = "None",
+            Name = "Preview MultiBox",
+            Content = {},
+            Parent = nil,
+            MainUI = nil,
+            Hiding = false,
+            TabUI = nil,
+            Risky = false,
+            Flag = Library.NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local MultiBox = {
+            Open = false,
+            Hover = false,
+            Items = {},
+            Scrollable = false,
+            Value = {},
+            SelectedOrder = {},
+            AllItems = {},
+        }
+        --
+        Library.Flags[Options.Flag] = MultiBox
+        Options.Callback(Options.Default)
+        --
+        local PreviewMultiBox_5 = Library:CreateObject("Frame", {
+            Name = "PreviewMultiBox_5",
+            BackgroundTransparency = 1,
+            Size = Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local MultiBoxOutline_5 = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            Name = "MultiBoxOutline_5",
+            Position = UDim2.new(0, -1, 1, 0),
+            Size = UDim2.new(1, -19, 0, 20),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewMultiBox_5
+        })
+        --
+        local MultiBoxChecker = Library:CreateObject("Frame", {
+            Name = "MultiBoxChecker",
+            Position = UDim2.new(0, 0, 1, 0),
+            Visible = false,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, 0, 0, 1),
+            BorderSizePixel = 0,
+            Parent = MultiBoxOutline_5
+        })
+        --
+        local MultiBoxBack_5 = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "MultiBoxBack_5",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(220, 220, 220),
+            Parent = MultiBoxOutline_5
+        })
+        --
+        local MultiBoxArrow = Library:CreateObject("ImageLabel", {
+            ImageColor3 = Color3.fromRGB(151, 151, 151),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "MultiBoxArrow",
+            Image = "rbxassetid://15556784588",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -11, 0, 6),
+            Size = UDim2.new(0, 5, 0, 4),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = MultiBoxBack_5
+        })
+        --
+        local UIGradient_34 = Library:CreateObject("UIGradient", {
+            Rotation = -90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(39, 39, 39)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(35, 35, 35))
+            },
+            Parent = MultiBoxBack_5
+        })
+        --
+        local MultiBoxValue_5 = Library:CreateObject("TextLabel", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(152, 152, 152),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = "None",
+            Name = "MultiBoxValue_5",
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 3,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = MultiBoxBack_5
+        })
+        --
+        local UIPadding_87 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 5),
+            Parent = MultiBoxValue_5
+        })
+        --
+        local Button_44 = Library:CreateObject("TextButton", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_44",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = 14,
+            ZIndex = 5,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = MultiBoxOutline_5
+        })
+        --
+        local MultiBoxName_5 = Library:CreateObject("TextLabel", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Library.Theme.Default.TextColor,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = Options.Name,
+            Name = "MultiBoxName_5",
+            ZIndex = 3,
+            Size = UDim2.new(1, -19, 1, 0),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(0, 0, 0, -4),
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BorderSizePixel = 0,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewMultiBox_5
+        })
+        --
+        local UIPadding_88 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewMultiBox_5
+        })
+        --
+        local MultiBoxMainOutline = Library:CreateObject("Frame", {
+            Name = "MultiBoxMainOutline",
+            Position = UDim2.new(0, 0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 10,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = Library.UI.ScreenGUI
+        })
+        --
+        local MultiBoxMain = Library:CreateObject("ScrollingFrame", {
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90),
+            Name = "MultiBoxMain",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            ZIndex = 10,
+            ClipsDescendants = true,
+            BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+            Parent = MultiBoxMainOutline
+        })
+        --
+        MultiBoxMainOutline.BackgroundTransparency = 1
+        MultiBoxMain.BackgroundTransparency = 1
+        --
+        local UIListLayout_9 = Library:CreateObject("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = MultiBoxMain
+        })
+        --
+        do -- Functions
+            function MultiBox:Set(Values)
+                if type(Values) ~= "table" then return end
+                if Options.Dynamic then
+                    MultiBox.Pending = {}
+                    for _, value in ipairs(Values) do
+                        if type(value) == "string" and not MultiBox.AllItems[value] then MultiBox.Pending[value] = true end
+                    end
+                end
+                for name, item in pairs(MultiBox.AllItems) do
+                    if table.find(Values, name) then item:Activate() else item:Deactivate() end
+                end
+            end
+            --
+            function MultiBox:Get()
+                if not Options.Dynamic or not MultiBox.Pending then return MultiBox.Value end
+                local result = table.clone(MultiBox.Value)
+                for value in pairs(MultiBox.Pending) do table.insert(result, value) end
+                return result
+            end
+            --
+            function MultiBox:SetVisible(Bool)
+                if not Bool and MultiBox.Open then MultiBox:Toggle(true) end
+                local OldValues = Library.Objects[PreviewMultiBox_5]
+                --
+                MultiBox.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewMultiBox_5] = {PreviewMultiBox_5, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewMultiBox_5), PreviewMultiBox_5, 0.075)
+                Library:TweenObject(PreviewMultiBox_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31)) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewMultiBox_5] = {PreviewMultiBox_5, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function MultiBox:AddValue(Value)
+                if MultiBox.AllItems[Value] then return end
+                if not table.find(Options.Content, Value) then table.insert(Options.Content, Value) end
+                local Item = {
+                    Active = false,
+                    Hovering = false,
+                }
+                --
+                MultiBox.Items[Value] = Item
+                MultiBox.AllItems[Value] = Item
+                --
+                local Inactive = Library:CreateObject("TextLabel", {
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    TextColor3 = Color3.fromRGB(208, 208, 208),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = Value,
+                    Text = Value,
+                    RichText = true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Size = UDim2.new(1, 0, 0, 20),
+                    BorderSizePixel = 0,
+                    TextSize = Library.UI.FontSize,
+                    ZIndex = 10,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = MultiBoxMain
+                })
+                --
+                local Button_4 = Library:CreateObject("TextButton", {
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_4",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    TextSize = Library.UI.FontSize,
+                    ZIndex = 11,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = Inactive
+                })
+                --
+                local UIPadding_48 = Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, 8),
+                    Parent = Inactive
+                })
+                --
+                Inactive.TextTransparency = 1
+                --
+                do -- Functions
+                    function Item:GetSelectedItems()
+                        local SelectedItems = {}
+                        --
+                        for _, Item in MultiBox.SelectedOrder do
+                            if MultiBox.Items[Item] then
+                                table.insert(SelectedItems, Item)
+                            end
+                        end
+                        --
+                        return SelectedItems
+                    end
+                    --
+                    function MultiBox:UpdateValue()
+                        MultiBox.Value = Item:GetSelectedItems()
+                        --
+                        MultiBoxValue_5.Text = Library:ClampString(table.concat(MultiBox.Value, ", "), MultiBoxMain.AbsoluteSize.X - MultiBoxArrow.AbsoluteSize.X - 4)
+                    end
+                    --
+                    function Item:SelectItem(Item)
+                        if not table.find(MultiBox.SelectedOrder, Item) then
+                            table.insert(MultiBox.SelectedOrder, Item)
+                        end
+                        --
+                        MultiBox:UpdateValue()
+                    end
+
+                    function Item:DeselectItem(Item)
+                        for Index, Value in MultiBox.SelectedOrder do
+                            if Value == Item then
+                                table.remove(MultiBox.SelectedOrder, Index)
+                                --
+                                break
+                            end
+                        end
+                        --
+                        MultiBox:UpdateValue()
+                    end
+                    --
+                    function Item:Activate()
+                        if not Item.Active then
+                            Item.Active = true
+                            MultiBox.CurrentItem = Item
+                            MultiBox.Items[Value] = true
+                            Library.Flags[Options.Flag] = MultiBox
+                            Item:SelectItem(Value)
+                            Options.Callback(MultiBox.Value)
+                            --
+                            Inactive.Text = "<b>" .. Value .. "</b>"
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.Accent})
+                            Library:AddTheme(Inactive, {
+                                TextColor3 = "Accent",
+                            })
+                        end
+                    end
+                    --
+                    function Item:Deactivate()
+                        if Item.Active then
+                            Item.Active = false
+                            Item.Hovering = false
+                            MultiBox.CurrentItem = nil
+                            Library.Flags[Options.Flag] = MultiBox
+                            MultiBox.Items[Value] = false
+                            Item:DeselectItem(Value)
+                            Options.Callback(MultiBox.Value)
+                            --
+                            Inactive.Text = Value
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                            Library:AddTheme(Inactive, {
+                                TextColor3 = "TextColor",
+                            })
+                        end
+                    end
+                    --
+                    function Item:Toggle()
+                        MultiBox.Items[Value] = not MultiBox.Items[Value]
+                        --
+                        if MultiBox.Items[Value] then
+                            Item:Activate()
+                        else
+                            Item:Deactivate()
+                        end
+                    end
+                end
+                --
+                do -- Connections
+                    Library:Connection(Button_4.MouseButton1Click, function()
+                        if MultiBox.Hiding then return end
+                        --
+                        Item:Toggle()
+                    end)
+                    --
+                    Library:Connection(Inactive.MouseEnter, function()
+                        Inactive.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        --
+                        if Item.Active then return end
+                        --
+                        Inactive.Text = "<b>" .. Value .. "</b>"
+                    end)
+                    --
+                    Library:Connection(Inactive.MouseLeave, function()
+                        Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                        --
+                        if Item.Active then return end
+                        --
+                        Inactive.Text = Value
+                        Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                    end)
+                end
+                --
+                if typeof(Options.Default) == "table" and table.find(Options.Default, Value) then
+                    Item:Activate()
+                    Item:SelectItem(Value)
+                else
+                    MultiBox.Items[Value] = false
+                end
+                if MultiBox.Pending and MultiBox.Pending[Value] then
+                    MultiBox.Pending[Value] = nil
+                    Item:Activate()
+                end
+            end
+            --
+            function MultiBox:Toggle(Fast)
+                if not MultiBox.Open then
+                    for _, popup in ipairs(Library.Popups) do if popup ~= MultiBox and popup.Open then popup:Toggle(true) end end
+                end
+                MultiBox.Open = not MultiBox.Open
+                local record = Library.Objects[MultiBoxMainOutline]
+                Library.Objects[MultiBoxMainOutline] = {MultiBoxMainOutline, record[2], not MultiBox.Open}
+                if MultiBox.Open then
+                    local height = math.min(#Options.Content * 20 + 2, 202)
+                    MultiBoxMainOutline.Size = UDim2.new(0, MultiBoxOutline_5.AbsoluteSize.X, 0, height)
+                    Library:Fade(true, Library:GetObjectsTable(MultiBoxMainOutline, true), MultiBoxMainOutline, 0)
+                    MultiBox:Update()
+                else
+                    MultiBoxMainOutline.Visible = false
+                end
+            end
+            --
+            function MultiBox:Update()
+                local height = math.max(22, math.min(#Options.Content * 20 + 2, 202))
+                local width = math.max(1, MultiBoxOutline_5.AbsoluteSize.X)
+                MultiBoxMainOutline.Size = UDim2.fromOffset(width, height)
+                local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+                local y = MultiBoxOutline_5.AbsolutePosition.Y + MultiBoxOutline_5.AbsoluteSize.Y + 2
+                if y + height > viewport.Y then y = math.max(0, MultiBoxOutline_5.AbsolutePosition.Y - height - 2) end
+                MultiBoxMainOutline.Position = UDim2.fromOffset(math.clamp(MultiBoxOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
+                --
+                if MultiBox.Open then
+                    MultiBoxMainOutline.Visible = Library:ScrollingCheck(Options.Parent, MultiBoxOutline_5)
+                end
+            end
+            --
+            MultiBox:Update()
+            --
+            Library:Connection(MultiBoxOutline_5:GetPropertyChangedSignal("AbsolutePosition"), MultiBox.Update)
+            Library:Connection(MultiBoxOutline_5:GetPropertyChangedSignal("AbsoluteSize"), MultiBox.Update)
+            --
+            local StartingX = PreviewMultiBox_5.AbsolutePosition.X
+            local StartingY = PreviewMultiBox_5.AbsolutePosition.Y
+            local MainUIStartingX = Options.MainUI.AbsolutePosition.X
+            local MainUIStartingY = Options.MainUI.AbsolutePosition.Y
+            local StartingCanvasPosition = Options.Parent.CanvasPosition
+            --
+            Library:Connection(PreviewMultiBox_5:GetPropertyChangedSignal("AbsolutePosition"), function()
+                if not MultiBox.Open then return end
+                --
+                local CurrentX = PreviewMultiBox_5.AbsolutePosition.X
+                local CurrentY = PreviewMultiBox_5.AbsolutePosition.Y
+                local MainUICurrentX = Options.MainUI.AbsolutePosition.X
+                local MainUICurrentY = Options.MainUI.AbsolutePosition.Y
+                local CurrentCanvasPosition = Options.Parent.CanvasPosition
+                --
+                if MainUICurrentX ~= MainUIStartingX or MainUICurrentY ~= MainUIStartingY then
+                    MainUIStartingX = MainUICurrentX
+                    MainUIStartingY = MainUICurrentY
+                    StartingX = CurrentX
+                    StartingY = CurrentY
+                    --
+                    return
+                end
+                --
+                if CurrentCanvasPosition ~= StartingCanvasPosition then
+                    StartingCanvasPosition = CurrentCanvasPosition
+                    StartingX = CurrentX
+                    StartingY = CurrentY
+                    --
+                    return
+                end
+                --
+                if Library.UI.Resizing then
+                    return
+                end
+                --
+                if CurrentX ~= StartingX or CurrentY ~= StartingY then
+                    MultiBox:Toggle(true)
+                end
+                --
+                StartingX = CurrentX
+                StartingY = CurrentY
+            end)
+            --
+            if Options.Parent:IsA("ScrollingFrame") then
+                Library:Connection(Options.Parent:GetPropertyChangedSignal("CanvasPosition"), function()
+                    MultiBox:Update()
+                end)
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(Button_44.MouseButton1Click, function()
+                if MultiBox.Hiding then return end
+                --
+                MultiBox:Toggle()
+            end)
+            --
+            Library:Connection(MultiBoxOutline_5.MouseEnter, function()
+                if Library.UI.Faded then return end
+                --
+                if not MultiBox.Open then
+                    MultiBox.Hovering = true
+                    Library:TweenObject(MultiBoxBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
+                end
+            end)
+            --
+            Library:Connection(MultiBoxOutline_5.MouseLeave, function()
+                if Library.UI.Faded then return end
+                --
+                if not MultiBox.Open then
+                    MultiBox.Hovering = false
+                    Library:TweenObject(MultiBoxBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
+                end
+            end)
+        end
+        --
+        for Index, Value in Options.Content do
+            if typeof(Value) == "boolean" or typeof(Value) == "table" then continue end
+            --
+            MultiBox:AddValue(Value)
+        end
+        --
+        table.insert(Library.Popups, MultiBox)
+        MultiBoxMainOutline.Visible = false
+        local popupRecord = Library.Objects[MultiBoxMainOutline]
+        Library.Objects[MultiBoxMainOutline] = {MultiBoxMainOutline, popupRecord[2], true}
+        if Options.Hiding then MultiBox:SetVisible(false) end
+        --
+        return MultiBox
+    end
+    --
+    function Library:Dropdown(Options)
+        Options = Library:Validate({
+            Default = "None",
+            Name = "Preview Dropdown",
+            Content = {},
+            Parent = nil,
+            MainUI = nil,
+            Hiding = false,
+            TabUI = nil,
+            Risky = false,
+            Flag = Library.NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local Dropdown = {
+            Open = false,
+            Active = false,
+            Hovering = false,
+            CurrentItem = nil,
+            Scrollable = false,
+            Hiding = false,
+            Items = {},
+            Value = Options.Default,
+        }
+        --
+        Library.Flags[Options.Flag] = Dropdown
+        --
+        local PreviewDropdown_5 = Library:CreateObject("Frame", {
+            Name = "PreviewDropdown_5",
+            BackgroundTransparency = 1,
+            Size = Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local DropdownOutline_5 = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            Name = "DropdownOutline_5",
+            Position = UDim2.new(0, -1, 1, 0),
+            Size = UDim2.new(1, -19, 0, 20),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewDropdown_5
+        })
+        --
+        local DropdownChecker = Library:CreateObject("Frame", {
+            Name = "DropdownChecker",
+            Position = UDim2.new(0, 0, 1, 0),
+            Visible = false,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, 0, 0, 1),
+            BorderSizePixel = 0,
+            Parent = DropdownOutline_5
+        })
+        --
+        local DropdownBack_5 = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "DropdownBack_5",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(220, 220, 220),
+            Parent = DropdownOutline_5
+        })
+        --
+        local DropdownArrow = Library:CreateObject("ImageLabel", {
+            ImageColor3 = Color3.fromRGB(151, 151, 151),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "DropdownArrow",
+            Image = "rbxassetid://15556784588",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -11, 0, 6),
+            Size = UDim2.new(0, 5, 0, 4),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = DropdownBack_5
+        })
+        --
+        local UIGradient_34 = Library:CreateObject("UIGradient", {
+            Rotation = -90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(39, 39, 39)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(35, 35, 35))
+            },
+            Parent = DropdownBack_5
+        })
+        --
+        local DropdownValue_5 = Library:CreateObject("TextLabel", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(152, 152, 152),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = Options.Default ~= "None" and table.find(Options.Content, Options.Default) and Options.Default or "None",
+            Name = "DropdownValue_5",
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 3,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = DropdownBack_5
+        })
+        --
+        local UIPadding_87 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 5),
+            Parent = DropdownValue_5
+        })
+        --
+        local Button_44 = Library:CreateObject("TextButton", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_44",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = 14,
+            ZIndex = 5,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = DropdownOutline_5
+        })
+        --
+        local DropdownName_5 = Library:CreateObject("TextLabel", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Library.Theme.Default.TextColor,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = Options.Name,
+            Name = "DropdownName_5",
+            ZIndex = 3,
+            Position = UDim2.new(0, 0, 0, -4),
+            Size = UDim2.new(1, -19, 1, 0),
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BorderSizePixel = 0,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewDropdown_5
+        })
+        --
+        local UIPadding_88 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewDropdown_5
+        })
+        --
+        local DropdownMainOutline = Library:CreateObject("Frame", {
+            Name = "DropdownMainOutline",
+            Position = UDim2.new(0, 0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 10,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = Library.UI.ScreenGUI
+        })
+        --
+        local DropdownMain = Library:CreateObject("ScrollingFrame", {
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90),
+            Name = "DropdownMain",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            ZIndex = 10,
+            ClipsDescendants = true,
+            BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+            Parent = DropdownMainOutline
+        })
+        --
+        DropdownMainOutline.BackgroundTransparency = 1
+        DropdownMain.BackgroundTransparency = 1
+        --
+        local UIListLayout_9 = Library:CreateObject("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = DropdownMain
+        })
+        --
+        do -- Functions
+            function Dropdown:Set(State)
+                for Index, Value in Dropdown.Items do
+                    if Index == State then
+                        Value:Activate()
+                    else
+                        Value:Deactivate()
+                    end
+                end
+            end
+            --
+            function Dropdown:Get()
+                return Dropdown.Value
+            end
+            --
+            function Dropdown:SetVisible(Bool)
+                if not Bool and Dropdown.Open then Dropdown:Toggle(true) end
+                local OldValues = Library.Objects[PreviewDropdown_5]
+                --
+                Dropdown.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewDropdown_5] = {PreviewDropdown_5, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewDropdown_5), PreviewDropdown_5, 0.075)
+                Library:TweenObject(PreviewDropdown_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 20) or UDim2.new(1, 0, 0, 31)) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewDropdown_5] = {PreviewDropdown_5, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function Dropdown:AddValue(Value)
+                local Item = {
+                    Active = false,
+                    Hovering = false,
+                }
+                --
+                Dropdown.Items[Value] = Item
+                --
+                local Inactive = Library:CreateObject("TextLabel", {
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    TextColor3 = Color3.fromRGB(208, 208, 208),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = Value,
+                    Text = Value,
+                    RichText = true,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Size = UDim2.new(1, 0, 0, 20),
+                    BorderSizePixel = 0,
+                    TextSize = Library.UI.FontSize,
+                    ZIndex = 10,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = DropdownMain
+                })
+                --
+                Item.Object = Inactive
+                local Button_4 = Library:CreateObject("TextButton", {
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_4",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    TextSize = Library.UI.FontSize,
+                    ZIndex = 10,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = Inactive
+                })
+                --
+                local UIPadding_48 = Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, 8),
+                    Parent = Inactive
+                })
+                --
+                Inactive.TextTransparency = 1
+                --
+                do -- Functions
+                    function Item:Activate()
+                        if not Item.Active then
+                            if Dropdown.CurrentItem ~= nil then
+                                Dropdown.CurrentItem:Deactivate()
+                            end
+                            --
+                            Item.Active = true
+                            Dropdown.CurrentItem = Item
+                            Dropdown.Value = Value
+                            Library.Flags[Options.Flag] = Dropdown
+                            Options.Callback(Value)
+                            DropdownValue_5.Text = Value
+                            --
+                            Inactive.Text = "<b>" .. Value .. "</b>"
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.Accent})
+                            Library:AddTheme(Inactive, {
+                                TextColor3 = "Accent",
+                            })
+                        end
+                    end
+                    --
+                    function Item:Deactivate()
+                        if Item.Active then
+                            Item.Active = false
+                            Item.Hovering = false
+                            Inactive.Text = Value
+                            Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                            Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                            Library:AddTheme(Inactive, {
+                                TextColor3 = "TextColor",
+                            })
+                        end
+                    end
+                end
+                --
+                do -- Connections
+                    Library:Connection(Button_4.MouseButton1Click, function()
+                        if Dropdown.Hiding then return end
+                        --
+                        Item:Activate()
+                        Dropdown:Toggle()
+                    end)
+                    --
+                    Library:Connection(Inactive.MouseEnter, function()
+                        Inactive.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        --
+                        if Item.Active then return end
+                        --
+                        Inactive.Text = "<b>" .. Value .. "</b>"
+                    end)
+                    --
+                    Library:Connection(Inactive.MouseLeave, function()
+                        Inactive.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                        --
+                        if Item.Active then return end
+                        --
+                        Inactive.Text = Value
+                        Library:TweenObject(Inactive, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(205, 205, 205)})
+                    end)
+                end
+                --
+                if Value == Options.Default then
+                    Item:Activate()
+                end
+            end
+            --
+            -- Replace dynamic choices without recreating the enclosing control.
+            function Dropdown:SetValues(values)
+                if Dropdown.Open then Dropdown:Toggle(true) end
+                for _, item in pairs(Dropdown.Items) do
+                    if item.Object then
+                        for _, object in ipairs(item.Object:GetDescendants()) do
+                            Library.Objects[object], Library.Theme.Objects[object] = nil, nil
+                        end
+                        Library.Objects[item.Object], Library.Theme.Objects[item.Object] = nil, nil
+                        item.Object:Destroy()
+                    end
+                end
+                Dropdown.Items, Dropdown.CurrentItem = {}, nil
+                Dropdown.Value = "Select config"
+                DropdownValue_5.Text = Dropdown.Value
+                Options.Content = values
+                for _, value in ipairs(values) do Dropdown:AddValue(value) end
+            end
+            --
+            function Dropdown:Toggle(Fast)
+                if not Dropdown.Open then
+                    for _, popup in ipairs(Library.Popups) do if popup ~= Dropdown and popup.Open then popup:Toggle(true) end end
+                end
+                Dropdown.Open = not Dropdown.Open
+                local record = Library.Objects[DropdownMainOutline]
+                Library.Objects[DropdownMainOutline] = {DropdownMainOutline, record[2], not Dropdown.Open}
+                if Dropdown.Open then
+                    local height = math.min(#Options.Content * 20 + 2, 202)
+                    DropdownMainOutline.Size = UDim2.new(0, DropdownOutline_5.AbsoluteSize.X, 0, height)
+                    Library:Fade(true, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0)
+                    Dropdown:Update()
+                else
+                    DropdownMainOutline.Visible = false
+                end
+            end
+            --
+            function Dropdown:Update()
+                local height = math.max(22, math.min(#Options.Content * 20 + 2, 202))
+                local width = math.max(1, DropdownOutline_5.AbsoluteSize.X)
+                DropdownMainOutline.Size = UDim2.fromOffset(width, height)
+                local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+                local y = DropdownOutline_5.AbsolutePosition.Y + DropdownOutline_5.AbsoluteSize.Y + 2
+                if y + height > viewport.Y then y = math.max(0, DropdownOutline_5.AbsolutePosition.Y - height - 2) end
+                DropdownMainOutline.Position = UDim2.fromOffset(math.clamp(DropdownOutline_5.AbsolutePosition.X, 0, math.max(0, viewport.X - width)), y)
+                --
+                if Dropdown.Open then
+                    DropdownMainOutline.Visible = Library:ScrollingCheck(Options.Parent, DropdownOutline_5)
+                end
+            end
+            --
+            Dropdown:Update()
+            --
+            Library:Connection(DropdownOutline_5:GetPropertyChangedSignal("AbsolutePosition"), Dropdown.Update)
+            Library:Connection(DropdownOutline_5:GetPropertyChangedSignal("AbsoluteSize"), Dropdown.Update)
+            --
+            local StartingX = PreviewDropdown_5.AbsolutePosition.X
+            local StartingY = PreviewDropdown_5.AbsolutePosition.Y
+            local MainUIStartingX = Options.MainUI.AbsolutePosition.X
+            local MainUIStartingY = Options.MainUI.AbsolutePosition.Y
+            local StartingCanvasPosition = Options.Parent.CanvasPosition
+            --
+            Library:Connection(PreviewDropdown_5:GetPropertyChangedSignal("AbsolutePosition"), function()
+                if not Dropdown.Open then return end
+                --
+                local CurrentX = PreviewDropdown_5.AbsolutePosition.X
+                local CurrentY = PreviewDropdown_5.AbsolutePosition.Y
+                local MainUICurrentX = Options.MainUI.AbsolutePosition.X
+                local MainUICurrentY = Options.MainUI.AbsolutePosition.Y
+                local CurrentCanvasPosition = Options.Parent.CanvasPosition
+                --
+                if MainUICurrentX ~= MainUIStartingX or MainUICurrentY ~= MainUIStartingY then
+                    MainUIStartingX = MainUICurrentX
+                    MainUIStartingY = MainUICurrentY
+                    StartingX = CurrentX
+                    StartingY = CurrentY
+                    --
+                    return
+                end
+                --
+                if CurrentCanvasPosition ~= StartingCanvasPosition then
+                    StartingCanvasPosition = CurrentCanvasPosition
+                    StartingX = CurrentX
+                    StartingY = CurrentY
+                    --
+                    return
+                end
+                --
+                if Library.UI.Resizing then
+                    return
+                end
+                --
+                if CurrentX ~= StartingX or CurrentY ~= StartingY then
+                    Dropdown:Toggle(true)
+                end
+                --
+                StartingX = CurrentX
+                StartingY = CurrentY
+            end)
+            --
+            if Options.Parent:IsA("ScrollingFrame") then
+                Library:Connection(Options.Parent:GetPropertyChangedSignal("CanvasPosition"), function()
+                    Dropdown:Update()
+                end)
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(Button_44.MouseButton1Click, function()
+                if Dropdown.Hiding then return end
+                --
+                Dropdown:Toggle()
+            end)
+            --
+            Library:Connection(DropdownOutline_5.MouseEnter, function()
+                if Library.UI.Faded then return end
+                --
+                if not Dropdown.Open then
+                    Dropdown.Hovering = true
+                    Library:TweenObject(DropdownBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
+                end
+            end)
+            --
+            Library:Connection(DropdownOutline_5.MouseLeave, function()
+                if Library.UI.Faded then return end
+                --
+                if not Dropdown.Open then
+                    Dropdown.Hovering = false
+                    Library:TweenObject(DropdownBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
+                end
+            end)
+        end
+        --
+        for _, Value in Options.Content do
+            Dropdown:AddValue(Value)
+        end
+        --
+        table.insert(Library.Popups, Dropdown)
+        DropdownMainOutline.Visible = false
+        local popupRecord = Library.Objects[DropdownMainOutline]
+        Library.Objects[DropdownMainOutline] = {DropdownMainOutline, popupRecord[2], true}
+        if Options.Hiding then Dropdown:SetVisible(false) end
+        --
+        return Dropdown
+    end
+    --
+    function Library:Slider(Options)
+        Options = Library:Validate({
+            Name = "Preview Slider",
+            Min = 0,
+            Max = 100,
+            Default = 1,
+            Decimal = 1,
+            UseIcons = true,
+            Ending = "",
+            Disable = {},
+            Hidden = false,
+            Risky = false,
+            Parent = nil,
+            OverrideLimit = false, -- new parameter to allow values beyond max
+            Flag = Library.NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local Slider = {
+            MouseDown = false,
+            Hiding = false,
+            Hovering = false,
+            Connection = nil,
+            CurrentValue = -9999,
+            LeftControlDown = false,
+        }
+        --
+        Library.Flags[Options.Flag] = Slider
+        --
+        local PreviewSlider = Library:CreateObject("Frame", {
+            Name = "PreviewSlider",
+            BackgroundTransparency = 1,
+            Size = Options.Name == "" and UDim2.new(1, 0, 0, 7) or UDim2.new(1, 0, 0, 20),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local SliderOutline = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            Name = "SliderOutline",
+            Position = UDim2.new(0, -1, 1, 0),
+            Size = UDim2.new(1, -19, 0, 7),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewSlider
+        })
+        --
+        local SliderBack = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "SliderBack",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(205, 205, 205),
+            Parent = SliderOutline
+        })
+        --
+        local UIGradient_2 = Library:CreateObject("UIGradient", {
+            Rotation = -90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(81, 81, 81)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(68, 68, 68))
+            },
+            Parent = SliderBack
+        })
+        --
+        local SliderDrag = Library:CreateObject("Frame", {
+            Name = "Slider",
+            Size = UDim2.new(0.5, 0, 1, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = SliderBack
+        })
+        --
+        local UIGradient_3 = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Library.Theme.Default.Accent),
+                ColorSequenceKeypoint.new(1, Library.Theme.Default.SecondAccent)
+            },
+            Parent = SliderDrag
+        })
+        --
+        Library:AddTheme(UIGradient_3, {
+            Color = {"Accent", "SecondAccent"},
+        })
+        --
+        local Button_4 = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_4",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = SliderOutline
+        })
+        --
+        local SliderName = Library:CreateObject("TextLabel", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Options.Risky and Library.Theme.Default.Risky or Library.Theme.Default.TextColor,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = Options.Name,
+            Name = "SliderName",
+            ZIndex = 3,
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            BorderSizePixel = 0,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewSlider
+        })
+        --
+        if Options.Risky then
+            Library:AddTheme(SliderName, {
+                TextColor3 = "Risky",
+            })
+        end
+        --
+        local UIPadding_3 = Library:CreateObject("UIPadding", {
+            PaddingTop = UDim.new(0, -4),
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewSlider
+        })
+        --
+        local SliderValue = Library:CreateObject("TextBox", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(198, 198, 198),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = Options.Default,
+            Name = "SliderValue",
+            ZIndex = 3,
+            AnchorPoint = Vector2.new(1, 0),
+            Size = UDim2.new(0, 10, 0, 10),
+            Position = UDim2.new(0, 100, 0, 0),
+            BackgroundTransparency = 1,
+            RichText = true,
+            BorderSizePixel = 0,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            TextSize = Library.UI.FontSize,
+            TextStrokeTransparency = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = SliderDrag
+        })
+        --
+        local AddButton = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(1, 1),
+            Name = "AddButton",
+            Position = UDim2.new(1, -13, 1, -3),
+            Size = UDim2.new(0, 3, 0, 1),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            Visible = Options.UseIcons,
+            BackgroundColor3 = Color3.fromRGB(100, 100, 100),
+            Parent = PreviewSlider
+        })
+        --
+        local AddButton2 = Library:CreateObject("Frame", {
+            Size = UDim2.new(0, 1, 0, 3),
+            Name = "AddButton2",
+            Position = UDim2.new(0, 1, 0, -1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            Visible = Options.UseIcons,
+            BackgroundColor3 = Color3.fromRGB(100, 100, 100),
+            Parent = AddButton
+        })
+        --
+        local AddActualButton = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "AddActualButton",
+            TextTransparency = 1,
+            AnchorPoint = Vector2.new(1, 1),
+            Size = UDim2.new(0, 11, 0, 7),
+            Visible = Options.UseIcons,
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -9, 1, 1),
+            BorderSizePixel = 0,
+            ZIndex = 3,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewSlider
+        })
+        --
+        local MinusActualButton = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "MinusActualButton",
+            TextTransparency = 1,
+            Visible = Options.UseIcons,
+            AnchorPoint = Vector2.new(0, 1),
+            Size = UDim2.new(0, 11, 0, 7),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(0, -12, 1, 0),
+            BorderSizePixel = 0,
+            ZIndex = 3,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewSlider
+        })
+        --
+        local MinusButton = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Vector2.new(0, 1),
+            Name = "MinusButton",
+            Visible = Options.UseIcons,
+            Position = UDim2.new(0, -8, 1, -3),
+            Size = UDim2.new(0, 3, 0, 1),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(100, 100, 100),
+            Parent = PreviewSlider
+        })
+        --
+        local function GetValue(Value)
+            return typeof(Value) == "string" and Value or ("%.14g"):format(Value)
+        end
+        --
+        local function SetValue(Value, IgnoreLimit)
+            if (not Value) or Slider.Hiding then return end
+            --
+            local OriginalValue = Value
+            -- check if we should allow values beyond the max
+            if Options.OverrideLimit and IgnoreLimit then
+                -- allow any value (still enforce min and decimal rounding)
+                Value = Value and math.max(Options.Decimal * math.round(tonumber(Value) / Options.Decimal), Options.Min) or 0
+            else
+                -- default behavior: clamp between min and max
+                Value = Value and math.clamp(Options.Decimal * math.round(tonumber(Value) / Options.Decimal), Options.Min, Options.Max) or 0
+            end
+
+            local ValueText = Options.Disable[1] and ((Value <= Options.Disable[2] or Value >= Options.Disable[3]) and Options.Disable[1]) or tostring(GetValue(Value)) .. Options.Ending
+            --
+            SliderValue.Text = "<b>" .. ValueText .. "</b>"
+            --
+            if Value ~= Slider.CurrentValue then
+                Slider.CurrentValue = Value
+                --
+                -- always display the slider within bounds, even if the value is beyond max
+                local DisplayValue = math.min(Value, Options.Max)
+                Library:TweenObject(SliderDrag, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = UDim2.new((DisplayValue - Options.Min) / (Options.Max - Options.Min), 0, 1, 0)})
+                --
+                SliderValue.Size = UDim2.fromOffset(SliderValue.TextBounds.X, SliderValue.TextBounds.Y)
+                SliderValue.Position = UDim2.new(1, SliderValue.TextBounds.X / 2, 0, -4)
+            end
+            --
+            Library.Flags[Options.Flag] = Slider
+            Options.Callback(tonumber(GetValue(Value)))
+        end
+        --
+        SetValue(Options.Default)
+        --
+        function Slider:Get()
+            return tonumber(GetValue(Slider.CurrentValue))
+        end
+        --
+        function Slider:Max()
+            return Options.Max
+        end
+        --
+        function Slider:Min()
+            return Options.Min
+        end
+        --
+        function Slider:Set(Value)
+            if not Value then return end
+            --
+            SetValue(Value, Options.OverrideLimit) -- allow overriding limits for api calls too
+        end
+        --
+        function Slider:GetName()
+            return Options.Name
+        end
+        --
+        function Slider:SetVisible(Bool)
+            local OldValues = Library.Objects[PreviewSlider]
+            --
+            Slider.Hiding = not Bool
+            SliderValue.Visible = Bool
+            --
+            if Bool then
+                Library.Objects[PreviewSlider] = {PreviewSlider, OldValues[2], true}
+            end
+            --
+            Library:Fade(Bool, Library:GetObjectsTable(PreviewSlider), PreviewSlider, 0.075)
+            Library:TweenObject(PreviewSlider, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and (Options.Name == "" and UDim2.new(1, 0, 0, 7) or UDim2.new(1, 0, 0, 20)) or UDim2.new(1, 0, 0, -10)}, function()
+                if not Bool then
+                    Library.Objects[PreviewSlider] = {PreviewSlider, OldValues[2], false}
+                end
+            end)
+        end
+        --
+        local function SlideBar(Input)
+            local SizeX = (Input.Position.X - SliderBack.AbsolutePosition.X) / SliderBack.AbsoluteSize.X
+            local Value = math.clamp((Options.Max - Options.Min) * SizeX + Options.Min, Options.Min, Options.Max)
+            --
+            SetValue(Value)
+        end
+        --
+        do -- Connections
+            Library:Connection(SliderOutline.MouseEnter, function()
+                if Library.UI.Faded then return end
+                --
+                Library:TweenObject(SliderBack, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
+            end)
+            --
+            Library:Connection(SliderOutline.MouseLeave, function()
+                if Library.UI.Faded then return end
+                --
+                Library:TweenObject(SliderBack, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(205, 205, 205)})
+            end)
+            --
+            Library:Connection(MinusActualButton.MouseButton1Click, function()
+                if Library.UI.Faded then return end
+                --
+                Slider:Set(Slider.CurrentValue - Options.Decimal)
+            end)
+            --
+            Library:Connection(AddActualButton.MouseButton1Click, function()
+                if Library.UI.Faded then return end
+                --
+                Slider:Set(Slider.CurrentValue + Options.Decimal)
+            end)
+            --
+            Library:Connection(Button_4.MouseButton1Down, function()
+                if Library.UI.Faded then return end
+                --
+                Library.UI.DraggingGui = SliderDrag
+                Slider.MouseDown = true
+                SlideBar({Position = UserInputService:GetMouseLocation()})
+            end)
+            --
+            Library:Connection(SliderValue.FocusLost, function()
+                local NewValue = tonumber(SliderValue.Text)
+                --
+                if NewValue then
+                    SetValue(NewValue, Options.OverrideLimit) -- pass true to allow exceeding max
+                else
+                    SetValue(Options.Min)
+                end
+            end)
+            --
+            Library:Connection(UserInputService.InputChanged, function(Input)
+                if Library.UI.Faded then return end
+                --
+                if Library.UI.DraggingGui ~= SliderDrag and not (UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
+                    return
+                end
+                --
+                if Slider.MouseDown and Input.UserInputType == Enum.UserInputType.MouseMovement then
+                    SlideBar(Input)
+                end
+            end)
+            --
+            Library:Connection(UserInputService.InputEnded, function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    Slider.MouseDown = false
+                end
+            end)
+        end
+        --
+        if Options.Hidden then
+            Slider:SetVisible(false)
+        end
+        --
+        return Slider
+    end
+    --
+    function Library:Toggle(Options)
+        Options = Library:Validate({
+            Default = false,
+            Name = "Preview Toggle",
+            Risky = false,
+            SectionName = nil,
+            Parent = nil,
+            Hidden = false,
+            AnchorPoint = Vector2.new(0, 0),
+            MainUI = nil,
+            Size = UDim2.new(1, 0, 0, 8),
+            Position = UDim2.new(0, 0, 0, 0),
+            UseToggleOutline = false,
+            ZIndex = 2,
+            Flag = Library:NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local Toggle = {
+            Active = false,
+            Hovering = false,
+            State = false,
+            Hiding = false,
+            MainUI = Options.MainUI,
+            TabUI = Options.TabUI,
+            ColorPickers = {},
+            KeybindState = false,
+        }
+        --
+        Library.Flags[Options.Flag] = Toggle
+        --
+        local PreviewToggle = Library:CreateObject("Frame", {
+            Name = "PreviewToggle",
+            BackgroundTransparency = 1,
+            Size = Options.Size,
+            Position = Options.Position,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            AnchorPoint = Options.AnchorPoint,
+            ZIndex = Options.ZIndex or 2,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local ToggleOutline = Library:CreateObject("Frame", {
+            Name = "ToggleOutline",
+            Size = UDim2.new(0, 8, 0, 8),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = Options.ZIndex or 2,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewToggle
+        })
+        --
+        if Options.UseToggleOutline then
+            ToggleOutline.AnchorPoint = Options.AnchorPoint
+            ToggleOutline.Position = Options.Position
+        end
+        --
+        local ToggleInline = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ToggleInline",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = Options.ZIndex or 2,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(227, 227, 227),
+            Parent = ToggleOutline
+        })
+        --
+        local UIGradient_3 = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(84, 84, 84)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(74, 74, 74))
+            },
+            Parent = ToggleInline
+        })
+        --
+        local ToggleMain = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ToggleInline",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = Options.ZIndex or 2,
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ToggleOutline
+        })
+        --
+        Library.Objects[ToggleMain] = {ToggleMain, {BackgroundTransparency = ToggleMain.BackgroundTransparency}, false}
+        --
+        local UIGradient_32 = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Library.Theme.Default.Accent),
+                ColorSequenceKeypoint.new(1, Library.Theme.Default.SecondAccent)
+            },
+            Parent = ToggleMain
+        })
+        --
+        Library:AddTheme(UIGradient_32, {
+            Color = {"Accent", "SecondAccent"},
+        })
+        --
+        local ToggleName = Library:CreateObject("TextLabel", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "ToggleName",
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = Options.ZIndex or 2,
+            FontFace = Library.UI.NewFont,
+            RichText = true,
+            Text = Options.Name,
+            TextColor3 = Options.Risky and Library.Theme.Default.Risky or Library.Theme.Default.TextColor,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewToggle
+        })
+        --
+        if Options.Risky then
+            Library:AddTheme(ToggleName, {
+                TextColor3 = "Risky",
+            })
+        end
+        --
+        local UIPadding_7 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = ToggleName
+        })
+        --
+        local Button_9 = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_9",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewToggle
+        })
+        --
+        do -- Functions
+            function Toggle:ToggleGUI(Bool)
+                if Bool == nil then
+                    Toggle.State = not Toggle.State
+                else
+                    Toggle.State = Bool
+                end
+                --
+                Library:TweenObject(ToggleMain, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundTransparency = Toggle.State and 0 or 1})
+
+                -- update the stored transparency value in the objects table, this is for the temp fix for the toggle out and toggle in
+                -- since this uses instant out and instant in instead of the normal fade in and fade out
+                if Library.Objects[ToggleMain] then
+                    Library.Objects[ToggleMain][2].BackgroundTransparency = Toggle.State and 0 or 1
+                end
+
+                --
+                Library.Flags[Options.Flag] = Toggle
+                Options.Callback(Toggle.State)
+            end
+            --
+            function Toggle:GetName()
+                return Options.Name
+            end
+            --
+            function Toggle:GetFlag()
+                return Options.Flag
+            end
+            --
+            function Toggle:GetSection()
+                return Options.SectionName
+            end
+            --
+            function Toggle:GetState()
+                return Toggle.State
+            end
+            --
+            function Toggle:GetCallback(b)
+                Options.Callback(b)
+            end
+            --
+            Toggle.ConfigType = "toggle"
+            function Toggle:Set(Value)
+                if type(Value) ~= "boolean" or Toggle.State == Value then return end
+                Toggle:ToggleGUI(Value)
+            end
+            --
+            function Toggle:SetName(Name)
+                Options.Name = Name
+                ToggleName.Text = Name
+            end
+            --
+            function Toggle:Get()
+                return Toggle.State
+            end
+            --
+            function Toggle:SetVisible(Bool)
+                local OldValues = Library.Objects[PreviewToggle]
+                --
+                Toggle.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewToggle] = {PreviewToggle, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewToggle), PreviewToggle, 0.075)
+                Library:TweenObject(PreviewToggle, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewToggle] = {PreviewToggle, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function Toggle:ColorPicker(Options)
+                Options = Library:Validate({
+                    Name = "Preview Color Picker",
+                    Default = Library.Theme.Default.Accent,
+                    Flag = Library.NewFlag(),
+                    Alpha = 0,
+                    AlphaBar = true,
+                    Callback = function() end,
+                }, Options or {})
+                --
+                local ColorPicker = {}
+                --
+                Toggle.ColorPickers[#Toggle.ColorPickers + 1] = ColorPicker
+                --
+                local ColorPickerFrame = Library:ColorPicker({
+                    Name = Options.Name,
+                    Default = Options.Default,
+                    Flag = Options.Flag,
+                    Alpha = Options.Alpha,
+                    AlphaBar = Options.AlphaBar,
+                    MainUI = Toggle.MainUI,
+                    TabUI = Toggle.TabUI,
+                    Callback = Options.Callback,
+                    Parent = PreviewToggle,
+                    Keybind = Toggle.KeybindState,
+                    Count = #Toggle.ColorPickers,
+                })
+                --
+                return ColorPickerFrame
+            end
+            --
+            function Toggle:Keybind(Options)
+                Options = Library:Validate({
+                    Default = Enum.KeyCode.Backspace,
+                    Mode = "Toggle",
+                    UseMode = true,
+                    HideFromList = false,
+                    Blacklisted = {},
+                    Hiding = false,
+                    ChangeToggle = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end,
+                }, Options or {})
+                --
+                local Keybind = {}
+                --
+                Toggle.KeybindState = true
+                --
+                Library:Keybind({
+                    Default = Options.Default,
+                    Mode = Options.Mode,
+                    HideFromList = Options.HideFromList,
+                    Blacklisted = Options.Blacklisted,
+                    Parent = PreviewToggle,
+                    UseMode = Options.UseMode,
+                    Toggle = Toggle,
+                    MainUI = Toggle.MainUI,
+                    TabUI = Toggle.TabUI,
+                    Hiding = Options.Hiding,
+                    ToggleState = Toggle.State,
+                    ChangeToggle = Options.ChangeToggle,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback,
+                    Count = #Toggle.ColorPickers + 1,
+                })
+                --
+                return Keybind
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(PreviewToggle.MouseEnter, function()
+                if Library.UI.Faded then return end
+                --
+                Library:TweenObject(ToggleInline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
+            end)
+            --
+            Library:Connection(PreviewToggle.MouseLeave, function()
+                if Library.UI.Faded then return end
+                --
+                Library:TweenObject(ToggleInline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(227, 227, 227)})
+            end)
+            --
+            Library:Connection(Button_9.MouseButton1Click, function()
+                if Library.UI.Faded then return end
+                --
+                if Toggle.Hiding then return end
+                --
+                Toggle:ToggleGUI()
+            end)
+        end
+        --
+        Toggle:ToggleGUI(Options.Default)
+        --
+        if Options.Hidden then
+            Toggle:SetVisible(false)
+        end
+        --
+        return Toggle
+    end
+    --
+    function Library:Label(Options)
+        Options = Library:Validate({
+            Message = "Preview Label",
+            Side = "Left",
+            Risky = false,
+            Parent = nil,
+            MainUI = nil,
+            SectionName = nil,
+            Hidden = false,
+            TabUI = nil,
+            Callback = function() end
+        }, Options or {})
+        --
+        local Label = {
+            ColorPickers = {},
+            KeybindState = false,
+            Hiding = false,
+            MainUI = Options.MainUI,
+            TabUI = Options.TabUI,
+            State = true,
+        }
+        --
+        local PreviewLabel = Library:CreateObject("Frame", {
+            Name = "PreviewLabel",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 7),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 2,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local LabelText = Library:CreateObject("TextLabel", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "ToggleName",
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment[Options.Side],
+            Size = UDim2.new(1, 0, 1, 0),
+            Position = UDim2.new(0, 0, 0, -1),
+            ZIndex = 2,
+            FontFace = Library.UI.NewFont,
+            RichText = true,
+            Text = Options.Message,
+            TextColor3 = Color3.fromRGB(198, 198, 198),
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PreviewLabel
+        })
+        --
+        local UIPadding_7 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = LabelText
+        })
+        --
+        do -- Functions
+            function Label:GetName()
+                return Options.Message
+            end
+            --
+            function Label:GetState()
+                return Label.State
+            end
+            --
+            function Label:GetSection()
+                return Options.SectionName
+            end
+            --
+            function Label:GetCallback(Bool)
+                Options.Callback(Bool)
+            end
+            --
+            function Label:SetVisible(Bool)
+                local OldValues = Library.Objects[PreviewLabel]
+                --
+                Label.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewLabel] = {PreviewLabel, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewLabel), PreviewLabel, 0.075)
+                Library:TweenObject(PreviewLabel, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, 8) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewLabel] = {PreviewLabel, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function Label:ColorPicker(Options)
+                Options = Library:Validate({
+                    Name = "Preview Color Picker",
+                    Default = Library.Theme.Default.Accent,
+                    Flag = Library.NewFlag(),
+                    Alpha = 0,
+                    AlphaBar = true,
+                    MainUI = nil,
+                    Callback = function() end,
+                }, Options or {})
+                --
+                local ColorPicker = {}
+                --
+                Label.ColorPickers[#Label.ColorPickers + 1] = ColorPicker
+                --
+                local ColorPickerFrame = Library:ColorPicker({
+                    Name = Options.Name,
+                    Default = Options.Default,
+                    Flag = Options.Flag,
+                    Alpha = Options.Alpha,
+                    AlphaBar = Options.AlphaBar,
+                    MainUI = Label.MainUI,
+                    TabUI = Label.TabUI,
+                    Callback = Options.Callback,
+                    Parent = PreviewLabel,
+                    Keybind = Label.KeybindState,
+                    Count = #Label.ColorPickers,
+                })
+                --
+                return ColorPickerFrame
+            end
+            --
+            function Label:Keybind(Options)
+                Options = Library:Validate({
+                    Default = Enum.KeyCode.Backspace,
+                    Mode = "Toggle",
+                    UseMode = true,
+                    HideFromList = false,
+                    Blacklisted = {},
+                    Hiding = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end,
+                }, Options or {})
+                --
+                local Keybind = {}
+                --
+                Label.KeybindState = true
+                --
+                Library:Keybind({
+                    Default = Options.Default,
+                    Mode = Options.Mode,
+                    HideFromList = Options.HideFromList,
+                    Blacklisted = Options.Blacklisted,
+                    Parent = PreviewLabel,
+                    Toggle = Label,
+                    UseMode = Options.UseMode,
+                    MainUI = Label.MainUI,
+                    TabUI = Label.TabUI,
+                    Hiding = Options.Hiding,
+                    ToggleState = Label.State,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback,
+                    Count = #Label.ColorPickers + 1,
+                })
+                --
+                return Keybind
+            end
+            --
+            --[[function Label:Update()
+                LabelText.Size = UDim2.new(LabelText.Size.X.Scale, LabelText.Size.X.Offset, 0, math.huge)
+                LabelText.Size = UDim2.new(LabelText.Size.X.Scale, LabelText.Size.X.Offset, 0, LabelText.TextBounds.Y)
+                PreviewLabel.Size = UDim2.new(PreviewLabel.Size.X.Scale, PreviewLabel.Size.X.Offset, 0, LabelName.TextBounds.Y + 6)
+            end]]
+        end
+        --
+        --Label:Update()
+        --
+        if Options.Hidden then
+            Label:SetVisible(false)
+        end
+        --
+        return Label
+    end
+    --
+    function Library:TextBox(Options)
+        Options = Library:Validate({
+            Default = "",
+            Name = "Preview TextBox",
+            Max = 32,
+            Parent = nil,
+            Size = UDim2.new(1, 0, 0, 19),
+            Position = UDim2.new(0, 0, 0, 0),
+            NumbersOnly = false,
+            ClearOnFocus = false,
+            Hidden = false,
+            TypedCheck = false,
+            CheckIfPressedEnter = false,
+            Risky = false,
+            Flag = Library.NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local TextBox = {
+            Focused = false,
+            Hovering = false,
+            Hiding = false,
+        }
+        --
+        Library.Flags[Options.Flag] = TextBox
+        --
+        local PreviewTextBox = Library:CreateObject("Frame", {
+            Name = "PreviewTextBox",
+            BackgroundTransparency = 1,
+            Size = Options.Size,
+            Position = Options.Position,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local TextBoxOutline = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "TextBoxOutline",
+            Position = UDim2.new(0, -1, 0, 0),
+            Size = UDim2.new(1, -19, 0, 19),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewTextBox
+        })
+        --
+        local TextBoxInline = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "TextBoxInline",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(50, 50, 50),
+            Parent = TextBoxOutline
+        })
+        --
+        local TextBoxMain = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "TextBoxMain",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+            Parent = TextBoxInline
+        })
+        --
+        local TextBoxObject = Library:CreateObject("TextBox", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Library.Theme.Default.TextColor,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Text = "",
+            ZIndex = 3,
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            BackgroundTransparency = 1,
+            SelectionStart = 1,
+            ClearTextOnFocus = Options.ClearOnFocus,
+            PlaceholderColor3 = Library.Theme.Default.TextColor,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            PlaceholderText = "_",
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = TextBoxMain
+        })
+        --
+        TextBox.Object = TextBoxObject
+        --
+        local UIPadding_6 = Library:CreateObject("UIPadding", {
+            PaddingBottom = UDim.new(0, 2),
+            PaddingLeft = UDim.new(0, 5),
+            Parent = TextBoxObject
+        })
+        --
+        local UIPadding_7 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewTextBox
+        })
+        --
+        do -- Functions
+            function TextBox:SetVisible(Bool)
+                local OldValues = Library.Objects[PreviewTextBox]
+                --
+                TextBox.Hiding = not Bool
+                TextBoxObject.Visible = Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewTextBox] = {PreviewTextBox, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewTextBox), PreviewTextBox, 0.075)
+                Library:TweenObject(PreviewTextBox, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and Options.Size or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewTextBox] = {PreviewTextBox, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function TextBox:Get()
+                return TextBoxObject.Text
+            end
+            function TextBox:Set(Value)
+                if type(Value) ~= "string" then return end
+                TextBoxObject.Text = Value:sub(1, Options.Max)
+                Options.Callback(TextBoxObject.Text)
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(TextBoxObject:GetPropertyChangedSignal("Text"), function()
+                TextBoxObject.Text = TextBoxObject.Text:sub(1, Options.Max)
+                --
+                if Options.NumbersOnly then
+                    TextBoxObject.Text = TextBoxObject.Text:gsub('[^%d%.%-]+', '')
+                end
+                --
+                if Options.TypedCheck then
+                    Library.Flags[Options.Flag] = TextBox
+                    Options.Callback(TextBoxObject.Text)
+                end
+                --
+                TextBox.Focused = true
+            end)
+            --
+            Library:Connection(TextBoxObject.Focused, function()
+                if Library.UI.Faded then return end
+                --
+                if TextBox.Hiding then
+                    TextBoxObject:ReleaseFocus()
+                    --
+                    return
+                end
+                --
+                TextBox.Focused = true
+                --
+                TextBoxObject.TextColor3 = Library.Theme.Default.Accent
+                --
+                Library:AddTheme(TextBoxObject, {
+                    TextColor3 = "Accent",
+                })
+                --
+                TextBoxObject.PlaceholderText = ""
+            end)
+            --
+            Library:Connection(TextBoxObject.FocusLost, function(EnterPressed)
+                if Options.CheckIfPressedEnter and not EnterPressed then return end
+                --
+                TextBox.Focused = false
+                TextBoxObject.PlaceholderText = "_"
+                --
+                TextBoxObject.TextColor3 = Library.Theme.Default.TextColor
+                --
+                Library:AddTheme(TextBoxObject, {
+                    TextColor3 = "TextColor",
+                })
+                --
+                Library.Flags[Options.Flag] = TextBox
+                Options.Callback(TextBoxObject.Text)
+            end)
+        end
+        --
+        if Options.Hidden then
+            TextBox:SetVisible(false)
+        end
+        --
+        return TextBox
+    end
+    --
+    function Library:List(Options)
+        Options = Library:Validate({
+            Size = 100,
+            Hidden = false,
+            Flag = Library.NewFlag(),
+            Callback = function() end
+        }, Options or {})
+        --
+        local List = {
+            CurrentValue = nil,
+            CurrentValueName = nil,
+            Items = {},
+        }
+        --
+        Library.Flags[Options.Flag] = List
+        --
+        local PreviewList = Library:CreateObject("Frame", {
+            Name = "PreviewList",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, Options.Size),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local UIPadding_11 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewList
+        })
+        --
+        local ListOutline = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -19, 1, -18),
+            Name = "ListOutline",
+            Position = UDim2.new(0, -1, 0, 18),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewList
+        })
+        --
+        local ListMain = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ListMain",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 4,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+            Parent = ListOutline
+        })
+        --
+        local DownArrow = Library:CreateObject("ImageButton", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "DownArrow",
+            Image = "rbxassetid://15540867448",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -10, 1, -9),
+            Size = UDim2.new(0, 5, 0, 4),
+            ZIndex = 7,
+            Visible = false,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ListMain
+        })
+        --
+        local UpArrow = Library:CreateObject("ImageButton", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "UpArrow",
+            Image = "rbxassetid://15540851994",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -10, 0, 5),
+            Size = UDim2.new(0, 5, 0, 4),
+            ZIndex = 7,
+            Visible = false,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ListMain
+        })
+        --
+        local ListScrolling = Library:CreateObject("ScrollingFrame", {
+            ScrollBarImageColor3 = Color3.fromRGB(65, 65, 65),
+            MidImage = "rbxassetid://158362264",
+            Active = true,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ScrollBarThickness = 5,
+            Name = "ListScrolling",
+            ZIndex = 3,
+            TopImage = "rbxassetid://158362264",
+            Position = UDim2.new(0, 1, 0, 1),
+            Size = UDim2.new(1, -2, 1, -2),
+            BottomImage = "rbxassetid://158362264",
+            BorderSizePixel = 0,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            CanvasPosition = Vector2.new(0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+            Parent = ListOutline
+        })
+        --
+        local UIListLayout_2 = Library:CreateObject("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = ListScrolling
+        })
+        --
+        local TextBox = Library:TextBox({Parent = PreviewList, TypedCheck = true, Size = UDim2.new(1, 20, 0, 19), Position = UDim2.new(0, -20, 0, 0), Callback = function(Text)
+            List:UpdateSection()
+            --
+            for _, Frame in ListScrolling:GetChildren() do
+                if Frame:IsA("Frame") then
+                    Frame.Visible = string.find(Frame.Name:lower(), Text:lower()) and true or false
+                end
+            end
+        end})
+        --
+        do -- Functions
+            function List:Get()
+                return List.CurrentValueName
+            end
+            --
+            function List:SetVisible(Bool)
+                local OldValues = Library.Objects[PreviewList]
+                --
+                TextBox.Object.Visible = Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewList] = {PreviewList, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewList, false), PreviewList, 0.075)
+                Library:TweenObject(PreviewList, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and UDim2.new(1, 0, 0, Options.Size) or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewList] = {PreviewList, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function List:AddValue(Value, Icon)
+                if List.Items[Value] then return end
+                --
+                local ListValue = {
+                    Active = false,
+                    Hovering = false,
+                }
+                --
+                local InactiveValue = Library:CreateObject("Frame", {
+                    Name = Value .. "1",
+                    Size = UDim2.new(1, 0, 0, 20),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 5,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = ListScrolling
+                })
+                ListValue.Object = InactiveValue
+                List.Items[Value] = ListValue
+                --
+                local Button_912 = Library:CreateObject("TextButton", {
+                    FontFace = Library.UI.NewFont,
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_9",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = InactiveValue
+                })
+                --
+                local ValueName_1 = Library:CreateObject("TextLabel", {
+                    FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    TextColor3 = Color3.fromRGB(208, 208, 208),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "ValueName_1",
+                    BorderSizePixel = 0,
+                    Text = Value,
+                    RichText = true,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    ZIndex = 5,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = InactiveValue
+                })
+                --
+                if Icon then
+                    local Color = Icon.Color or Color3.fromRGB(255, 255, 255)
+                    --
+                    local IconImage = Library:CreateObject("ImageLabel", {
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Image = Icon.Image,
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = Icon.Position or UDim2.new(0, 7, 0.5, 0),
+                        BackgroundTransparency = 1,
+                        Name = "BackImage",
+                        Size = Icon.Size or UDim2.new(0, 13, 0, 13),
+                        ZIndex = 5,
+                        BorderSizePixel = 0,
+                        ImageColor3 = Color,
+                        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                        Parent = InactiveValue
+                    })
+                    --
+                    local UIPadding_135 = Library:CreateObject("UIPadding", {
+                        PaddingLeft = UDim.new(0, 10),
+                        Parent = IconImage
+                    })
+                end
+                --
+                ValueName_1.Text = Library:ClampString(Value, ValueName_1.AbsoluteSize.X - 25)
+                --
+                local UIPadding_13 = Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, (Icon and 25 or 10)),
+                    Parent = ValueName_1
+                })
+                --
+                do -- Functions
+                    function ListValue:Activate()
+                        if not ListValue.Active then
+                            --
+                            if List.CurrentValue then
+                                List.CurrentValue:Deactivate()
+                            end
+                            --
+                            ListValue.Active = true
+                            --
+                            ValueName_1.TextColor3 = Library.Theme.Default.Accent
+                            ValueName_1.Text = "<b>" .. Value .. "</b>"
+                            --
+                            Library:AddTheme(ValueName_1, {
+                                TextColor3 = "Accent",
+                            })
+                            --
+                            List.CurrentValue = ListValue
+                            List.CurrentValueName = Value
+                            Library.Flags[Options.Flag] = List
+                            Options.Callback(Value)
+                        end
+                    end
+                    --
+                    function ListValue:Deactivate()
+                        if ListValue.Active then
+                            ListValue.Active = false
+                            ListValue.Hovering = false
+                            ValueName_1.TextColor3 = Library.Theme.Default.TextColor
+                            --
+                            Library:AddTheme(ValueName_1, {
+                                TextColor3 = "TextColor",
+                            })
+                        end
+                    end
+                end
+                --
+                do -- Connections
+                    local OldText = ValueName_1.Text
+                    --
+                    ListValue.SizeConnection = Library:Connection(PreviewList:GetPropertyChangedSignal("AbsoluteSize"), function()
+                        ValueName_1.Text = Library:ClampString(Value, ValueName_1.AbsoluteSize.X - 25)
+                    end)
+                    --
+                    Library:Connection(InactiveValue.MouseEnter, function()
+                        if Library.UI.Faded then return end
+                        --
+                        InactiveValue.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        OldText = ValueName_1.Text
+                        --
+                        if not ListValue.Active then
+                            ValueName_1.Text = "<b>" .. OldText .. "</b>"
+                        end
+                    end)
+                    --
+                    Library:Connection(InactiveValue.MouseLeave, function()
+                        if Library.UI.Faded then return end
+                        --
+                        InactiveValue.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                        --
+                        if not ListValue.Active then
+                            ValueName_1.Text = OldText
+                        end
+                    end)
+                    --
+                    Library:Connection(Button_912.MouseButton1Click, function()
+                        if Library.UI.Faded then return end
+                        --
+                        ListValue:Activate()
+                    end)
+                end
+            end
+            --
+            function List:RemoveValue(Value)
+                local item = List.Items[Value]
+                if not item then return end
+                if List.CurrentValue == item then List.CurrentValue, List.CurrentValueName = nil, nil end
+                if item.SizeConnection then item.SizeConnection:Disconnect() end
+                if item.Object then
+                    for _, object in ipairs(item.Object:GetDescendants()) do
+                        Library.Objects[object], Library.Theme.Objects[object] = nil, nil
+                    end
+                    Library.Objects[item.Object], Library.Theme.Objects[item.Object] = nil, nil
+                    item.Object:Destroy()
+                end
+                List.Items[Value] = nil
+            end
+            --
+            function List:UpdateSection()
+                local CanvasSize = ListScrolling.AbsoluteCanvasSize.Y
+                local AbsoluteSize = ListMain.AbsoluteSize.Y
+                --
+                if CanvasSize > AbsoluteSize then
+                    ListMain.Size = UDim2.new(1, -8, 1, -2)
+                    UpArrow.Visible = not List:CheckArrows("Up")
+                    DownArrow.Visible = not List:CheckArrows("Down")
+                else
+                    ListMain.Size = UDim2.new(1, -2, 1, -2)
+                    UpArrow.Visible = false
+                    DownArrow.Visible = false
+                end
+            end
+            --
+            function List:CheckArrows(Type)
+                if Type == "Up" then
+                    return ListScrolling.CanvasPosition == Vector2.new(0, 0)
+                elseif Type == "Down" then
+                    return ListScrolling.CanvasPosition == Vector2.new(0, ListScrolling.AbsoluteCanvasSize.Y - ListScrolling.AbsoluteSize.Y)
+                else
+                    return false
+                end
+            end
+        end
+        --
+        List:UpdateSection()
+        --
+        do -- Connections
+            Library:Connection(ListScrolling.ChildAdded, function()
+                List:UpdateSection()
+            end)
+            --
+            Library:Connection(ListScrolling.ChildRemoved, function()
+                List:UpdateSection()
+            end)
+            --
+            Library:Connection(ListOutline:GetPropertyChangedSignal("AbsoluteSize"), function()
+                List:UpdateSection()
+            end)
+            --
+            Library:Connection(ListScrolling:GetPropertyChangedSignal("AbsoluteSize"), function()
+                List:UpdateSection()
+            end)
+            --
+            Library:Connection(ListScrolling:GetPropertyChangedSignal("CanvasPosition"), function()
+                List:UpdateSection()
+            end)
+            --
+            Library:Connection(UpArrow.MouseButton1Click, function()
+                if Library.UI.Faded then return end
+                --
+                if not UpArrow.Visible then return end
+                --
+                Library:TweenObject(ListScrolling, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {CanvasPosition = Vector2.new(0, 0)})
+            end)
+            --
+            Library:Connection(DownArrow.MouseButton1Click, function()
+                if Library.UI.Faded then return end
+                --
+                if not DownArrow.Visible then return end
+                --
+                Library:TweenObject(ListScrolling, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {CanvasPosition = Vector2.new(0, ListScrolling.AbsoluteCanvasSize.Y - ListScrolling.AbsoluteSize.Y)})
+            end)
+        end
+        --
+        if Options.Hidden then
+            List:SetVisible(false)
+        end
+        --
+        return List
+    end
+    --
+    function Library:Button(Options)
+        Options = Library:Validate({
+            Name = "Preview Button",
+            Confirmation = false,
+            Parent = nil,
+            Hidden = false,
+            Size = UDim2.new(1, 0, 0, 25),
+            Position = UDim2.new(0, 0, 0, 0),
+            Risky = false,
+            Callback = function() end
+        }, Options or {})
+        --
+        local Button = {
+            MouseDown = false,
+            Hovering = false,
+            WaitingForConfirm = false,
+            Hiding = false,
+            ConfirmationTime = 0,
+            ConfirmationConnection = nil,
+        }
+        --
+        local PreviewButton = Library:CreateObject("Frame", {
+            Name = "PreviewButton",
+            BackgroundTransparency = 1,
+            Size = Options.Size,
+            Position = Options.Position,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Options.Parent
+        })
+        --
+        local ButtonOutline = Library:CreateObject("Frame", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "ButtonOutline",
+            Position = UDim2.new(0, -1, 0, 0),
+            Size = UDim2.new(1, -19, 0, 25),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = PreviewButton
+        })
+        --
+        local ButtonInline = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ButtonInline",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(50, 50, 50),
+            Parent = ButtonOutline
+        })
+        --
+        local ButtonMain_1 = Library:CreateObject("Frame", {
+            Size = UDim2.new(1, -2, 1, -2),
+            Name = "ButtonMain_1",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 3,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(220, 220, 220),
+            Parent = ButtonInline
+        })
+        --
+        local UIGradient_4 = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(39, 39, 39)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(35, 35, 35))
+            },
+            Parent = ButtonMain_1
+        })
+        --
+        local Button_6 = Library:CreateObject("TextButton", {
+            FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+            TextColor3 = Options.Risky and Library.Theme.Default.Risky or Library.Theme.Default.TextColor,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button_6",
+            RichText = true,
+            Text = "<b>" .. Options.Name .. "</b>",
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 3,
+            TextSize = Library.UI.FontSize,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = ButtonOutline
+        })
+        --
+        if Options.Risky then
+            Library:AddTheme(Button_6, {
+                TextColor3 = "Risky",
+            })
+        end
+        --
+        local UIPadding_8 = Library:CreateObject("UIPadding", {
+            PaddingLeft = UDim.new(0, 20),
+            Parent = PreviewButton
+        })
+        --
+        do -- Functions
+            function Button:UpdateSize(Size)
+                ButtonOutline.Size = Size
+            end
+            --
+            function Button:UpdatePosition(Position)
+                PreviewButton.Position = Position
+            end
+            --
+            function Button:SetVisible(Bool)
+                local OldValues = Library.Objects[PreviewButton]
+                --
+                Button.Hiding = not Bool
+                --
+                if Bool then
+                    Library.Objects[PreviewButton] = {PreviewButton, OldValues[2], true}
+                end
+                --
+                Library:Fade(Bool, Library:GetObjectsTable(PreviewButton), PreviewButton, 0.075)
+                Library:TweenObject(PreviewButton, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = Bool and Options.Size or UDim2.new(1, 0, 0, -10)}, function()
+                    if not Bool then
+                        Library.Objects[PreviewButton] = {PreviewButton, OldValues[2], false}
+                    end
+                end)
+            end
+            --
+            function Button:ConfirmationStart()
+                Button.MouseDown = true
+                Button.WaitingForConfirm = true
+                Button.ConfirmationTime = 3
+                Button_6.Text = "<b>Are you sure?</b>"
+                --
+                if Button.ConfirmationConnection then
+                    coroutine.close(Button.ConfirmationConnection)
+                    Button.ConfirmationConnection = nil
+                end
+                --
+                Button.ConfirmationConnection = coroutine.create(function()
+                    for i = 1, 3 do
+                        task.wait(1)
+                        --
+                        Button.ConfirmationTime = Button.ConfirmationTime - 1
+                        --
+                        if Button.ConfirmationTime <= 0 then
+                            Button_6.Text = "<b>" .. Options.Name .. "</b>"
+                            --
+                            if Button.MouseDown then
+                                Library:TweenObject(Button_6, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Library.Theme.Default.TextColor})
+                                --
+                                Button.MouseDown = false
+                                Button.WaitingForConfirm = false
+                            end
+                            --
+                            break
+                        end
+                    end
+                end)
+                --
+                coroutine.resume(Button.ConfirmationConnection)
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(Button_6.MouseButton1Down, function()
+                if Library.UI.Faded then return end
+                --
+                if Button.Hiding then return end
+                --
+                Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(180, 180, 180)})
+                --
+                if Options.Confirmation then
+                    if not Button.WaitingForConfirm then
+                        Button:ConfirmationStart()
+                    else
+                        if Button.ConfirmationConnection then
+                            coroutine.close(Button.ConfirmationConnection)
+                            Button.ConfirmationConnection = nil
+                        end
+                        --
+                        Options.Callback()
+                        Button.MouseDown = true
+                        Button.Hovering = false
+                        Button.WaitingForConfirm = false
+                        --
+                        Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(180, 180, 180)})
+                        --
+                        Button_6.Text = "<b>" .. Options.Name .. "</b>"
+                    end
+                else
+                    Options.Callback()
+                    Button.MouseDown = true
+                end
+            end)
+            --
+            Library:Connection(UserInputService.InputEnded, function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 and Button.MouseDown and not Button.WaitingForConfirm then
+                    Button.Hovering = false
+                    Button.MouseDown = false
+                end
+                --
+                Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
+            end)
+            --
+            Library:Connection(ButtonOutline.MouseEnter, function()
+                if Library.UI.Faded then return end
+                --
+                if not Button.MouseDown then
+                    Button.Hovering = true
+                    Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
+                end
+            end)
+            --
+            Library:Connection(ButtonOutline.MouseLeave, function()
+                if Library.UI.Faded then return end
+                --
+                if not Button.MouseDown then
+                    Button.Hovering = false
+                    Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
+                end
+            end)
+        end
+        --
+        if Options.Hidden then
+            Button:SetVisible(false)
+        end
+        --
+        return Button
+    end
+    --
+    function Library:Window(Options)
+        Options = Library:Validate({
+            Name = "gamesense",
+            Size = UDim2.new(0, 700, 0, 612),
+            MinResize = UDim2.new(0, 500, 0, 400),
+            MaxResize = UDim2.new(0, 10000, 0, 10000),
+            CloseBind = Enum.KeyCode.Insert,
+        }, Options or {})
+        --
+        local Window = {
+            Visible = true,
+            CurrentTab = nil,
+            Tabs = {},
+        }
+        --
+        local MainUI = Library:CreateObject("ScreenGui", {
+            ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+            DisplayOrder = 1000,
+            ResetOnSpawn = false,
+            IgnoreGuiInset = true,
+            Name = "\0",
+            Parent = gethui()
+        })
+        --
+        Library.UI.ScreenGUI = MainUI
+        --
+        local Outline = Library:CreateObject("Frame", {
+            Name = "Outline",
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = Options.Size,
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            Parent = MainUI
+        })
+        --
+        Outline:SetAttribute("g", Window.CurrentTab)
+        Library.UI.MainUI = Outline
+        --
+        Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
+        Outline.Active = true
+        Outline.Draggable = true
+        --
+        local Inline = Library:CreateObject("Frame", {
+            Name = "Inline",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(60, 60, 60),
+            Parent = Outline
+        })
+        --
+        local Inner = Library:CreateObject("Frame", {
+            Name = "Inner",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+            Parent = Inline
+        })
+        --
+        local Outline_1 = Library:CreateObject("Frame", {
+            Name = "Outline_1",
+            Position = UDim2.new(0, 3, 0, 3),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -6, 1, -6),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(60, 60, 60),
+            Parent = Inner
+        })
+        --
+        local PatternHolder = Library:CreateObject("Frame", {
+            Name = "PatternHolder",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+            Parent = Outline_1
+        })
+        --
+        local Pattern = Library:CreateObject("ImageLabel", {
+            ImageColor3 = Color3.fromRGB(12, 12, 12),
+            ScaleType = Enum.ScaleType.Tile,
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Image = "rbxassetid://8547666218",
+            BackgroundTransparency = 1,
+            Name = "Pattern",
+            Size = UDim2.new(1, 0, 1, 0),
+            TileSize = UDim2.new(0, 8, 0, 8),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = PatternHolder
+        })
+        --
+        local TopBarGradientHolder = Library:CreateObject("Frame", {
+            Name = "TopBarGradientHolder",
+            Position = UDim2.new(0, 1, 0, 1),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, -2, 0, 4),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Outline_1
+        })
+        --
+        local GradientBar = Library:CreateObject("ImageLabel", {
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Image = "rbxassetid://8508019876",
+            BackgroundTransparency = 1,
+            Position = UDim2.new(0, 1, 0, 1),
+            Name = "GradientBar",
+            Size = UDim2.new(1, -2, 1, -2),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = TopBarGradientHolder
+        })
+        --
+        local UIGradient = Library:CreateObject("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new{
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(1, 0.550000011920929)
+            },
+            Color = ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 12, 12)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0))
+            },
+            Parent = TopBarGradientHolder
+        })
+        --
+        local SideBarMain = Library:CreateObject("Frame", {
+            Name = "SideBarMain",
+            Position = UDim2.new(0, 1, 0, 5),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(0, 75, 1, -6),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+            ClipsDescendants = true,
+            Parent = Outline_1
+        })
+        --
+        local Outline_2 = Library:CreateObject("Frame", {
+            AnchorPoint = Vector2.new(1, 0),
+            Name = "Outline_2",
+            Position = UDim2.new(1, 0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(0, 1, 1, 0),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+            Parent = SideBarMain
+        })
+        --
+        local Holder = Library:CreateObject("Frame", {
+            BackgroundTransparency = 1,
+            Name = "Holder",
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = SideBarMain
+        })
+        --
+        local UIListLayout = Library:CreateObject("UIListLayout", {
+            Padding = UDim.new(0, 0),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Parent = Holder
+        })
+        --
+        local UIPadding = Library:CreateObject("UIPadding", {
+            PaddingTop = UDim.new(0, 10),
+            Parent = Holder
+        })
+        --
+        local Inline_4 = Library:CreateObject("Frame", {
+            AnchorPoint = Vector2.new(1, 0),
+            Name = "Inline_4",
+            Position = UDim2.new(1, -1, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Size = UDim2.new(0, 1, 1, 0),
+            BorderSizePixel = 0,
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            Parent = SideBarMain
+        })
+        --
+        local ResizeButton = Library:CreateObject("TextButton", {
+            FontFace = Library.UI.NewFont,
+            TextColor3 = Color3.fromRGB(0, 0, 0),
+            BorderColor3 = Color3.fromRGB(0, 0, 0),
+            Name = "Button",
+            AnchorPoint = Vector2.new(1, 1),
+            Size = UDim2.new(0, 20, 0, 20),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, 0, 1, 0),
+            BorderSizePixel = 0,
+            TextTransparency = 1,
+            TextSize = Library.UI.FontSize,
+            ZIndex = 5,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Parent = Outline
+        })
+        --
+        do -- Functions
+            function Window:SetTab(Number)
+                for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
+                for Index, Tab in Window.Tabs do
+                    if Index == Number then
+                        if Window.CurrentTab ~= nil then
+                            Window.CurrentTab:Deactivate()
+                        end
+                        --
+                        Tab:Activate()
+                    end
+                end
+            end
+        end
+        --
+        do -- Connections
+            Library:Connection(UserInputService.InputBegan, function(Input)
+                if not Library.NewUI and Input.KeyCode == Library.UI.CloseBind then
+                    Window.Visible = not Window.Visible
+                    if not Window.Visible then for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end end
+                    --
+                    Library:Fade(Window.Visible, Library.Objects, Outline, 0.2)
+                end
+            end)
+            --
+            Library:Resizable(Outline, ResizeButton, Options.MinResize, Options.MaxResize)
+        end
+        --
+        function Window:CreateTab(Options)
+            Options = Library:Validate({
+                Icon = "rbxassetid://8547236654",
+                Name = "",
+            }, Options or {})
+            --
+            local Tab = {
+                Hovering = false,
+                Active = false,
+                Index = Library.UI.TabIndex + 1,
+                SubSectionEnabled = false,
+                DropdownSectionEnabled = false,
+                Position = "Bottom",
+                Sides = {
+                    Left = {
+                        Sections = {},
+                        Sizes = 0,
+                    },
+                    Right = {
+                        Sections = {},
+                        Sizes = 0,
+                    }
+                }
+            }
+            --
+            Library.UI.TabIndex = Tab.Index
+            --
+            local TabActive = Library:CreateObject("Frame", {
+                BackgroundTransparency = 1,
+                Name = "TabActive",
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(1, -2, 0, 64),
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = Holder
+            })
+            --
+            local Outline_3 = Library:CreateObject("Frame", {
+                Name = "Outline_3",
+                Size = UDim2.new(1, 0, 1, 0),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                ZIndex = 2,
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                Visible = false,
+                Parent = TabActive
+            })
+            --
+            local Inline_1 = Library:CreateObject("Frame", {
+                Size = UDim2.new(1, 1, 1, -2),
+                Name = "Inline_1",
+                Position = UDim2.new(0, 0, 0, 1),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                ZIndex = 2,
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                Parent = Outline_3
+            })
+            --
+            local Main = Library:CreateObject("Frame", {
+                Size = UDim2.new(1, 1, 1, -2),
+                Name = "Main",
+                Position = UDim2.new(0, 0, 0, 1),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                ZIndex = 2,
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+                Parent = Inline_1
+            })
+            --
+            local Pattern_1 = Library:CreateObject("ImageLabel", {
+                ImageColor3 = Color3.fromRGB(12, 12, 12),
+                ScaleType = Enum.ScaleType.Tile,
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Name = "Pattern_1",
+                Image = "rbxassetid://8547666218",
+                BackgroundTransparency = 1,
+                TileSize = UDim2.new(0, 8, 0, 8),
+                Size = UDim2.new(1, 0, 1, 0),
+                ZIndex = 2,
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                Parent = Main
+            })
+            --
+            local Button = Library:CreateObject("TextButton", {
+                FontFace = Font.new("rbxasset://fonts/families/Zekton.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Name = "Button",
+                Text = Options.Icon,
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 1, 0),
+                TextColor3 = Color3.fromRGB(90, 90, 90),
+                BorderSizePixel = 0,
+                TextTransparency = 1,
+                TextSize = Library.UI.FontSize,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = TabActive
+            })
+            --
+            local Icon = Library:CreateObject("ImageLabel", {
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Name = "Button",
+                Image = Options.Icon,
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 1, 0),
+                ImageColor3 = Color3.fromRGB(109, 109, 109),
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = TabActive
+            })
+            --
+            if Options.Name ~= "" then
+                Icon.Size, Icon.Position = UDim2.new(1, 0, 1, -15), UDim2.new(0, 0, 0, 0)
+                Library:CreateObject("TextLabel", {
+                    Name = "TabName", Text = Options.Name, BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 1, -16), Size = UDim2.new(1, 0, 0, 14),
+                    TextColor3 = Color3.fromRGB(180, 180, 180), TextSize = 10,
+                    Font = Enum.Font.Code, ZIndex = 4, Parent = TabActive,
+                })
+            end
+            --
+            local SectionsHolder = Library:CreateObject("Frame", {
+                Name = "SectionsHolder",
+                BackgroundTransparency = 1,
+                Visible = true,
+                Position = UDim2.new(0, 76, 0, 5),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(1, -78, 1, -6),
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ClipsDescendants = true,
+                Parent = Outline_1
+            })
+            --
+            local Left = Library:CreateObject("ScrollingFrame", {
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 4,
+                ScrollBarImageColor3 = Color3.fromRGB(70, 70, 70),
+                Active = true,
+                BackgroundTransparency = 1,
+                Name = "Left",
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(0.5, 0, 1, 0),
+                Position = UDim2.new(0, 1, 0, 0),
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ClipsDescendants = true,
+                Parent = SectionsHolder
+            })
+            --
+            local UIPadding_1 = Library:CreateObject("UIPadding", {
+                PaddingTop = UDim.new(0, 19),
+                PaddingBottom = UDim.new(0, 19),
+                PaddingRight = UDim.new(0, 8),
+                PaddingLeft = UDim.new(0, 21),
+                Parent = Left
+            })
+            --
+            local UIListLayout12 = Library:CreateObject("UIListLayout", {
+                Padding = UDim.new(0, 19),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = Left
+            })
+            --
+            local Right = Library:CreateObject("ScrollingFrame", {
+                CanvasSize = UDim2.new(0, 0, 0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 4,
+                ScrollBarImageColor3 = Color3.fromRGB(70, 70, 70),
+                Active = true,
+                Name = "Right",
+                BackgroundTransparency = 1,
+                Position = UDim2.new(0.5, 1, 0, 0),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(0.5, 0, 1, 0),
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ClipsDescendants = true,
+                Parent = SectionsHolder
+            })
+            --
+            local UIPadding_2 = Library:CreateObject("UIPadding", {
+                PaddingTop = UDim.new(0, 19),
+                PaddingBottom = UDim.new(0, 19),
+                PaddingRight = UDim.new(0, 19),
+                PaddingLeft = UDim.new(0, 10),
+                Parent = Right
+            })
+            --
+            local UIListLayout52 = Library:CreateObject("UIListLayout", {
+                Padding = UDim.new(0, 19),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = Right
+            })
+            --
+            local SectionsHolder2 = Library:CreateObject("Frame", {
+                Name = "SectionsHolder",
+                BackgroundTransparency = 1,
+                Visible = true,
+                Position = UDim2.new(0, 76, 0, 5),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(1, -78, 1, -6),
+                BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ClipsDescendants = true,
+                Parent = Outline_1
+            })
+            --
+            local SubSectionHolder = Library:CreateObject("Frame", {
+                Name = "SubSectionHolder",
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(1, -39, 0, 61),
+                BorderSizePixel = 0,
+                ZIndex = 1,
+                Visible = false,
+                BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                Parent = SectionsHolder2
+            })
+            --
+            Left.Position = UDim2.new(0, 0, 0, Left.AbsoluteSize.Y)
+            Right.Position = UDim2.new(0.5, 1, 0, Right.AbsoluteSize.Y)
+            SubSectionHolder.Position = UDim2.new(0, 21, 0, SectionsHolder2.AbsoluteSize.Y + SubSectionHolder.AbsoluteSize.Y)
+            --
+            do -- Functions
+                function Tab:MoveSides(State)
+                    task.spawn(function()
+                        if State then
+                            if Tab.Position == "Bottom" then
+                                Left.Position = UDim2.new(0, 0, 0, Left.AbsoluteSize.Y)
+                                Right.Position = UDim2.new(0.5, 1, 0, Right.AbsoluteSize.Y)
+                                SubSectionHolder.Position = UDim2.new(0, 21, 0, SectionsHolder2.AbsoluteSize.Y + SubSectionHolder.AbsoluteSize.Y)
+                            else
+                                Left.Position = UDim2.new(0, 0, 0, -Left.AbsoluteSize.Y)
+                                Right.Position = UDim2.new(0.5, 1, 0, -Right.AbsoluteSize.Y)
+                                SubSectionHolder.Position = UDim2.new(0, 21, 0, -(SectionsHolder2.AbsoluteSize.Y + SubSectionHolder.AbsoluteSize.Y))
+                            end
+                            --
+                            Library:TweenObject(SubSectionHolder, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 21, 0, 19)})
+                            Library:TweenObject(Left, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)})
+                            Library:TweenObject(Right, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 1, 0, 0)})
+                        else
+                            task.wait(0.001)
+                            --
+                            local SubSectionPosition = Tab.Position == "Bottom" and SectionsHolder2.AbsoluteSize.Y + 10 or -SectionsHolder2.AbsoluteSize.Y
+                            local LeftPosition = Tab.Position == "Bottom" and Left.AbsoluteSize.Y + 10 or -Left.AbsoluteSize.Y
+                            local RightPosition = Tab.Position == "Bottom" and Right.AbsoluteSize.Y + 10 or -Right.AbsoluteSize.Y
+                            --
+                            Library:TweenObject(SubSectionHolder, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 21, 0, SubSectionPosition)})
+                            Library:TweenObject(Left, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, LeftPosition)})
+                            Library:TweenObject(Right, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 1, 0, RightPosition)})
+                        end
+                    end)
+                end
+                --
+                function Tab:Activate()
+                    if not Tab.Active then
+                        --
+                        if Window.CurrentTab ~= nil then
+                            Window.CurrentTab:Deactivate()
+                        end
+                        --
+                        Tab.Active = true
+                        Tab:MoveSides(true)
+                        --
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(210, 210, 210)})
+                        Outline_3.Visible = true
+                        --
+                        Window.CurrentTab = Tab
+                        Outline:SetAttribute("g", table.find(Window.Tabs, Tab))
+                    end
+                end
+                --
+                function Tab:Deactivate()
+                    if Tab.Active then
+                        Tab.Active = false
+                        Tab.Hovering = false
+                        Outline_3.Visible = false
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(90, 90, 90)})
+                        --
+                        Tab:MoveSides(false)
+                    end
+                end
+            end
+            --
+            do -- Connections
+                Library:Connection(Outline:GetAttributeChangedSignal("g"), function()
+                    if Outline:GetAttribute("g") > Tab.Index then
+                        Tab.Position = "Top"
+                    elseif Outline:GetAttribute("g") < Tab.Index then
+                        Tab.Position = "Bottom"
+                    end
+                end)
+                --
+                Library:Connection(Outline:GetPropertyChangedSignal("AbsoluteSize"), function()
+                    if not Tab.Active then
+                        SubSectionHolder.Position = UDim2.new(0, 21, 0, SectionsHolder2.AbsoluteSize.Y + SubSectionHolder.AbsoluteSize.Y)
+                        Left.Position = UDim2.new(0, 0, 0, Left.AbsoluteSize.Y)
+                        Right.Position = UDim2.new(0.5, 1, 0, Right.AbsoluteSize.Y)
+                    else
+                        Left.Position = UDim2.new(0, 0, 0, 0)
+                        Right.Position = UDim2.new(0.5, 1, 0, 0)
+                    end
+                end)
+                --
+                Library:Connection(Button.MouseButton1Click, function()
+                    Tab:Activate()
+                end)
+                --
+                Library:Connection(TabActive.MouseEnter, function()
+                    if not Tab.Active then
+                        Tab.Hovering = true
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(168, 168, 168)})
+                    end
+                end)
+                --
+                Library:Connection(TabActive.MouseLeave, function()
+                    if not Tab.Active then
+                        Tab.Hovering = false
+                        Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(90, 90, 90)})
+                    end
+                end)
+            end
+            --
+            Window.Tabs[#Window.Tabs + 1] = Tab
+            --
+            function Tab:Section(Options)
+                Options = Library:Validate({
+                    Name = "Preview Section",
+                    Side = "Left",
+                    Fill = false,
+                    Size = 40,
+                    ParentOptions = {},
+                    Icon = nil,
+                    Parent = nil,
+                }, Options or {})
+                --
+                local Section = {
+                    Elements = {},
+                    SizeButton = nil,
+                    Hovering = false,
+                    DragConnection = nil,
+                    Left = {
+                        Order = 1,
+                    },
+                    Right = {
+                        Order = 1,
+                    },
+                }
+                --
+                local Parent = Options.Side == "Left" and Left or Right
+                --
+                local SectionOutline = Library:CreateObject("Frame", {
+                    Name = "SectionOutline",
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -6, 0, math.max(220, Options.Size)),
+                    AutomaticSize = Enum.AutomaticSize.None,
+                    BorderSizePixel = 0,
+                    ZIndex = 1,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Options.Parent or Parent
+                })
+                --
+                table.insert(Tab.Sides[Options.Side].Sections, SectionOutline)
+                --
+                local SectionInline = Library:CreateObject("Frame", {
+                    Name = "SectionInline",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                    Parent = SectionOutline
+                })
+                --
+                local SectionScrolling = Library:CreateObject("ScrollingFrame", {
+                    ScrollBarImageColor3 = Color3.fromRGB(65, 65, 65),
+                    MidImage = "rbxassetid://158362264",
+                    Active = true,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ScrollBarThickness = 5,
+                    Size = UDim2.new(1, -2, 1, -2),
+                    TopImage = "rbxassetid://158362264",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    CanvasPosition = Vector2.new(0, 0),
+                    BottomImage = "rbxassetid://158362264",
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    Parent = SectionInline
+                })
+                --
+                local UIListLayout_3 = Library:CreateObject("UIListLayout", {
+                    Padding = UDim.new(0, 10),
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = SectionScrolling
+                })
+                --
+                local UIPadding_8 = Library:CreateObject("UIPadding", {
+                    PaddingTop = UDim.new(0, 19),
+                    PaddingBottom = UDim.new(0, 10),
+                    PaddingRight = UDim.new(0, 18),
+                    PaddingLeft = UDim.new(0, 18),
+                    Parent = SectionScrolling
+                })
+                --
+                local SectionMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "SectionMain_1",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 1,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(23, 23, 23),
+                    Parent = SectionInline
+                })
+                --
+                local SectionFader = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, 0, 0, 20),
+                    AnchorPoint = Vector2.new(0, 1),
+                    Name = "SectionFader",
+                    Position = UDim2.new(0, 0, 1, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 3,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(23, 23, 23),
+                    Parent = SectionMain
+                })
+                --
+                local DownArrow = Library:CreateObject("ImageButton", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "DownArrow",
+                    Image = "rbxassetid://15540867448",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -10, 1, -9),
+                    Size = UDim2.new(0, 5, 0, 4),
+                    ZIndex = 4,
+                    BorderSizePixel = 0,
+                    Visible = false,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = SectionMain
+                })
+                --
+                local UpArrow = Library:CreateObject("ImageButton", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "UpArrow",
+                    Image = "rbxassetid://15540851994",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -10, 0, 5),
+                    Size = UDim2.new(0, 5, 0, 4),
+                    ZIndex = 4,
+                    BorderSizePixel = 0,
+                    Visible = false,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = SectionMain
+                })
+                --
+                local UIGradient = Library:CreateObject("UIGradient", {
+                    Rotation = -90,
+                    Transparency = NumberSequence.new{
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(1, 1)
+                    },
+                    Parent = SectionFader
+                })
+                --
+                local SectionFader2 = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, 0, 0, 20),
+                    Name = "SectionFader",
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 3,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(23, 23, 23),
+                    Parent = SectionMain
+                })
+                --
+                local UIGradient = Library:CreateObject("UIGradient", {
+                    Rotation = 90,
+                    Transparency = NumberSequence.new{
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(1, 1)
+                    },
+                    Parent = SectionFader2
+                })
+                --
+                local TitleInline = Library:CreateObject("Frame", {
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    BackgroundTransparency = 0,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "TitleInline",
+                    BorderSizePixel = 0,
+                    Parent = SectionOutline,
+                    Position = UDim2.new(0, 9, 0, 0),
+                    Size = UDim2.new(0, 0, 0, 2),
+                    ZIndex = 5
+                })
+                --
+                local UIGradient2 = Library:CreateObject("UIGradient", {
+                    Rotation = 90,
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(19, 19, 19)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 24, 24))
+                    },
+                    Parent = TitleInline
+                })
+                --
+                local Title = Library:CreateObject("TextButton", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    BackgroundTransparency = 1,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderSizePixel = 0,
+                    Parent = SectionOutline,
+                    Position = UDim2.new(0, 12, 0, 0),
+                    Size = UDim2.new(1, -26, 0, 15),
+                    ZIndex = 5,
+                    FontFace = Library.UI.NewFont,
+                    RichText = true,
+                    Text = "<b>" .. Options.Name .. "</b>",
+                    TextColor3 = Color3.fromRGB(198, 198, 198),
+                    TextSize = Library.UI.FontSize,
+                    TextStrokeTransparency = 1,
+                    TextXAlignment = "Left"
+                })
+                --
+                local ResizableButton_6 = Library:CreateObject("ImageButton", {
+                    ImageColor3 = Color3.fromRGB(40, 40, 40),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    AnchorPoint = Vector2.new(1, 1),
+                    Image = "http://www.roblox.com/asset/?id=127012144286347",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -2, 1, -2),
+                    Name = "ResizableButton_6",
+                    Size = UDim2.new(0, 16, 0, 16),
+                    BorderSizePixel = 0,
+                    ZIndex = 5,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = SectionOutline
+                })
+                --
+                Section.Elements = {
+                    Name = Title,
+                    ContentHolder = SectionScrolling,
+                }
+                --
+                Title.Size = UDim2.fromOffset(Title.TextBounds.X, 15)
+                TitleInline.Size = UDim2.new(0, Title.TextBounds.X + 6, 0, 2)
+                --
+                do -- Functions
+                    function Section:UpdateSection()
+                        local CanvasSizeFloored = math.floor(SectionScrolling.AbsoluteCanvasSize.Y)
+                        local AbsoluteSizeFloored = math.floor(SectionMain.AbsoluteSize.Y)
+                        --
+                        if CanvasSizeFloored > AbsoluteSizeFloored then
+                            SectionMain.Size = UDim2.new(1, -8, 1, -2)
+                            UpArrow.Visible = not Section:CheckArrows("Up")
+                            DownArrow.Visible = not Section:CheckArrows("Down")
+                        elseif CanvasSizeFloored == AbsoluteSizeFloored then
+                            SectionMain.Size = UDim2.new(1, -2, 1, -2)
+                            UpArrow.Visible = false
+                            DownArrow.Visible = false
+                        end
+                    end
+                    --
+                    function Section:CheckArrows(Type)
+                        if Type == "Up" then
+                            return SectionScrolling.CanvasPosition == Vector2.new(0, 0)
+                        elseif Type == "Down" then
+                            return SectionScrolling.CanvasPosition == Vector2.new(0, SectionScrolling.AbsoluteCanvasSize.Y - SectionScrolling.AbsoluteSize.Y)
+                        else
+                            return false
+                        end
+                    end
+                    --
+                    function Section:CalculateHeight(Section, Container)
+                        local Padding = 10
+                        local Height = 0
+                        --
+                        for _, Child in Container:GetChildren() do
+                            if Child:IsA("GuiObject") and Child.Visible then
+                                Height = Height + Child.AbsoluteSize.Y + Padding
+                            end
+                        end
+                        --
+                        Section.Size = UDim2.new(Section.Size.X.Scale, Section.Size.X.Offset, 0, math.clamp(Height + 31, 50, SectionOutline.Parent.AbsoluteSize.Y))
+                    end
+                    --
+                    function Section:CalculateButton(Position)
+                        if Section.SizeButton then return end
+                        --
+                        local ButtonOutline = Library:CreateObject("Frame", {
+                            Name = "SectionOutline",
+                            BorderColor3 = Color3.fromRGB(0, 0, 0),
+                            Size = UDim2.new(0, 30, 0, 25),
+                            BorderSizePixel = 0,
+                            Position = Position,
+                            ZIndex = 5,
+                            BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                            Parent = Library.UI.ScreenGUI
+                        })
+                        --
+                        local ButtonMain = Library:CreateObject("Frame", {
+                            Size = UDim2.new(1, -2, 1, -2),
+                            Name = "SectionMain_1",
+                            Position = UDim2.new(0, 1, 0, 1),
+                            BorderColor3 = Color3.fromRGB(0, 0, 0),
+                            ZIndex = 5,
+                            BorderSizePixel = 0,
+                            BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                            Parent = ButtonOutline
+                        })
+                        --
+                        local ButtonText = Library:CreateObject("TextLabel", {
+                            AnchorPoint = Vector2.new(0, 0.5),
+                            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                            BackgroundTransparency = 1,
+                            BorderColor3 = Color3.fromRGB(0, 0, 0),
+                            BorderSizePixel = 0,
+                            Parent = ButtonOutline,
+                            Position = UDim2.new(0, 0, 0.5, -1),
+                            Size = UDim2.new(1, 0, 1, 0),
+                            ZIndex = 5,
+                            FontFace = Library.UI.NewFont,
+                            RichText = true,
+                            Text = "Calculate height",
+                            TextColor3 = Color3.fromRGB(198, 198, 198),
+                            TextSize = Library.UI.FontSize,
+                            TextStrokeTransparency = 1,
+                            TextXAlignment = "Left"
+                        })
+                        --
+                        local UIPadding_82 = Library:CreateObject("UIPadding", {
+                            PaddingLeft = UDim.new(0, 8),
+                            Parent = ButtonText
+                        })
+                        --
+                        local Button_945 = Library:CreateObject("TextButton", {
+                            FontFace = Library.UI.NewFont,
+                            TextColor3 = Color3.fromRGB(0, 0, 0),
+                            BorderColor3 = Color3.fromRGB(0, 0, 0),
+                            Name = "Button_9",
+                            BackgroundTransparency = 1,
+                            ZIndex = 5,
+                            Size = UDim2.new(1, 0, 1, 0),
+                            BorderSizePixel = 0,
+                            TextTransparency = 1,
+                            TextSize = Library.UI.FontSize,
+                            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                            Parent = ButtonOutline
+                        })
+                        --
+                        Section.SizeButton = ButtonOutline
+                        ButtonOutline.Size = UDim2.fromOffset(ButtonText.TextBounds.X + 16, 25)
+                        ButtonOutline.BackgroundTransparency = 1
+                        ButtonMain.BackgroundTransparency = 1
+                        ButtonText.TextTransparency = 1
+                        Button_945.TextTransparency = 1
+                        --
+                        do -- Connections
+                            Library:Connection(Button_945.MouseEnter, function()
+                                Section.Hovering = true
+                            end)
+                            --
+                            Library:Connection(Button_945.MouseLeave, function()
+                                Section.Hovering = false
+                            end)
+                            --
+                            Library:Connection(Button_945.MouseButton1Click, function()
+                                Section:CalculateHeight(SectionOutline, SectionScrolling)
+                                Library:Fade(false, Library:GetObjectsTable(ButtonOutline, true), ButtonOutline, 0.1)
+                                --
+                                task.delay(Library.UI.TweenSpeed, function()
+                                    for _, Value in ButtonOutline:GetDescendants() do
+                                        Value:Destroy()
+                                    end
+                                    --
+                                    ButtonOutline:Destroy()
+                                    Section.SizeButton = nil
+                                end)
+                            end)
+                        end
+                        --
+                        Library:Fade(true, Library:GetObjectsTable(ButtonOutline, true), ButtonOutline, 0.1)
+                    end
+                end
+                --
+                do -- Connections
+                    Library:Connection(SectionScrolling.ChildAdded, function()
+                        Section:UpdateSection()
+                    end)
+                    --
+                    Library:Connection(SectionScrolling.ChildRemoved, function()
+                        Section:UpdateSection()
+                    end)
+                    --
+                    Library:Connection(SectionOutline:GetPropertyChangedSignal("AbsoluteSize"), function()
+                        Section:UpdateSection()
+                    end)
+                    --
+                    Library:Connection(RunService.PreRender, function() -- fastest option
+                        if SectionOutline.AbsoluteSize.Y >= ((SectionOutline.Parent.AbsoluteSize.Y - Tab.Sides[Options.Side].Sizes) - 38) then
+                            if Tab.SubSectionEnabled then
+                                if #Tab.Sides[Options.Side].Sections <= 3 then
+                                    SectionOutline.Size = UDim2.new(1, 0, 1, -Tab.Sides[Options.Side].Sizes)
+                                end
+                            else
+                                SectionOutline.Size = UDim2.new(1, 0, 1, -Tab.Sides[Options.Side].Sizes)
+                            end
+                        end
+                        --
+                        for _, Child in SectionOutline.Parent:GetChildren() do
+                            if Child:IsA("Frame") and Child ~= SectionOutline then
+                                if Library:CheckFrameFirst(SectionOutline, Child) then
+                                    if Child.AbsoluteSize.Y >= ((Child.Parent.AbsoluteSize.Y - Tab.Sides[Options.Side].Sizes) - 38) then
+                                        Child.Size = UDim2.new(Child.Size.X.Scale, Child.Size.X.Offset, 0, math.max(50, (SectionOutline.Parent.AbsoluteSize.Y - SectionOutline.AbsoluteSize.Y) - 57))
+                                    end
+                                    --
+                                    if Child.AbsoluteSize.Y == 50 and (SectionOutline.AbsoluteSize.Y == SectionOutline.Parent.AbsoluteSize.Y - 107) then
+                                        SectionOutline.Size = UDim2.new(SectionOutline.Size.X.Scale, SectionOutline.Size.X.Offset, 0, SectionOutline.Parent.AbsoluteSize.Y - 107)
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    --
+                    Library:Connection(SectionScrolling:GetPropertyChangedSignal("AbsoluteCanvasSize"), function()
+                        Section:UpdateSection()
+                    end)
+                    --
+                    Library:Connection(SectionScrolling:GetPropertyChangedSignal("CanvasPosition"), function()
+                        UpArrow.Visible = not Section:CheckArrows("Up")
+                        DownArrow.Visible = not Section:CheckArrows("Down")
+                    end)
+                    --
+                    Library:Connection(UpArrow.MouseButton1Click, function()
+                        if not UpArrow.Visible then return end
+                        --
+                        Library:TweenObject(SectionScrolling, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {CanvasPosition = Vector2.new(0, 0)})
+                    end)
+                    --
+                    Library:Connection(DownArrow.MouseButton1Click, function()
+                        if not DownArrow.Visible then return end
+                        --
+                        Library:TweenObject(SectionScrolling, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {CanvasPosition = Vector2.new(0, SectionScrolling.AbsoluteCanvasSize.Y - SectionScrolling.AbsoluteSize.Y)})
+                    end)
+                    --
+                    do -- Dragging
+                        Library:Connection(Title.MouseButton1Down, function()
+                            Title.TextColor3 = Library.Theme.Default.Accent
+                            --
+                            Section.DragConnection = Library:Connection(UserInputService.InputChanged, function(Input)
+                                if Input.UserInputType == Enum.UserInputType.MouseMovement then
+                                    local SelectedOptions = {["SubSection"] = Options.ParentOptions, ["Other"] = {Left, Right}}
+                                    local Selected = Tab.SubSectionEnabled and "SubSection" or "Other"
+                                    local NewLeft, NewRight = SelectedOptions[Selected][1], SelectedOptions[Selected][2]
+                                    local Parent2 = Library:SectionDragging(NewLeft) and NewLeft or Library:SectionDragging(NewRight) and NewRight
+                                    local ParentName = Parent2 == NewLeft and "Left" or "Right"
+                                    local TopHalf = Parent2 and Input.Position.Y < Parent2.AbsoluteSize.Y / 2
+                                    --
+                                    if not Parent2 then return end
+                                    --
+                                    SectionOutline.Parent = Parent2
+                                    --
+                                    for _, SectionChild in Parent2:GetChildren() do
+                                        if SectionChild:IsA("Frame") and SectionChild.Visible then
+                                            if SectionChild == SectionOutline then
+                                                if TopHalf then
+                                                    SectionChild.LayoutOrder = (Tab.DropdownSectionEnabled and Parent2 == NewLeft and 2) or 1
+                                                else
+                                                    SectionChild.LayoutOrder = Section[ParentName].Order + 1
+                                                end
+                                            else
+                                                if SectionChild.Name == "DropdownSection1" then
+                                                    SectionChild.LayoutOrder = 1
+                                                else
+                                                    SectionChild.LayoutOrder = Section[ParentName].Order
+                                                    Section[ParentName].Order = 3
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                        end)
+                    end
+                    --
+                    do -- Resizing
+                        Library:Connection(ResizableButton_6.MouseButton2Click, function()
+                            Section:CalculateButton(UDim2.fromOffset(ResizableButton_6.AbsolutePosition.X + ResizableButton_6.AbsoluteSize.X + 4, ResizableButton_6.AbsolutePosition.Y + ResizableButton_6.AbsoluteSize.Y + GuiService:GetGuiInset().Y))
+                        end)
+                        --
+                        Library:Connection(ResizableButton_6.MouseButton1Down, function()
+                            ResizableButton_6.ImageColor3 = Library.Theme.Default.Accent
+                            SectionInline.BackgroundColor3 = Library.Theme.Default.Accent
+                            --
+                            SectionOutline.Size = UDim2.new(SectionOutline.Size.X.Scale, SectionOutline.Size.X.Offset, 0, SectionOutline.AbsoluteSize.Y)
+                        end)
+                        --
+                        Library:Connection(UserInputService.InputBegan, function(Input)
+                            if Input.UserInputType == Enum.UserInputType.MouseButton1 and Section.SizeButton and not Section.Hovering then
+                                Library:Fade(false, Library:GetObjectsTable(Section.SizeButton, true), Section.SizeButton, 0.1)
+                                --
+                                task.delay(Library.UI.TweenSpeed, function()
+                                    for _, Value in Section.SizeButton:GetDescendants() do
+                                        Value:Destroy()
+                                    end
+                                    --
+                                    Section.SizeButton:Destroy()
+                                    Section.SizeButton = nil
+                                end)
+                            end
+                        end)
+                        --
+                        do
+                            local resizing, startY, startHeight = false, 0, 0
+                            Library:Connection(ResizableButton_6.InputBegan, function(input)
+                                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                                    resizing, startY, startHeight = true, input.Position.Y, SectionOutline.AbsoluteSize.Y
+                                end
+                            end)
+                            Library:Connection(UserInputService.InputChanged, function(input)
+                                if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
+                                    SectionOutline.Size = UDim2.new(1, -6, 0, math.clamp(startHeight + input.Position.Y - startY, 140, 1600))
+                                end
+                            end)
+                            Library:Connection(UserInputService.InputEnded, function(input)
+                                if input.UserInputType == Enum.UserInputType.MouseButton1 then resizing = false end
+                            end)
+                        end
+                    end
+                    --
+                    Library:Connection(UserInputService.InputEnded, function(Input)
+                        if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                            if Section.DragConnection then Section.DragConnection:Disconnect() Section.DragConnection = nil end
+                            Section.Left.Order = 1
+                            Section.Right.Order = 1
+                            Title.TextColor3 = Color3.fromRGB(198, 198, 198)
+                            --
+                            ResizableButton_6.ImageColor3 = Color3.fromRGB(40, 40, 40)
+                            SectionInline.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+                        end
+                    end)
+                end
+                --
+                return setmetatable(Section, Library.Sections)
+            end
+            --
+            function Tab:SubSection(Options)
+                Options = Library:Validate({
+                    Name = "Preview Sub Section",
+                    Options = {},
+                    Flag = Library:NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local SubSection = {
+                    CurrentSection = nil,
+                    Sections = {},
+                    List = {},
+                    Elements = {},
+                }
+                --
+                SubSectionHolder.Visible = true
+                Tab.SubSectionEnabled = true
+                Tab.Sides.Right.Sizes = 0
+                Tab.Sides.Left.Sizes = 0
+                --
+                local SectionOutline = Library:CreateObject("Frame", {
+                    Name = "SectionOutline",
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    ZIndex = 1,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = SubSectionHolder
+                })
+                --
+                SectionOutline:SetAttribute("g", 0)
+                --
+                local SectionInline = Library:CreateObject("Frame", {
+                    Name = "SectionInline",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    ZIndex = 2,
+                    BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                    Parent = SectionOutline
+                })
+                --
+                local SectionMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "SectionMain_1",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 2,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(23, 23, 23),
+                    Parent = SectionInline
+                })
+                --
+                local UIPadding_81 = Library:CreateObject("UIPadding", {
+                    PaddingRight = UDim.new(0, 10),
+                    PaddingLeft = UDim.new(0, 10),
+                    Parent = SectionMain
+                })
+                --
+                local UIListLayout52 = Library:CreateObject("UIListLayout", {
+                    Padding = UDim.new(0, -0),
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Left,
+                    Parent = SectionMain
+                })
+                --
+                local TitleInline = Library:CreateObject("Frame", {
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    BackgroundTransparency = 0,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "TitleInline",
+                    BorderSizePixel = 0,
+                    Parent = SectionOutline,
+                    Position = UDim2.new(0, 9, 0, 0),
+                    Size = UDim2.new(0, 0, 0, 2),
+                    ZIndex = 5
+                })
+                --
+                local UIGradient2 = Library:CreateObject("UIGradient", {
+                    Rotation = 90,
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(19, 19, 19)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 24, 24))
+                    },
+                    Parent = TitleInline
+                })
+                --
+                local Title = Library:CreateObject("TextLabel", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    BackgroundTransparency = 1,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderSizePixel = 0,
+                    Parent = SectionOutline,
+                    Position = UDim2.new(0, 12, 0, 0),
+                    Size = UDim2.new(1, -26, 0, 15),
+                    ZIndex = 5,
+                    FontFace = Library.UI.NewFont,
+                    RichText = true,
+                    Text = "<b>" .. Options.Name .. "</b>",
+                    TextColor3 = Color3.fromRGB(198, 198, 198),
+                    TextSize = Library.UI.FontSize,
+                    TextStrokeTransparency = 1,
+                    TextXAlignment = "Left"
+                })
+                --
+                for Index, Value in Options.Options do
+                    local SectionItem = {
+                        Active = false,
+                        Hovering = false,
+                        Position = "Bottom",
+                        Elements = {},
+                    }
+                    --
+                    local SectionsHolder2 = Library:CreateObject("Frame", {
+                        Name = "SectionsHolder",
+                        BackgroundTransparency = 1,
+                        Visible = false,
+                        Position = UDim2.new(0, 97, 0, 33),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Size = UDim2.new(1, -112, 1, -34),
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        ClipsDescendants = true,
+                        Parent = Outline_1
+                    })
+                    --
+                    local UIPadding_141 = Library:CreateObject("UIPadding", {
+                        PaddingTop = UDim.new(0, 52),
+                        Parent = SectionsHolder2
+                    })
+                    --
+                    local Left2 = Library:CreateObject("Frame", {
+                        BackgroundTransparency = 1,
+                        Name = "Left2",
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Size = UDim2.new(0.5, 0, 1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = SectionsHolder2
+                    })
+                    --
+                    local UIPadding_11 = Library:CreateObject("UIPadding", {
+                        PaddingTop = UDim.new(0, 19),
+                        PaddingBottom = UDim.new(0, 19),
+                        PaddingRight = UDim.new(0, 12),
+                        Parent = Left2
+                    })
+                    --
+                    local UIListLayout12 = Library:CreateObject("UIListLayout", {
+                        Padding = UDim.new(0, 19),
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                        Parent = Left2
+                    })
+                    --
+                    local Right2 = Library:CreateObject("Frame", {
+                        Name = "Right2",
+                        BackgroundTransparency = 1,
+                        Position = UDim2.new(0.5, 0, 0, 0),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Size = UDim2.new(0.5, 0, 1, 0),
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = SectionsHolder2
+                    })
+                    --
+                    local UIPadding_21 = Library:CreateObject("UIPadding", {
+                        PaddingTop = UDim.new(0, 19),
+                        PaddingBottom = UDim.new(0, 19),
+                        PaddingRight = UDim.new(0, 6),
+                        PaddingLeft = UDim.new(0, 6),
+                        Parent = Right2
+                    })
+                    --
+                    local UIListLayout521 = Library:CreateObject("UIListLayout", {
+                        Padding = UDim.new(0, 19),
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                        Parent = Right2
+                    })
+                    --
+                    local Icon = Library:CreateObject("ImageButton", {
+                        ImageColor3 = Color3.fromRGB(100, 100, 100),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = "Icon",
+                        Image = Value,
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(0, 75, 0, 57),
+                        ZIndex = 2,
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = SectionMain
+                    })
+                    --
+                    Left2.Position = UDim2.new(0, -(Left2.AbsoluteSize.X * 2), 0, 0)
+                    Right2.Position = UDim2.new(0.5, -(Right2.AbsoluteSize.X * 2), 0, 0)
+                    --
+                    do -- Functions
+                        function SectionItem:MoveSides(State)
+                            task.spawn(function()
+                                if State then
+                                    if SectionItem.Position == "Bottom" then
+                                        Left2.Position = UDim2.new(0, (Left2.AbsoluteSize.X * 2), 0, 0)
+                                        Right2.Position = UDim2.new(0.5, (Right2.AbsoluteSize.X * 2), 0, 0)
+                                    else
+                                        Left2.Position = UDim2.new(0, -(Left2.AbsoluteSize.X * 2), 0, 0)
+                                        Right2.Position = UDim2.new(0.5, -(Right2.AbsoluteSize.X * 2), 0, 0)
+                                    end
+                                    --
+                                    SectionsHolder2.Visible = Outline:GetAttribute("g") == table.find(Window.Tabs, Tab)
+                                    Library:TweenObject(Left2, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, 1, 0, 0)})
+                                    Library:TweenObject(Right2, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, 1, 0, 0)})
+                                else
+                                    task.wait(0.001)
+                                    --
+                                    local LeftPosition = SectionItem.Position == "Bottom" and (Left2.AbsoluteSize.X * 2) + 10 or -(Left2.AbsoluteSize.X * 2)
+                                    local RightPosition = SectionItem.Position == "Bottom" and (Right2.AbsoluteSize.X * 2) + 10 or -(Right2.AbsoluteSize.X * 2)
+                                    --
+                                    Library:TweenObject(Left2, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0, LeftPosition, 0, 0)})
+                                    Library:TweenObject(Right2, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, RightPosition, 0, 0)})
+                                end
+                            end)
+                        end
+                        --
+                        function SectionItem:Activate()
+                            if not SectionItem.Active then
+                                if SubSection.CurrentSection ~= nil then
+                                    SubSection.CurrentSection:Deactivate()
+                                end
+                                --
+                                SectionItem.Active = true
+                                --
+                                SectionItem:MoveSides(true)
+                                Icon.ImageColor3 = Color3.fromRGB(188, 188, 188)
+                                --
+                                SubSection.CurrentSection = SectionItem
+                                SectionOutline:SetAttribute("g", Index)
+                            end
+                        end
+                        --
+                        function SectionItem:Deactivate()
+                            if SectionItem.Active then
+                                SectionItem.Active = false
+                                SectionItem.Hovering = false
+                                --
+                                SectionItem:MoveSides(false)
+                                Icon.ImageColor3 = Color3.fromRGB(93, 93, 93)
+                            end
+                        end
+                        --
+                        function SectionItem:Section(Options)
+                            Options = Library:Validate({
+                                Name = "Preview Section",
+                                Side = "Left",
+                                Size = 40,
+                            }, Options or {})
+                            --
+                            local Section = Tab:Section({
+                                Name = Options.Name,
+                                Side = Options.Side,
+                                Fill = Options.Fill,
+                                Size = Options.Size,
+                                Parent = Options.Side == "Left" and Left2 or Right2,
+                                ParentOptions = {Left2, Right2},
+                                Icon = Icon,
+                            })
+                            --
+                            return Section
+                        end
+                    end
+                    --
+                    do -- Connections
+                        Library:Connection(Outline:GetPropertyChangedSignal("AbsoluteSize"), function()
+                            if not SectionItem.Active then
+                                Left2.Position = UDim2.new(0, Left2.AbsoluteSize.X * 2, 0, 0)
+                                Right2.Position = UDim2.new(0.5, Right2.AbsoluteSize.X * 2, 0, 0)
+                            end
+                        end)
+                        --
+                        Library:Connection(Outline:GetAttributeChangedSignal("g"), function()
+                            if Outline:GetAttribute("g") == table.find(Window.Tabs, Tab) then
+                                SectionsHolder2.Visible = true
+                            end
+                        end)
+                        --
+                        Library:Connection(SectionOutline:GetAttributeChangedSignal("g"), function()
+                            if SectionOutline:GetAttribute("g") > Index then
+                                SectionItem.Position = "Top"
+                            elseif SectionOutline:GetAttribute("g") < Index then
+                                SectionItem.Position = "Bottom"
+                            end
+                        end)
+                        --
+                        Library:Connection(Left:GetPropertyChangedSignal("AbsolutePosition"), function()
+                            if SectionItem.Active then
+                                Left2.Position = Left.Position
+                            end
+                        end)
+                        --
+                        Library:Connection(Right:GetPropertyChangedSignal("AbsolutePosition"), function()
+                            if SectionItem.Active then
+                                Right2.Position = Right.Position
+                            end
+                        end)
+                        --
+                        Library:Connection(Icon.MouseButton1Click, function()
+                            SectionItem:Activate()
+                        end)
+                        --
+                        Library:Connection(Icon.MouseEnter, function()
+                            if not SectionItem.Active then
+                                SectionItem.Hovering = true
+                                Icon.ImageColor3 = Color3.fromRGB(124, 124, 124)
+                            end
+                        end)
+                        --
+                        Library:Connection(Icon.MouseLeave, function()
+                            if not SectionItem.Active then
+                                SectionItem.Hovering = false
+                                Icon.ImageColor3 = Color3.fromRGB(93, 93, 93)
+                            end
+                        end)
+                    end
+                    --
+                    if SubSection.CurrentSection == nil then
+                        SectionItem:Activate()
+                    end
+                    --
+                    SubSection.Sections[#SubSection.Sections + 1] = setmetatable(SectionItem, Library.Sections)
+                end
+                --
+                SubSection.Elements = {
+                    Name = Title,
+                    ContentHolder = SectionMain,
+                }
+                --
+                TitleInline.Size = UDim2.new(0, Title.TextBounds.X + 6, 0, 2)
+                --
+                return table.unpack(SubSection.Sections)
+            end
+            --
+            function Tab:ImageDropdown(Options)
+                Options = Library:Validate({
+                    Name = "Weapon Type",
+                    Options = {},
+                    Default = nil,
+                    Flag = Library:NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local ImageDropdown = {
+                    Open = false,
+                    Active = false,
+                    Hovering = false,
+                    CurrentItem = nil,
+                    Scrollable = false,
+                    Hiding = false,
+                    ContentLength = Library:GetTableLength(Options.Options),
+                }
+                --
+                Tab.DropdownSectionEnabled = true
+                Tab.Sides.Left.Sizes = 70
+                --
+                local DropdownImageOutline = Library:CreateObject("Frame", {
+                    Name = "DropdownSection1",
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 51),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Left
+                })
+                --
+                local DropdownChecker = Library:CreateObject("Frame", {
+                    Name = "DropdownChecker",
+                    Position = UDim2.new(0, 0, 1, 0),
+                    Visible = false,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 1),
+                    BorderSizePixel = 0,
+                    Parent = DropdownImageOutline
+                })
+                --
+                local DropdownImageInline = Library:CreateObject("Frame", {
+                    Name = "DropdownImageInline",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                    Parent = DropdownImageOutline
+                })
+                --
+                local DropdownImageMain = Library:CreateObject("Frame", {
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Name = "DropdownImageMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 2,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(23, 23, 23),
+                    Parent = DropdownImageInline
+                })
+                --
+                local Button_92 = Library:CreateObject("TextButton", {
+                    FontFace = Library.UI.NewFont,
+                    TextColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Button_9",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    TextTransparency = 1,
+                    TextSize = Library.UI.FontSize,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = DropdownImageMain
+                })
+                --
+                local DownArrow = Library:CreateObject("ImageLabel", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "DownArrow",
+                    Size = UDim2.new(0, 5, 0, 4),
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Image = "rbxassetid://15540867448",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -6, 0.5, 0),
+                    ZIndex = 2,
+                    BorderSizePixel = 0,
+                    ImageColor3 = Color3.fromRGB(210, 210, 210),
+                    Parent = DropdownImageMain
+                })
+                --
+                local Icon = Library:CreateObject("ImageLabel", {
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "Icon",
+                    Size = UDim2.new(0, 50, 1, -6),
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Image = "rbxassetid://18657040454",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -14, 0.5, 0),
+                    ZIndex = 2,
+                    BorderSizePixel = 0,
+                    ImageColor3 = Color3.fromRGB(210, 210, 210),
+                    Parent = DropdownImageMain
+                })
+                --
+                local ToggleHolder = Library:CreateObject("Frame", {
+                    Name = "ToggleHolder",
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 100, 1, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 2,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    Parent = DropdownImageMain
+                })
+                --
+                local ActualToggleButton = Library:Toggle({
+                    Default = false,
+                    Name = "Global",
+                    SectionName = "ToggleHolder",
+                    Parent = ToggleHolder,
+                    Risky = false,
+                    MainUI = Outline,
+                    ZIndex = 2,
+                    TabUI = SideBarMain,
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Size = UDim2.new(1, 0, 1, 0),
+                    Position = UDim2.new(0, 0, 0.5, 0),
+                    UseToggleOutline = true,
+                    Hidden = false,
+                    Flag = Options.Flag .. "Extra",
+                    Callback = function(State)
+                        if ImageDropdown.CurrentItem then
+                            ImageDropdown.CurrentItem:SetValue(State)
+                            Library.Flags[Options.Flag] = ImageDropdown.CurrentItem
+                            Options.Callback(ImageDropdown.CurrentItem.Name, ImageDropdown.CurrentItem.CurrentValue)
+                        end
+                    end,
+                })
+                --
+                local UIPadding = Library:CreateObject("UIPadding", {
+                    PaddingLeft = UDim.new(0, 18),
+                    Parent = ToggleHolder
+                })
+                --
+                local TitleInline = Library:CreateObject("Frame", {
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    BackgroundTransparency = 0,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Name = "TitleInline",
+                    BorderSizePixel = 0,
+                    Parent = DropdownImageOutline,
+                    Position = UDim2.new(0, 9, 0, 0),
+                    Size = UDim2.new(0, 0, 0, 2),
+                    ZIndex = 5
+                })
+                --
+                local UIGradient2 = Library:CreateObject("UIGradient", {
+                    Rotation = 90,
+                    Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(19, 19, 19)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 24, 24))
+                    },
+                    Parent = TitleInline
+                })
+                --
+                local Title = Library:CreateObject("TextButton", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                    BackgroundTransparency = 1,
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    BorderSizePixel = 0,
+                    Parent = DropdownImageOutline,
+                    Position = UDim2.new(0, 12, 0, 0),
+                    Size = UDim2.new(1, -26, 0, 15),
+                    ZIndex = 5,
+                    FontFace = Library.UI.NewFont,
+                    RichText = true,
+                    Text = "<b>" .. Options.Name .. "</b>",
+                    TextColor3 = Color3.fromRGB(198, 198, 198),
+                    TextSize = Library.UI.FontSize,
+                    TextStrokeTransparency = 1,
+                    TextXAlignment = "Left"
+                })
+                --
+                local DropdownMainOutline = Library:CreateObject("Frame", {
+                    Name = "DropdownMainOutline",
+                    Position = UDim2.new(0, 0, 0, 0),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    ZIndex = 50,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+                    Parent = Library.UI.ScreenGUI
+                })
+                --
+                local DropdownMain = Library:CreateObject("Frame", {
+                    Name = "DropdownMain",
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BorderColor3 = Color3.fromRGB(0, 0, 0),
+                    Size = UDim2.new(1, -2, 1, -2),
+                    BorderSizePixel = 0,
+                    ZIndex = 50,
+                    ClipsDescendants = true,
+                    BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                    Parent = DropdownMainOutline
+                })
+                --
+                DropdownMainOutline.BackgroundTransparency = 1
+                DropdownMain.BackgroundTransparency = 1
+                --
+                local UIListLayout_9 = Library:CreateObject("UIListLayout", {
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = DropdownMain
+                })
+                --
+                Title.Size = UDim2.fromOffset(Title.TextBounds.X, 15)
+                TitleInline.Size = UDim2.new(0, Title.TextBounds.X + 6, 0, 2)
+                --
+                for Index, Value in Options.Options do
+                    local DropdownOption = {
+                        Hovering = false,
+                        Active = false,
+                        CurrentValue = false,
+                        Name = Index,
+                    }
+                    --
+                    local ButtonMain = Library:CreateObject("Frame", {
+                        Name = "DropdownMain",
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Size = UDim2.new(1, 0, 0, 30),
+                        BorderSizePixel = 0,
+                        ZIndex = 50,
+                        ClipsDescendants = true,
+                        LayoutOrder = Value.Order,
+                        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+                        Parent = DropdownMain
+                    })
+                    --
+                    local Button_925 = Library:CreateObject("TextButton", {
+                        FontFace = Library.UI.NewFont,
+                        TextColor3 = Color3.fromRGB(0, 0, 0),
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = "Button_9",
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        BorderSizePixel = 0,
+                        ZIndex = 50,
+                        TextTransparency = 1,
+                        TextSize = Library.UI.FontSize,
+                        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                        Parent = ButtonMain
+                    })
+                    --
+                    ButtonMain.BackgroundTransparency = 1
+                    --
+                    local ToggleButton = Library:Toggle({
+                        Default = false,
+                        Name = Index,
+                        SectionName = "ImageDropdown",
+                        Parent = ButtonMain,
+                        Risky = false,
+                        MainUI = Outline,
+                        ZIndex = 50,
+                        TabUI = SideBarMain,
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(0, 15, 0.5, 0),
+                        Hidden = false,
+                        Callback = function(State)
+
+                        end,
+                    })
+                    --
+                    local IconButton = Library:CreateObject("ImageLabel", {
+                        BorderColor3 = Color3.fromRGB(0, 0, 0),
+                        Name = "Icon",
+                        Size = UDim2.new(0, 35, 1, 0),
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        Image = Value.Icon,
+                        BackgroundTransparency = 1,
+                        Position = UDim2.new(1, -10, 0.5, 0),
+                        ZIndex = 50,
+                        BorderSizePixel = 0,
+                        ImageColor3 = Color3.fromRGB(124, 124, 124),
+                        Parent = ButtonMain
+                    })
+                    --
+                    do -- Functions
+                        function DropdownOption:Activate()
+                            if not DropdownOption.Active then
+                                if ImageDropdown.CurrentItem ~= nil then
+                                    ImageDropdown.CurrentItem:Deactivate()
+                                end
+                                --
+                                DropdownOption.Active = true
+                                ImageDropdown.CurrentItem = DropdownOption
+                                --
+                                IconButton.ImageColor3 = Color3.fromRGB(210, 210, 210)
+                                Icon.Image = Value.Icon
+                                ActualToggleButton:SetName(Index)
+                            end
+                        end
+                        --
+                        function DropdownOption:Deactivate()
+                            if DropdownOption.Active then
+                                DropdownOption.Active = false
+                                DropdownOption.Hovering = false
+                                ImageDropdown.CurrentItem = nil
+                                --
+                                ButtonMain.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                                IconButton.ImageColor3 = Color3.fromRGB(124, 124, 124)
+                            end
+                        end
+                        --
+                        function DropdownOption:SetValue(Value)
+                            ToggleButton:Set(Value)
+                            DropdownOption.CurrentValue = Value
+                        end
+                        --
+                        function DropdownOption:Get()
+                            return {Name = DropdownOption.Name, Value = DropdownOption.CurrentValue}
+                        end
+                    end
+                    --
+                    do -- Connections
+                        Library:Connection(ButtonMain.MouseEnter, function()
+                            ButtonMain.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                            IconButton.ImageColor3 = Color3.fromRGB(210, 210, 210)
+                        end)
+                        --
+                        Library:Connection(ButtonMain.MouseLeave, function()
+                            ButtonMain.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+                            --
+                            if DropdownOption.Active then return end
+                            --
+                            IconButton.ImageColor3 = Color3.fromRGB(124, 124, 124)
+                        end)
+                        --
+                        Library:Connection(Button_925.MouseButton1Click, function()
+                            DropdownOption:Activate()
+                            ActualToggleButton:Set(DropdownOption.CurrentValue)
+                        end)
+                    end
+                    --
+                    if Options.Default == Index then
+                        DropdownOption:Activate()
+                    end
+                    --
+                    Library:Fade(false, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0.1)
+                end
+                --
+                do -- Functions
+                    function ImageDropdown:Toggle(Fast)
+                        local Fast = Fast or false
+                        local OldValues = Library.Objects[DropdownMainOutline]
+                        --
+                        if ImageDropdown.Open then
+                            if Fast then
+                                Library:Fade(false, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0)
+                                DropdownMainOutline.Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, 0)
+                                Library.Objects[DropdownMainOutline] = {DropdownMainOutline, OldValues[2], true}
+                            else
+                                Library:Fade(false, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0.1)
+                                Library:TweenObject(DropdownMainOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, 0)}, function()
+                                    Library.Objects[DropdownMainOutline] = {DropdownMainOutline, OldValues[2], true}
+                                end)
+                            end
+                        else
+                            Library.Objects[DropdownMainOutline] = {DropdownMainOutline, OldValues[2], false}
+                            --
+                            if Fast then
+                                Library:Fade(true, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0)
+                                DropdownMainOutline.Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, (ImageDropdown.ContentLength * 30) + 2)
+                            else
+                                Library:Fade(true, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0.1)
+                                Library:TweenObject(DropdownMainOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, (ImageDropdown.ContentLength * 30) + 2)})
+                            end
+                        end
+                        --
+                        ImageDropdown.Open = not ImageDropdown.Open
+                    end
+                    --
+                    function ImageDropdown:Update()
+                        DropdownMainOutline.Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, DropdownMainOutline.AbsoluteSize.Y)
+                        DropdownMainOutline.Position = UDim2.new(0, DropdownImageOutline.AbsolutePosition.X, 0, ((DropdownImageOutline.AbsolutePosition.Y + DropdownImageOutline.AbsoluteSize.Y) + GuiService:GetGuiInset().Y + 2))
+                    end
+                end
+                --
+                do -- Dropdown Connections
+                    ImageDropdown:Update()
+                    --
+                    Library:Connection(DropdownImageOutline:GetPropertyChangedSignal("AbsolutePosition"), ImageDropdown.Update)
+                    Library:Connection(DropdownImageOutline:GetPropertyChangedSignal("AbsoluteSize"), ImageDropdown.Update)
+                    --
+                    local StartingY = DropdownImageOutline.AbsolutePosition.Y
+                    local MainUIStartingY = Outline.AbsolutePosition.Y
+                    --
+                    Library:Connection(DropdownImageOutline:GetPropertyChangedSignal("AbsolutePosition"), function()
+                        if not ImageDropdown.Open then return end
+                        --
+                        local CurrentY = DropdownImageOutline.AbsolutePosition.Y
+                        local MainUICurrentY = Outline.AbsolutePosition.Y
+                        --
+                        if MainUICurrentY ~= MainUIStartingY then
+                            MainUIStartingY = MainUICurrentY
+                            StartingY = CurrentY
+                            --
+                            return
+                        end
+                        --
+                        if Library.UI.Resizing then
+                            return
+                        end
+                        --
+                        if CurrentY ~= StartingY then
+                            ImageDropdown:Toggle(true)
+                        end
+                        --
+                        StartingY = CurrentY
+                    end)
+                end
+                --
+                do -- Connections
+                    Library:Connection(Button_92.MouseButton1Click, function()
+                        ImageDropdown:Toggle()
+                    end)
+                end
+            end
+            --
+            function Sections:Dropdown(Options)
+                Options = Library:Validate({
+                    Default = "None",
+                    Name = "Preview Dropdown",
+                    Content = {},
+                    Hiding = false,
+                    Risky = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local Dropdown = Library:Dropdown({
+                    Default = Options.Default,
+                    Name = Options.Name,
+                    Content = Options.Content,
+                    MainUI = Outline,
+                    TabUI = SideBarMain,
+                    Hiding = Options.Hiding,
+                    Risky = Options.Risky,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback,
+                    Parent = self.Elements.ContentHolder
+                })
+                --
+                return Dropdown
+            end
+            --
+            function Sections:MultiBox(Options)
+                Options = Library:Validate({
+                    Default = {},
+                    Name = "Preview MultiBox",
+                    Content = {},
+                    Hiding = false,
+                    Risky = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local Dropdown = Library:MultiBox({
+                    Default = Options.Default,
+                    Dynamic = Options.Dynamic,
+                    Name = Options.Name,
+                    Content = Options.Content,
+                    MainUI = Outline,
+                    TabUI = SideBarMain,
+                    Hiding = Options.Hiding,
+                    Risky = Options.Risky,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback,
+                    Parent = self.Elements.ContentHolder
+                })
+                --
+                return Dropdown
+            end
+            --
+            function Sections:Toggle(Options)
+                Options = Library:Validate({
+                    Default = false,
+                    Name = "Preview Toggle",
+                    Risky = false,
+                    Hidden = false,
+                    Flag = Library:NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local Toggle = Library:Toggle({
+                    Default = Options.Default,
+                    Name = Options.Name,
+                    SectionName = self.Elements.Name,
+                    Parent = self.Elements.ContentHolder,
+                    Risky = Options.Risky,
+                    MainUI = Outline,
+                    TabUI = SideBarMain,
+                    Hidden = Options.Hidden,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback
+                })
+                --
+                return Toggle
+            end
+            --
+            function Sections:Slider(Options)
+                Options = Library:Validate({
+                    Name = "Preview Slider",
+                    Min = 0,
+                    Max = 100,
+                    Default = 1,
+                    Decimal = 1,
+                    Ending = "",
+                    Hidden = false,
+                    UseIcons = true,
+                    Disable = {},
+                    Risky = false,
+                    OverrideLimit = false, -- new parameter to allow values beyond max
+                    Flag = Library.NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local Slider = Library:Slider({
+                    Name = Options.Name,
+                    Min = Options.Min,
+                    Max = Options.Max,
+                    Default = Options.Default,
+                    Decimal = Options.Decimal,
+                    Ending = Options.Ending,
+                    Hidden = Options.Hidden,
+                    Parent = self.Elements.ContentHolder,
+                    Risky = Options.Risky,
+                    Disable = Options.Disable,
+                    OverrideLimit = Options.OverrideLimit, -- pass the parameter
+                    Flag = Options.Flag,
+                    UseIcons = Options.UseIcons,
+                    Callback = Options.Callback
+                })
+                --
+                return Slider
+            end
+            --
+            function Sections:Label(Options)
+                Options = Library:Validate({
+                    Message = "Preview Label",
+                    Risky = false,
+                    Side = "Left",
+                    Hidden = false,
+                }, Options or {})
+                --
+                local Label = Library:Label({
+                    Message = Options.Message,
+                    Side = Options.Side,
+                    Risky = Options.Risky,
+                    MainUI = Outline,
+                    Hidden = Options.Hidden,
+                    TabUI = SideBarMain,
+                    SectionName = self.Elements.Name,
+                    Callback = Options.Callback,
+                    Parent = self.Elements.ContentHolder
+                })
+                --
+                return Label
+            end
+            --
+            function Sections:TextBox(Options)
+                Options = Library:Validate({
+                    Default = "",
+                    Name = "Preview TextBox",
+                    Max = 32,
+                    NumbersOnly = false,
+                    ClearOnFocus = false,
+                    CheckIfPressedEnter = false,
+                    Risky = false,
+                    Hidden = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local TextBox = Library:TextBox({
+                    Default = Options.Default,
+                    Name = Options.Name,
+                    Max = Options.Max,
+                    NumbersOnly = Options.NumbersOnly,
+                    ClearOnFocus = Options.ClearOnFocus,
+                    CheckIfPressedEnter = Options.CheckIfPressedEnter,
+                    Risky = Options.Risky,
+                    Hidden = Options.Hidden,
+                    Parent = self.Elements.ContentHolder,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback
+                })
+                --
+                return TextBox
+            end
+            --
+            function Sections:List(Options)
+                Options = Library:Validate({
+                    Size = 100,
+                    Hidden = false,
+                    Flag = Library.NewFlag(),
+                    Callback = function() end
+                }, Options or {})
+                --
+                local TextBox = Library:List({
+                    Size = Options.Size,
+                    Hidden = Options.Hidden,
+                    Parent = self.Elements.ContentHolder,
+                    Flag = Options.Flag,
+                    Callback = Options.Callback
+                })
+                --
+                return TextBox
+            end
+            --
+            function Sections:Button(Options)
+                Options = Library:Validate({
+                    Name = "Preview Button",
+                    Confirmation = false,
+                    Risky = false,
+                    Hidden = false,
+                    Callback = function() end
+                }, Options or {})
+                --
+                local Button = Library:Button({
+                    Name = Options.Name,
+                    Confirmation = Options.Confirmation,
+                    Risky = Options.Risky,
+                    Hidden = Options.Hidden,
+                    Parent = self.Elements.ContentHolder,
+                    Callback = Options.Callback
+                })
+                --
+                return Button
+            end
+            --
+            return Tab
+        end
+        --
+        function Library:CreateWatermark()
+            local frame = Library:CreateObject("Frame", {
+                Name = "Watermark", Position = UDim2.new(1, -250, 0, 8),
+                Size = UDim2.fromOffset(240, 24), BorderSizePixel = 1,
+                BorderColor3 = Color3.fromRGB(5, 5, 5), BackgroundColor3 = Color3.fromRGB(18, 18, 18),
+                Active = true, ZIndex = 10000, Parent = Library.UI.ScreenGUI,
+            }, true)
+            local inline = Library:CreateObject("Frame", {
+                Size = UDim2.new(1, -2, 1, -2), Position = UDim2.fromOffset(1, 1),
+                BorderSizePixel = 1, BorderColor3 = Color3.fromRGB(55, 55, 55),
+                BackgroundColor3 = Color3.fromRGB(28, 28, 28), ZIndex = 10001, Parent = frame,
+            }, true)
+            local accent = Library:CreateObject("Frame", {
+                Size = UDim2.new(1, -4, 0, 2), Position = UDim2.fromOffset(2, 2),
+                BorderSizePixel = 0, BackgroundColor3 = Library.Theme.Default.Accent,
+                ZIndex = 10002, Parent = inline,
+            }, true)
+            Library:AddTheme(accent, {BackgroundColor3 = "Accent"})
+            local text = Library:CreateObject("TextLabel", {
+                Size = UDim2.new(1, -14, 1, -4), Position = UDim2.fromOffset(7, 3),
+                BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+                TextColor3 = Color3.fromRGB(220, 220, 220), FontFace = Library.UI.NewFont,
+                TextSize = 13, Text = "gamesense", RichText = false, ZIndex = 10002, Parent = inline,
+            }, true)
+            local dragging, start, initial, moved = false, nil, nil, false
+            Library:Connection(frame.InputBegan, function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    dragging, start, initial = true, input.Position, frame.AbsolutePosition
+                end
+            end, "watermark drag start")
+            Library:Connection(UserInputService.InputChanged, function(input)
+                if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                    local delta = input.Position - start
+                    frame.Position = UDim2.fromOffset(initial.X + delta.X, initial.Y + delta.Y)
+                    moved = true
+                end
+            end, "watermark drag")
+            Library:Connection(UserInputService.InputEnded, function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+            end, "watermark drag end")
+            function Library:ToggleWatermark(enabled) frame.Visible = enabled end
+            function Library:UpdateWatermark(value)
+                text.Text = tostring(value)
+                local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize
+                local width = math.min(text.TextBounds.X + 20, viewport and viewport.X - 16 or 1000)
+                frame.Size = UDim2.fromOffset(math.max(80, width), 24)
+                if not moved then frame.Position = UDim2.new(1, -frame.Size.X.Offset - 8, 0, 8) end
+            end
+        end
+        --
+        function Library:Notify(Options)
+            Options = Library:Validate({
+                Message = "Notification",
+                Delay = 3,
+                Position = "Top Left",
+            }, Options or {})
+            --
+            local Notification = {}
+            local Path = Options.Position == "Top Left" and Library.UI.Notifications.TopLeft or Library.UI.Notifications.Middle
+            --
+            local NotificationFrameObject = Library:CreateObject("Frame", {
+                Name = "Watermark",
+                Position = UDim2.new(0, 0, 0, 0),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Size = UDim2.new(0, 400, 0, 20),
+                BorderSizePixel = 0,
+                ZIndex = 10000,
+                BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                Parent = Library.UI.ScreenGUI
+            }, true)
+            --
+            NotificationFrameObject.BackgroundTransparency = 1
+            --
+            local UIGradient = Library:CreateObject("UIGradient", {
+                Transparency = NumberSequence.new{
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.25, 0.6119999885559082),
+                    NumberSequenceKeypoint.new(0.5, 0.625),
+                    NumberSequenceKeypoint.new(0.75, 0.625),
+                    NumberSequenceKeypoint.new(1, 1)
+                },
+                Parent = NotificationFrameObject
+            }, true)
+            --
+            local UIStroke = Library:CreateObject("UIStroke", {
+                Parent = NotificationFrameObject
+            }, true)
+            --
+            UIStroke.Transparency = 1
+            --
+            local UIGradient_1 = Library:CreateObject("UIGradient", {
+                Transparency = NumberSequence.new{
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.232, 0.4000000059604645),
+                    NumberSequenceKeypoint.new(0.5, 0.4000000059604645),
+                    NumberSequenceKeypoint.new(0.75, 0.4000000059604645),
+                    NumberSequenceKeypoint.new(1, 1)
+                },
+                Parent = UIStroke
+            }, true)
+            --
+            local NotificationText = Library:CreateObject("TextLabel", {
+                FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                TextColor3 = Color3.fromRGB(208, 208, 208),
+                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                Text = Options.Message,
+                Name = "Text",
+                Size = UDim2.new(1, 0, 1, 0),
+                ZIndex = 10000,
+                BackgroundTransparency = 1,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                BorderSizePixel = 0,
+                RichText = true,
+                TextSize = 14,
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                Parent = NotificationFrameObject
+            }, true)
+            --
+            local Stroke = Library:CreateObject("UIStroke", {
+                Parent = NotificationText,
+                LineJoinMode = Enum.LineJoinMode.Miter,
+                Color = Color3.fromRGB(50, 50, 50),
+            }, true)
+            --
+            Stroke.Transparency = 1
+            --
+            NotificationText.TextTransparency = 1
+            --
+            local UIPadding = Library:CreateObject("UIPadding", {
+                PaddingRight = UDim.new(0, 22),
+                PaddingLeft = UDim.new(0, 22),
+                Parent = NotificationText
+            }, true)
+            --
+            local NotificationFrame = {
+                Class = "Notification",
+                Object = NotificationFrameObject,
+                Text = NotificationText,
+            }
+            --
+            NotificationFrameObject.Position = Options.Position == "Top Left" and UDim2.new(0, -70, 0, 80 + (#Path * 24)) or UDim2.new(0, Viewport.X / 2 - (NotificationText.TextBounds.X + 4) / 2, 1, -150)
+            --
+            do -- Functions
+                function Notification:UpdatePositions()
+                    local TotalHeight = 80
+                    local Padding = 6
+                    --
+                    for Index = #Path, 1, -1 do
+                        local Value = Path[Index]
+                        local NewPosition
+                        --
+                        if Options.Position == "Top Left" then
+                            NewPosition = UDim2.new(0, 5, 0, TotalHeight)
+                            TotalHeight = TotalHeight + Value.Object.AbsoluteSize.Y + Padding
+                        else
+                            NewPosition = UDim2.new(0, Viewport.X / 2 - (Value.Text.TextBounds.X + 4) / 2, 1, -150 - (Index * 24))
+                        end
+                        --
+                        Library:TweenObject(Value.Object, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Position = NewPosition})
+                    end
+                end
+                --
+                function Notification:RemoveFrame()
+                    if not NotificationFrameObject.Parent then return end
+                    Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {BackgroundTransparency = 1})
+					Library:TweenObject(NotificationText, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {TextTransparency = 1})
+					Library:TweenObject(UIStroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
+					Library:TweenObject(Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
+                    --
+                    task.delay(0.25, function()
+                        for _, object in ipairs(NotificationFrameObject:GetDescendants()) do
+                            Library.Objects[object], Library.Theme.Objects[object] = nil, nil
+                        end
+                        Library.Objects[NotificationFrameObject], Library.Theme.Objects[NotificationFrameObject] = nil, nil
+                        NotificationFrameObject:Destroy()
+                        local index = table.find(Path, NotificationFrame)
+                        if index then table.remove(Path, index) end
+                        if Library.UI.ScreenGUI and Library.UI.ScreenGUI.Parent then Notification:UpdatePositions() end
+                    end)
+                end
+                --
+                function Notification:UpdateText(Text)
+                    NotificationText.Text = Text
+                    NotificationFrameObject.Size = UDim2.new(NotificationFrameObject.Size.X.Scale, NotificationText.TextBounds.X + 44, 0, NotificationText.TextBounds.Y + 4)
+                end
+                --
+                function Notification:Update()
+                    local TotalHeight = 50
+                    local Padding = 6
+                    --
+					Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {BackgroundTransparency = 0})
+					Library:TweenObject(NotificationText, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {TextTransparency = 0})
+					Library:TweenObject(UIStroke, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 0})
+					Library:TweenObject(Stroke, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 0})
+                    NotificationFrameObject.Size = UDim2.new(NotificationFrameObject.Size.X.Scale, NotificationText.TextBounds.X + 44, 0, NotificationText.TextBounds.Y + 4)
+                    --
+                    for _, Value in Path do
+                        TotalHeight = TotalHeight + Value.Object.AbsoluteSize.Y + Padding
+                    end
+                    --
+                    local NewPosition = Options.Position == "Top Left" and UDim2.new(0, 5, 0, TotalHeight) or UDim2.new(0, Viewport.X / 2 - (NotificationText.TextBounds.X + 4) / 2, 1, -150)
+                    --
+                    Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Position = NewPosition}, function()
+                        if Options.Delay ~= math.huge then
+                            task.delay(Options.Delay, Notification.RemoveFrame)
+                        end
+                    end)
+                end
+            end
+            --
+            Notification:Update()
+            if Options.Flashing then
+                task.spawn(function()
+                    local endTime = os.clock() + math.max(0, tonumber(Options.Delay) or 3)
+                    local lit = false
+                    while NotificationFrameObject.Parent and os.clock() < endTime do
+                        lit = not lit
+                        pcall(function() TweenService:Create(NotificationFrameObject, TweenInfo.new(0.35), {BackgroundColor3 = lit and Library.Theme.Default.SecondAccent or Color3.new(0, 0, 0)}):Play() end)
+                        task.wait(0.4)
+                    end
+                end)
+            end
+            --
+            table.insert(Path, 1, NotificationFrame)
+            --
+            Notification:UpdatePositions()
+            --
+            return Notification
+        end
+        --
+        function Library:Init()
+            Library.UI.Initialized = true
+            --
+            Library:CreateWatermark()
+            --
+            local viewportConnection
+            local function watchCamera()
+                Camera = Workspace.CurrentCamera or Camera
+                if not Camera then return end
+                if viewportConnection then viewportConnection:Disconnect() end
+                local function updateViewport()
+                    Viewport = Camera.ViewportSize
+                    Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
+                end
+                viewportConnection = Library:Connection(Camera:GetPropertyChangedSignal("ViewportSize"), updateViewport, "viewport size")
+                updateViewport()
+            end
+            Library:Connection(Workspace:GetPropertyChangedSignal("CurrentCamera"), watchCamera, "camera change")
+            watchCamera()
+        end
+        --
+        function Library:Unload()
+            if Client.Character and Client.Character:FindFirstChildOfClass("Humanoid") and Workspace.CurrentCamera then
+                Workspace.CurrentCamera.CameraSubject = Client.Character:FindFirstChildOfClass("Humanoid")
+            end
+            --
+            for Index, Value in Library.Connections do
+                Value:Disconnect()
+            end
+            --
+            for _, Objects in Library.Objects do
+                Objects[1]:Destroy()
+            end
+            --
+            MainUI:Destroy()
+        end
+        --
+        function Library:Disable()
+            for Index, Value in Library.Flags do
+                if Value.Set then
+                    Value:Set(false)
+                end
+            end
+        end
+        --
+        return setmetatable(Window, Library)
+    end
+end
+--
+-- Standalone integration: this file does not load either supplied script remotely.
+do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Building OverTonight interface...", 0.35) end end
+local Window
+-- The legacy core remains as a compatibility host for HUDs and cleanup, but
+-- the visible menu and controls use the supplied OverTonight UI.
+do
+    local legacyWindow = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})
+    Library.UI.MainUI.Visible = false
+    local native = (function()
+--[[ OverTonight UI library v2 (Roblox Luau, LocalScript in StarterPlayerScripts)
+     UI only: windows, tabs, groups, toggles, sliders, dropdowns, color pickers,
+     keybind labels, notifications, tooltips, themes and config save/load.
+     Demo menu at the bottom. ]]
+
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Lib = {
+	Flags = {}, _set = {}, _binds = {}, _conns = {},
+	Themes = {},
+	Order = {"OverTonight", "Magenta Pulse", "Descendant", "Neon Violet", "Frost", "Crimson", "Emerald"},
+	Fonts = {"SourceSans", "Gotham", "Ubuntu", "Code", "Arial"},
+	_lines = {}, _logoGlows = {}, _winGlow = {},
+	GlowOn = false, GlowStrength = 1, Animated = false,
+	_search = {}, _keys = {}, _places = {}, _lists = {}, Compact = false, RecentColors = {},
+	Sounds = false, SoundVolume = 0.5, EscClose = false, LockPos = false, BlurOn = false,
+	PanicKey = "Delete", PanicUnload = false,
+	WMOpts = {Name = true, FPS = true, Ping = true, Memory = true, Time = false, User = false}, WMCompact = false,
+	Snaps = {"Top left", "Top center", "Top right", "Bottom left", "Bottom right"},
+	-- UI sound ids (built-in client sounds; swap for your own rbxassetid:// if any are silent)
+	SoundIds = {click = "rbxassetid://106078008876629", toggle = "rbxassetid://106078008876629", notify = "rbxasset://sounds/electronicpingshort.wav"},
+}
+
+---------------------------------------------------------------- helpers
+local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+local WHITE, BLACK = C(255, 255, 255), C(0, 0, 0)
+local function shade(c, d)
+	return Color3.fromRGB(math.clamp(c.R * 255 + d, 0, 255), math.clamp(c.G * 255 + d, 0, 255), math.clamp(c.B * 255 + d, 0, 255))
+end
+local function new(cls, props, kids)
+	local i = Instance.new(cls)
+	for k, v in pairs(props or {}) do if k ~= "Parent" then i[k] = v end end
+	for _, k in ipairs(kids or {}) do k.Parent = i end
+	if props and props.Parent then i.Parent = props.Parent end
+	return i
+end
+local function tw(o, t, p)
+	if Lib.Animated == false and t < 1 then
+		for key, value in pairs(p) do o[key] = value end
+		return
+	end
+	local x = TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), p)
+	x:Play()
+	return x
+end
+local function T() return Lib.T end
+local function bind(fn) table.insert(Lib._binds, fn) fn() end
+local function toColor(c) if type(c) == "string" then return Color3.fromHex(c) end return c end
+
+---------------------------------------------------------------- themes (5 presets)
+Lib.Themes["Descendant"] = {Accent = C(247, 154, 58), Base = C(27, 28, 32), Text = C(207, 207, 211), Dim = C(139, 140, 146), Line = C(52, 54, 60), Radius = 0, Font = "SourceSans"}
+Lib.Themes["Neon Violet"] = {Accent = C(168, 85, 247), Base = C(24, 20, 34), Text = C(220, 214, 236), Dim = C(144, 136, 168), Line = C(54, 46, 80), Radius = 4, Font = "Gotham"}
+Lib.Themes["Frost"] = {Accent = C(76, 201, 240), Base = C(22, 28, 36), Text = C(214, 226, 236), Dim = C(130, 146, 162), Line = C(44, 56, 72), Radius = 6, Font = "Ubuntu"}
+Lib.Themes["Crimson"] = {Accent = C(255, 59, 79), Base = C(20, 18, 19), Text = C(224, 214, 214), Dim = C(150, 130, 132), Line = C(58, 40, 44), Radius = 0, Font = "Code"}
+Lib.Themes["Emerald"] = {Accent = C(61, 220, 132), Base = C(20, 28, 25), Text = C(212, 228, 220), Dim = C(128, 152, 140), Line = C(40, 62, 52), Radius = 3, Font = "SourceSans"}
+
+Lib.Themes["OverTonight"] = {Accent = C(155, 69, 255), A2 = C(97, 17, 171), A3 = C(199, 110, 247), Base = C(20, 14, 30), Text = C(226, 214, 240), Dim = C(150, 134, 172), Line = C(50, 38, 74), Radius = 5, Font = "Gotham"}
+Lib.Themes["Magenta Pulse"] = {Accent = C(230, 50, 95), A2 = C(143, 31, 126), A3 = C(255, 90, 134), Base = C(26, 18, 32), Text = C(230, 214, 232), Dim = C(156, 134, 160), Line = C(62, 40, 70), Radius = 5, Font = "Gotham"}
+
+local function derive(t)
+	t.Accent2 = t.A2 or shade(t.Accent, -50)
+	t.Accent3 = t.A3 or shade(t.Accent, 40)
+	t.Line2 = shade(t.Line, 22)
+	t.Logo = t.Logo or Lib.LogoImage     -- every preset can override Logo / Cursor with its own asset
+	t.Cursor = t.Cursor or Lib.CursorImage
+end
+function Lib:_apply() for _, f in ipairs(self._binds) do pcall(f) end end
+function Lib:SetTheme(name)
+	local t = {}
+	for k, v in pairs(self.Themes[name]) do t[k] = v end
+	t.Name = name
+	derive(t)
+	self.T = t
+	if self.Rainbow and self._rbSnap then self:_rbSnap() end
+	self:_apply()
+end
+function Lib:SetAccent(c)
+	self.T.Accent = c self.T.A2 = nil self.T.A3 = nil derive(self.T)
+	if self.Rainbow and self._rbSnap then self:_rbSnap() end
+	self:_apply()
+end
+function Lib:SetRadius(n) self.T.Radius = n self:_apply() end
+function Lib:SetFont(f) self.T.Font = f self:_apply() end
+
+---------------------------------------------------------------- theme editor: per-colour edit, rainbow accent, text import/export
+-- keys: Accent, A2 (accent dark), A3 (accent light), Base, Text, Dim, Line
+function Lib:SetThemeColor(key, c)
+	c = toColor(c)
+	if key == "Accent" then self:SetAccent(c) return end
+	self.T[key] = c
+	derive(self.T)
+	self:_apply()
+end
+function Lib:ThemeColor(key)
+	local t = self.T
+	return key == "A2" and t.Accent2 or key == "A3" and t.Accent3 or t[key]
+end
+local THEME_KEYS = {"Accent", "A2", "A3", "Base", "Text", "Dim", "Line"}
+function Lib:ExportTheme()
+	local p = {"OT1"}
+	for _, k in ipairs(THEME_KEYS) do table.insert(p, k .. "=" .. self:ThemeColor(k):ToHex()) end
+	table.insert(p, "Radius=" .. self.T.Radius)
+	table.insert(p, "Font=" .. self.T.Font)
+	return table.concat(p, ";")
+end
+function Lib:ImportTheme(str)
+	str = tostring(str or ""):gsub("%s", "")
+	local parts = str:split(";")
+	if parts[1] ~= "OT1" then return false end
+	local vals = {}
+	for i = 2, #parts do
+		local k, v = parts[i]:match("^(%w+)=(%w+)$")
+		if k then vals[k] = v end
+	end
+	local t = table.clone(self.T)
+	local found = 0
+	for _, k in ipairs(THEME_KEYS) do
+		if vals[k] and vals[k]:match("^%x%x%x%x%x%x$") then t[k] = Color3.fromHex(vals[k]) found = found + 1 end
+	end
+	if found == 0 then return false end
+	if tonumber(vals.Radius) then t.Radius = math.clamp(math.floor(tonumber(vals.Radius)), 0, 12) end
+	if vals.Font and table.find(self.Fonts, vals.Font) then t.Font = vals.Font end
+	t.Name = "Custom"
+	derive(t)
+	self.T = t
+	if self.Rainbow and self._rbSnap then self:_rbSnap() end
+	self:_apply()
+	return true
+end
+
+-- rainbow accent: cycles the hue of the accent (keeps its saturation/brightness); dark/light accents follow.
+-- Repaints at ~15 fps because every themed element is re-applied on each step.
+Lib.RainbowSpeed = 0.1
+function Lib:_rbSnap()
+	local t = self.T
+	self._rb = {t.Accent, t.A2, t.A3}
+	local h, s, v = t.Accent:ToHSV()
+	self._rbH, self._rbS, self._rbV = h, math.max(s, 0.45), math.max(v, 0.7)
+end
+function Lib:SetRainbow(on)
+	on = on and true or false
+	if on == (self.Rainbow or false) then return end
+	if on then
+		self:_rbSnap()
+		self._rbAcc = 0
+		self.Rainbow = true
+		if not self._rbConn then
+			self._rbConn = RunService.Heartbeat:Connect(function(dt)
+				if not self.Rainbow or not self.T then return end
+				self._rbH = (self._rbH + dt * self.RainbowSpeed) % 1
+				self._rbAcc = self._rbAcc + dt
+				if self._rbAcc < 1 / 15 then return end
+				self._rbAcc = 0
+				self.T.A2, self.T.A3 = nil, nil
+				self.T.Accent = Color3.fromHSV(self._rbH, self._rbS, self._rbV)
+				derive(self.T)
+				self:_apply()
+			end)
+			table.insert(self._conns, self._rbConn)
+		end
+	else
+		self.Rainbow = false
+		local r = self._rb
+		if r then self.T.Accent, self.T.A2, self.T.A3 = r[1], r[2], r[3] derive(self.T) self:_apply() end
+	end
+end
+
+---------------------------------------------------------------- themed building blocks
+local KIND = {win = {12, -8}, panel = {3, -6}, group = {8, -3}, inset = {-14, -3}, btn = {16, 0}}
+local function flat(kind) return shade(T().Base, (KIND[kind][1] + KIND[kind][2]) / 2) end
+local function skin(inst, kind)
+	-- FIX: a UIGradient also tints the element's own text, which made buttons/textboxes/tabs unreadable.
+	-- Text elements therefore get a flat themed colour; plain frames keep the gradient.
+	if inst:IsA("TextButton") or inst:IsA("TextBox") or inst:IsA("TextLabel") then
+		bind(function() inst.BackgroundColor3 = flat(kind) end)
+		return
+	end
+	inst.BackgroundColor3 = WHITE
+	local g = new("UIGradient", {Rotation = 90, Parent = inst})
+	bind(function()
+		local k = KIND[kind]
+		g.Color = ColorSequence.new(shade(T().Base, k[1]), shade(T().Base, k[2]))
+	end)
+end
+local function stroke(inst, key)
+	local s = new("UIStroke", {Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = inst})
+	bind(function() s.Color = T()[key or "Line"] end)
+	return s
+end
+local function corner(inst, div)
+	local c = new("UICorner", {Parent = inst})
+	bind(function() c.CornerRadius = UDim.new(0, math.floor(T().Radius / (div or 1))) end)
+end
+local function style(inst, key)
+	bind(function()
+		inst.Font = Enum.Font[T().Font]
+		inst.TextColor3 = T()[key or "Text"]
+	end)
+end
+local function label(props, key)
+	props.BackgroundTransparency = 1
+	props.TextSize = props.TextSize or 13
+	local l = new("TextLabel", props)
+	style(l, key)
+	return l
+end
+local function accentLine(parent, h)
+	local f = new("Frame", {Size = UDim2.new(1, 0, 0, h), BorderSizePixel = 0, BackgroundColor3 = WHITE, Parent = parent})
+	local g = new("UIGradient", {Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.1), NumberSequenceKeypoint.new(1, 1)}), Parent = f})
+	bind(function() g.Color = ColorSequence.new(T().Accent, T().Accent2) end)
+	table.insert(Lib._lines, g) -- swept by Lib:_fx()
+	return f
+end
+local function drag(frame, fn)
+	frame.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			fn(i.Position)
+			local mv, en
+			mv = UIS.InputChanged:Connect(function(m)
+				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then fn(m.Position) end
+			end)
+			en = UIS.InputEnded:Connect(function(e)
+				if e.UserInputType == i.UserInputType then mv:Disconnect() en:Disconnect() end
+			end)
+		end
+	end)
+end
+
+---------------------------------------------------------------- logo
+-- Set Lib.LogoImage = "rbxassetid://<your uploaded logo>" to use your own image instead of the drawn one.
+Lib.LogoImage = "rbxassetid://125798259157903" -- set to "" for the drawn fallback logo
+-- visible logo inside the (square, padded) asset: center x/y and width as fractions of the image
+Lib.LogoCrop = {cx = 0.5, cy = 0.5, w = 1} -- 1 = show the whole image. For a padded asset use e.g. w = 0.52
+function Lib:SetLogo(id) -- Lib:SetLogo(123456) or "rbxassetid://123456"; applies live everywhere
+	id = tostring(id) if not id:find("rbxassetid") then id = "rbxassetid://" .. id end
+	Lib.LogoImage = id self.T.Logo = id self:_apply()
+end
+function Lib.Logo(parent, size, pos)
+	local outer = new("Frame", {Size = UDim2.fromOffset(size, size), Position = pos, BackgroundTransparency = 1, Parent = parent})
+	local glows = {} -- soft pulsing halo behind the logo (driven by Lib:_fx)
+	for _, m in ipairs({1.7, 1.4, 1.15}) do
+		local g = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(m, m), BackgroundTransparency = 1, BorderSizePixel = 0, Parent = outer})
+		new("UICorner", {CornerRadius = UDim.new(1, 0), Parent = g})
+		bind(function() g.BackgroundColor3 = T().Accent end)
+		table.insert(glows, g)
+	end
+	local holder = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = outer})
+	local us = new("UIScale", {Parent = holder})
+	table.insert(Lib._logoGlows, {o = outer, f = glows, s = us})
+	-- drawn fallback logo (shown if the asset is blank or fails to load)
+	local fb = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder})
+	local pink, purple = C(238, 53, 98), C(140, 31, 125)
+	local function grad(inst, rot) new("UIGradient", {Rotation = rot, Color = ColorSequence.new(pink, purple), Parent = inst}) end
+	local ring = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(.74, .74), BackgroundTransparency = 1, BorderSizePixel = 0, Parent = fb})
+	new("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ring})
+	grad(new("UIStroke", {Thickness = math.max(2, size * 0.12), Color = WHITE, Parent = ring}), 135)
+	local function bar(h, rot, cx, cy)
+		local b = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(cx, cy), Size = UDim2.fromScale(.13, h), Rotation = rot, BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = fb})
+		grad(b, 135)
+	end
+	bar(.46, 36, .5, .5)
+	bar(.56, -36, .54, .53)
+	local slit = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.64, .82), Size = UDim2.fromScale(.035, .2), Rotation = -22, BorderSizePixel = 0, Parent = fb})
+	bind(function() slit.BackgroundColor3 = shade(T().Base, 10) end)
+	if (T().Logo or Lib.LogoImage) ~= "" then
+		local c = Lib.LogoCrop
+		local img = new("ImageLabel", {AnchorPoint = Vector2.new(c.cx, c.cy), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1 / c.w, 1 / c.w),
+			BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 2, Parent = holder})
+		holder.ClipsDescendants = c.w < 0.99
+		bind(function() img.Image = T().Logo or Lib.LogoImage end)
+		task.spawn(function()
+			local t0 = os.clock()
+			while not img.IsLoaded and os.clock() - t0 < 6 do task.wait(0.1) end
+			if img.IsLoaded then fb.Visible = false else img.Visible = false end
+		end)
+	end
+	return outer
+end
+
+-- central effects loop: window glow, logo glow/pulse, sweeping accent lines
+function Lib:_fx()
+	if self._fxOn then return end
+	self._fxOn = true
+	local t0, k = os.clock(), 0
+	table.insert(self._conns, RunService.Heartbeat:Connect(function(dt)
+		if self._menuOpen == false then return end
+		if self.Animated == false and self.GlowOn == false then
+			if not self._fxCleared then
+				for _, f in ipairs(self._winGlow) do f.BackgroundTransparency = 1 end
+				for _, e in ipairs(self._logoGlows) do
+					for _, f in ipairs(e.f) do f.BackgroundTransparency = 1 end
+					e.s.Scale = 1
+				end
+				for _, g in ipairs(self._lines) do g.Offset = Vector2.new(0, 0) end
+				self._fxCleared = true
+			end
+			return
+		end
+		self._fxCleared = false
+		local t = os.clock() - t0
+		local anim, glowOn = self.Animated ~= false, self.GlowOn ~= false
+		local str = self.GlowStrength or 1
+		local pulse = anim and (0.78 + 0.22 * math.sin(t * 2.2)) or 1
+		k = k + (((glowOn and self._menuOpen ~= false) and 1 or 0) - k) * math.min(1, dt * 10)
+		local tr = math.clamp(1 - 0.075 * k * pulse * str, 0, 1)
+		for _, f in ipairs(self._winGlow) do f.BackgroundTransparency = tr end
+		local off = anim and math.sin(t * 1.2) * 0.3 or 0
+		for i = #self._lines, 1, -1 do
+			local g = self._lines[i]
+			if g:IsDescendantOf(game) then g.Offset = Vector2.new(off, 0) else table.remove(self._lines, i) end
+		end
+		local ltr = glowOn and math.clamp(1 - 0.1 * pulse * str, 0, 1) or 1
+		local sc = anim and 1 + 0.035 * math.sin(t * 2.2) or 1
+		for i = #self._logoGlows, 1, -1 do
+			local e = self._logoGlows[i]
+			if e.o:IsDescendantOf(game) then
+				for _, f in ipairs(e.f) do f.BackgroundTransparency = ltr end
+				e.s.Scale = sc
+			else table.remove(self._logoGlows, i) end
+		end
+	end))
+end
+
+---------------------------------------------------------------- popups, tooltips, notifications
+function Lib:_popup(anchor, size, build, onClose)
+	local catch = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 50, Parent = self.Overlay})
+	local x, y = anchor.AbsolutePosition.X, anchor.AbsolutePosition.Y + anchor.AbsoluteSize.Y + 2
+	local camera = workspace.CurrentCamera
+	if camera then
+		local view = camera.ViewportSize
+		x = math.clamp(x, 0, math.max(0, view.X - size.X.Offset))
+		if y + size.Y.Offset > view.Y then y = math.max(0, anchor.AbsolutePosition.Y - size.Y.Offset - 2) end
+	end
+	local p = new("Frame", {
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(size.X.Offset, 0), ClipsDescendants = true, BorderSizePixel = 0, ZIndex = 51, Parent = self.Overlay})
+	skin(p, "inset") stroke(p, "Accent2") corner(p)
+	tw(p, 0.18, {Size = size})
+	local closed = false
+	local function close()
+		if closed then return end
+		closed = true
+		if onClose then pcall(onClose) end
+		tw(p, 0.12, {Size = UDim2.fromOffset(size.X.Offset, 0)})
+		task.delay(0.13, function() catch:Destroy() p:Destroy() end)
+	end
+	catch.MouseButton1Click:Connect(close)
+	build(p, close)
+end
+
+function Lib:Notify(title, text, dur, kind)
+	if self.Muted then return end
+	self:Sound("notify")
+	dur = dur or 3.5
+	local box = new("Frame", {Size = UDim2.fromOffset(240, 54), BackgroundTransparency = 1, Parent = self.Notes})
+	local n = new("Frame", {Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(260, 0), BorderSizePixel = 0, Parent = box})
+	skin(n, "win") stroke(n, "Line2") corner(n)
+	local bar = new("Frame", {Size = UDim2.fromOffset(3, 54), BorderSizePixel = 0, Parent = n})
+	bind(function() bar.BackgroundColor3 = kind == "ok" and C(61, 220, 132) or kind == "err" and C(255, 77, 94) or T().Accent end)
+	Lib.Logo(n, 28, UDim2.fromOffset(6, 13))
+	label({Text = title, Font = Enum.Font.GothamBold, Position = UDim2.fromOffset(40, 6), Size = UDim2.new(1, -44, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, Parent = n}, "Text")
+	label({Text = text or "", Position = UDim2.fromOffset(40, 24), Size = UDim2.new(1, -44, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, Parent = n}, "Dim")
+	local prog = new("Frame", {Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 2), BorderSizePixel = 0, Parent = n})
+	bind(function() prog.BackgroundColor3 = T().Accent3 end)
+	tw(n, 0.3, {Position = UDim2.fromOffset(0, 0)})
+	tw(prog, dur, {Size = UDim2.new(0, 0, 0, 2)})
+	task.delay(dur, function()
+		tw(n, 0.25, {Position = UDim2.fromOffset(260, 0)})
+		task.delay(0.3, function() box:Destroy() end)
+	end)
+end
+
+local function tip(gui, text)
+	if not text then return end
+	local tg = Lib.Tip
+	gui.MouseEnter:Connect(function() tg.Text = " " .. text .. " " tg.Visible = true end)
+	gui.MouseLeave:Connect(function() tg.Visible = false end)
+end
+
+---------------------------------------------------------------- configs
+-- Storage adapter. Default: files via writefile/readfile when the environment provides them,
+-- otherwise in-memory. Replace Lib.Storage with your own table (list/read/write/delete/getAuto/setAuto)
+-- to use DataStores, a remote, etc.
+Lib.Folder = "OverTonight/configs"
+local function defaultStorage()
+	local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+		and type(listfiles) == "function" and type(makefolder) == "function" and type(isfolder) == "function"
+	local S = {Kind = hasFS and "files" or "memory"}
+	if hasFS then
+		pcall(function()
+			if not isfolder("OverTonight") then makefolder("OverTonight") end
+			if not isfolder(Lib.Folder) then makefolder(Lib.Folder) end
+		end)
+		local function path(n) return Lib.Folder .. "/" .. n .. ".json" end
+		function S.list()
+			local out = {}
+			for _, f in ipairs(listfiles(Lib.Folder)) do
+				local n = tostring(f):match("([^/\\]+)%.json$")
+				if n then table.insert(out, n) end
+			end
+			return out
+		end
+		function S.read(n) if isfile(path(n)) then return readfile(path(n)) end end
+		function S.write(n, j) writefile(path(n), j) end
+		function S.delete(n) if type(delfile) == "function" and isfile(path(n)) then delfile(path(n)) end end
+		function S.getAuto() local p = "OverTonight/autoload.txt" if isfile(p) then return readfile(p) end return "" end
+		function S.setAuto(n) writefile("OverTonight/autoload.txt", n) end
+	else
+		local mem, auto = {}, ""
+		function S.list() local o = {} for k in pairs(mem) do table.insert(o, k) end return o end
+		function S.read(n) return mem[n] end
+		function S.write(n, j) mem[n] = j end
+		function S.delete(n) mem[n] = nil end
+		function S.getAuto() return auto end
+		function S.setAuto(n) auto = n end
+	end
+	return S
+end
+Lib.Storage = defaultStorage()
+
+local function safe(f, ...) local ok, r = pcall(f, ...) if ok then return r end end
+local function clean(n)
+	n = n:gsub("[^%w _%-]", "")
+	n = n:gsub("^%s+", ""):gsub("%s+$", "")
+	return n
+end
+local function enc(v) return HttpService:JSONEncode({v}):sub(2, -2) end
+
+-- deterministic JSON (sorted keys) so "unsaved changes" detection is reliable
+function Lib:SaveConfig()
+	local keys, parts = {}, {}
+	for k in pairs(self.Flags) do table.insert(keys, k) end
+	table.sort(keys)
+	for _, k in ipairs(keys) do table.insert(parts, enc(k) .. ":" .. enc(self.Flags[k])) end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+function Lib:LoadConfig(json, quiet)
+	local ok, t = pcall(HttpService.JSONDecode, HttpService, json)
+	if not ok or type(t) ~= "table" then self:Notify("Config", "Invalid JSON", nil, "err") return false end
+	local keys = {}
+	for k in pairs(t) do table.insert(keys, k) end
+	table.sort(keys, function(a, b) -- theme preset first so accent/radius/font overrides win
+		if a == "theme.preset" then return true end
+		if b == "theme.preset" then return false end
+		return a < b
+	end)
+	for _, k in ipairs(keys) do if self._set[k] then pcall(self._set[k], t[k]) end end
+	if not quiet then self:Notify("Config", "Config loaded") end
+	return true
+end
+function Lib:ListConfigs() local l = safe(self.Storage.list) or {} table.sort(l) return l end
+function Lib:GetAutoload() return safe(self.Storage.getAuto) or "" end
+function Lib:SetAutoload(n)
+	safe(self.Storage.setAuto, n or "")
+	self:Notify("Autoload", (n and n ~= "") and ("Set to " .. n) or "Cleared")
+end
+function Lib:SaveConfigAs(name, quiet)
+	name = clean(name or "")
+	if name == "" then self:Notify("Config", "Enter a config name", nil, "err") return false end
+	if not pcall(self.Storage.write, name, self:SaveConfig()) then self:Notify("Config", "Could not save", nil, "err") return false end
+	self.Current, self._lastJson = name, self:SaveConfig()
+	if not quiet then self:Notify("Config", "Saved " .. name, nil, "ok") end
+	return true
+end
+function Lib:LoadConfigNamed(name, quiet)
+	local j = safe(self.Storage.read, name)
+	if not j or not self:LoadConfig(j, true) then return false end
+	self.Current, self._lastJson = name, self:SaveConfig()
+	if not quiet then self:Notify("Config", "Loaded " .. name) end
+	return true
+end
+function Lib:DeleteConfig(name)
+	safe(self.Storage.delete, name)
+	if self.Current == name then self.Current = nil end
+	if self:GetAutoload() == name then safe(self.Storage.setAuto, "") end
+	self:Notify("Config", "Deleted " .. name)
+end
+function Lib:IsDirty() return self.Current ~= nil and self:SaveConfig() ~= self._lastJson end
+function Lib:CaptureDefaults() self.Defaults = self:SaveConfig() end
+function Lib:ResetDefaults() if self.Defaults then self:LoadConfig(self.Defaults, true) self:Notify("Settings", "Reset to defaults") end end
+function Lib:AutoLoad()
+	local n = self:GetAutoload()
+	if n ~= "" and self:LoadConfigNamed(n, true) then self:Notify("Autoload", "Loaded " .. n) end
+end
+function Lib:SetMenuKey(name)
+	local ok, k = pcall(function() return Enum.KeyCode[name] end)
+	if ok and k then self.MenuKey = k end
+end
+
+---------------------------------------------------------------- keybind + color helpers
+Lib.Modes = {"Toggle", "Hold", "Always"}
+-- ctx: {name, obj (a Toggle to drive), hidden (not in the list / no key logic), noMode}
+-- Left-click = rebind, right-click = cycle mode (Toggle / Hold / Always).
+function Lib._keybind(parent, default, flag, cb, ctx)
+	ctx = ctx or {}
+	local cur, mode = default, "Toggle"
+	local k = new("TextButton", {AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), BackgroundTransparency = 1, Text = "", TextSize = 12, Parent = parent})
+	local function show()
+		k.Text = "[" .. ((cur and cur ~= "") and cur or "none") .. (mode ~= "Toggle" and (" | " .. mode:lower()) or "") .. "]"
+	end
+	style(k, "Dim") show()
+	local entry
+	if not ctx.hidden then
+		entry = {name = ctx.name or flag or "Keybind", obj = ctx.obj, state = false, key = function() return cur end, mode = function() return mode end}
+		table.insert(Lib._keys, entry)
+	end
+	local function setMode(m)
+		mode = m show()
+		if flag then Lib.Flags[flag .. "_mode"] = m end
+		if entry then
+			entry.state = (m == "Always")
+			if entry.obj and m == "Always" then entry.obj:Set(true) end
+		end
+	end
+	if flag then
+		Lib.Flags[flag] = cur
+		Lib._set[flag] = function(v) cur = v show() if cb then cb(v) end end
+		if not ctx.hidden and not ctx.noMode then Lib.Flags[flag .. "_mode"] = mode Lib._set[flag .. "_mode"] = setMode end
+	end
+	k.MouseButton1Click:Connect(function()
+		k.Text = "[...]" k.TextColor3 = T().Accent
+		Lib._binding = true
+		local c
+		c = UIS.InputBegan:Connect(function(i)
+			local n
+			if i.UserInputType == Enum.UserInputType.Keyboard then
+				n = (i.KeyCode == Enum.KeyCode.Escape) and "" or i.KeyCode.Name
+			elseif i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
+			elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
+			elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
+			if n == nil then return end
+			c:Disconnect()
+			cur = n show() k.TextColor3 = T().Dim
+			if flag then Lib.Flags[flag] = n end
+			if cb then cb(n) end
+			task.defer(function() Lib._binding = false end)
+		end)
+	end)
+	k.MouseButton2Click:Connect(function()
+		if ctx.hidden or ctx.noMode then return end
+		setMode(Lib.Modes[(table.find(Lib.Modes, mode) or 1) % #Lib.Modes + 1])
+	end)
+	tip(k, (ctx.hidden or ctx.noMode) and "Click to rebind" or "Click: rebind | Right-click: mode")
+end
+
+local function pushRecent(c)
+	local hex = c:ToHex()
+	for i = #Lib.RecentColors, 1, -1 do if Lib.RecentColors[i] == hex then table.remove(Lib.RecentColors, i) end end
+	table.insert(Lib.RecentColors, 1, hex)
+	while #Lib.RecentColors > 8 do table.remove(Lib.RecentColors) end
+end
+
+-- colour swatch + popup: SV square, hue bar, optional alpha bar, hex input, recent colours
+function Lib._color(parent, default, flag, cb, useAlpha)
+	default = toColor(default)
+	local obj = {Value = default, Alpha = 1}
+	local sw = new("TextButton", {Size = UDim2.fromOffset(18, 10), Text = "", AutoButtonColor = false, BackgroundColor3 = default, BorderSizePixel = 0, Parent = parent})
+	stroke(sw, "Line2") corner(sw, 3)
+	local h, s, v = default:ToHSV()
+	local function apply(silent)
+		sw.BackgroundColor3 = obj.Value
+		sw.BackgroundTransparency = 1 - math.max(obj.Alpha, 0.15)
+		if flag then
+			Lib.Flags[flag] = obj.Value:ToHex()
+			if useAlpha then Lib.Flags[flag .. "_a"] = obj.Alpha end
+		end
+		if cb and not silent then cb(obj.Value, obj.Alpha) end
+	end
+	function obj:Set(c, silent, a)
+		c = toColor(c) h, s, v = c:ToHSV() obj.Value = c
+		if a then obj.Alpha = a end
+		apply(silent)
+	end
+	if flag then
+		Lib.Flags[flag] = default:ToHex()
+		Lib._set[flag] = function(x) obj:Set(x) end
+		if useAlpha then
+			Lib.Flags[flag .. "_a"] = 1
+			Lib._set[flag .. "_a"] = function(a) obj:Set(obj.Value, false, a) end
+		end
+	end
+	sw.MouseButton1Click:Connect(function()
+		local startHex = obj.Value:ToHex()
+		Lib:_popup(sw, UDim2.fromOffset(164, useAlpha and 194 or 178), function(p)
+			local ui
+			local function commit() obj.Value = Color3.fromHSV(h, s, v) apply() ui() end
+			local sv = new("Frame", {Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(122, 108), BackgroundColor3 = Color3.fromHSV(h, 1, 1), BorderSizePixel = 0, Parent = p})
+			local w = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = sv})
+			new("UIGradient", {Transparency = NumberSequence.new(0, 1), Parent = w})
+			local bk = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BorderSizePixel = 0, Parent = sv})
+			new("UIGradient", {Rotation = 90, Transparency = NumberSequence.new(1, 0), Parent = bk})
+			local dot = new("Frame", {Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(.5, .5), BackgroundTransparency = 1, Parent = sv})
+			new("UIStroke", {Color = WHITE, Parent = dot}) new("UICorner", {CornerRadius = UDim.new(1, 0), Parent = dot})
+			local hue = new("Frame", {Position = UDim2.fromOffset(138, 8), Size = UDim2.fromOffset(16, 108), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = p})
+			local kp = {}
+			for i = 0, 6 do table.insert(kp, ColorSequenceKeypoint.new(i / 6, Color3.fromHSV(i / 6, 1, 1))) end
+			new("UIGradient", {Rotation = 90, Color = ColorSequence.new(kp), Parent = hue})
+			local hm = new("Frame", {Size = UDim2.new(1, 4, 0, 2), AnchorPoint = Vector2.new(.5, .5), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = hue})
+			local y, afill, am = 124, nil, nil
+			if useAlpha then
+				local ab = new("Frame", {Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(146, 10), BackgroundColor3 = C(34, 34, 40), BorderSizePixel = 0, Parent = p})
+				afill = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = obj.Value, BorderSizePixel = 0, Parent = ab})
+				new("UIGradient", {Transparency = NumberSequence.new(1, 0), Parent = afill})
+				am = new("Frame", {Size = UDim2.new(0, 2, 1, 4), AnchorPoint = Vector2.new(.5, .5), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = ab})
+				drag(ab, function(pos) obj.Alpha = math.clamp((pos.X - ab.AbsolutePosition.X) / ab.AbsoluteSize.X, 0, 1) commit() end)
+				y = y + 16
+			end
+			local hx = new("TextBox", {Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(92, 20), Text = "", PlaceholderText = "#RRGGBB", ClearTextOnFocus = false, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, BorderSizePixel = 0, Parent = p})
+			new("UIPadding", {PaddingLeft = UDim.new(0, 6), Parent = hx})
+			skin(hx, "inset") corner(hx, 2) style(hx, "Text") stroke(hx)
+			local pv = new("Frame", {Position = UDim2.fromOffset(104, y), Size = UDim2.fromOffset(50, 20), BackgroundColor3 = obj.Value, BorderSizePixel = 0, Parent = p})
+			stroke(pv, "Line2") corner(pv, 2)
+			y = y + 26
+			for i, hex in ipairs(Lib.RecentColors) do -- recent colours: click to reuse
+				local rb = new("TextButton", {Position = UDim2.fromOffset(8 + (i - 1) * 18, y), Size = UDim2.fromOffset(14, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromHex(hex), BorderSizePixel = 0, Parent = p})
+				stroke(rb, "Line2") corner(rb, 2)
+				rb.MouseButton1Click:Connect(function() obj:Set(Color3.fromHex(hex)) ui() end)
+			end
+			ui = function()
+				sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+				dot.Position = UDim2.fromScale(s, 1 - v)
+				hm.Position = UDim2.fromScale(.5, h)
+				pv.BackgroundColor3 = obj.Value
+				pv.BackgroundTransparency = useAlpha and (1 - obj.Alpha) or 0
+				if afill then afill.BackgroundColor3 = obj.Value am.Position = UDim2.fromScale(obj.Alpha, .5) end
+				if not hx:IsFocused() then
+					hx.Text = "#" .. obj.Value:ToHex():upper() .. (useAlpha and string.format("%02X", math.floor(obj.Alpha * 255 + 0.5)) or "")
+				end
+			end
+			hx.FocusLost:Connect(function()
+				local t = hx.Text:gsub("#", ""):gsub("%s", "")
+				if #t == 3 and t:match("^%x+$") then t = t:gsub(".", "%0%0") end
+				if (#t == 6 or #t == 8) and t:match("^%x+$") then
+					local c = Color3.fromHex(t:sub(1, 6))
+					h, s, v = c:ToHSV()
+					if useAlpha and #t == 8 then obj.Alpha = (tonumber(t:sub(7, 8), 16) or 255) / 255 end
+					commit()
+				else ui() end
+			end)
+			drag(sv, function(pos)
+				s = math.clamp((pos.X - sv.AbsolutePosition.X) / sv.AbsoluteSize.X, 0, 1)
+				v = 1 - math.clamp((pos.Y - sv.AbsolutePosition.Y) / sv.AbsoluteSize.Y, 0, 1)
+				commit()
+			end)
+			drag(hue, function(pos)
+				h = math.clamp((pos.Y - hue.AbsolutePosition.Y) / hue.AbsoluteSize.Y, 0, 0.999)
+				commit()
+			end)
+			ui()
+		end, function() if obj.Value:ToHex() ~= startHex then pushRecent(obj.Value) end end)
+	end)
+	return obj
+end
+
+---------------------------------------------------------------- groups and controls
+-- each tab page has two scrolling columns; groups stack inside them and can be collapsed
+function Lib._column(page, col)
+	local sc = new("ScrollingFrame", {Size = UDim2.new(.5, -5, 1, 0), Position = col == 1 and UDim2.new() or UDim2.new(.5, 5, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = page})
+	bind(function() sc.ScrollBarImageColor3 = T().Accent2 end)
+	local l = new("UIListLayout", {Padding = UDim.new(0, Lib.Compact and 4 or 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = sc})
+	table.insert(Lib._lists, {l = l, n = 8, c = 4})
+	new("UIPadding", {PaddingRight = UDim.new(0, 5), Parent = sc})
+	return sc
+end
+function Lib:SetCompact(v)
+	self.Compact = v
+	for i = #self._lists, 1, -1 do
+		local e = self._lists[i]
+		if e.l.Parent then e.l.Padding = UDim.new(0, v and e.c or e.n) else table.remove(self._lists, i) end
+	end
+end
+
+function Lib._group(colFrame, title, tabRec, order0)
+	local f = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0, LayoutOrder = order0 or 0, Parent = colFrame})
+	skin(f, "group") stroke(f) corner(f)
+	accentLine(f, 2)
+	label({Text = title, Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -40, 0, 16), TextXAlignment = Enum.TextXAlignment.Left, Parent = f}, "Text")
+	local mark = label({Text = "-", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 6), Size = UDim2.fromOffset(16, 16), TextXAlignment = Enum.TextXAlignment.Right, Parent = f}, "Dim")
+	local dv = new("Frame", {Position = UDim2.fromOffset(10, 25), Size = UDim2.new(1, -20, 0, 1), BorderSizePixel = 0, BackgroundColor3 = WHITE, Parent = f})
+	local dg = new("UIGradient", {Transparency = NumberSequence.new(0, 1), Parent = dv})
+	bind(function() dg.Color = ColorSequence.new(T().Line2, T().Line2) end)
+	local clip = new("Frame", {Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ClipsDescendants = true, Parent = f})
+	local sc = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = clip})
+	local ll = new("UIListLayout", {Padding = UDim.new(0, Lib.Compact and 1 or 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = sc})
+	table.insert(Lib._lists, {l = ll, n = 5, c = 1})
+	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 8), Parent = sc})
+
+	-- collapse: click the header
+	local collapsed = false
+	local key = "collapse/" .. (tabRec and tabRec.btn.Text or "") .. "/" .. title
+	local function setCollapsed(v, instant)
+		if v == collapsed then return end
+		collapsed = v
+		mark.Text = v and "+" or "-"
+		Lib.Flags[key] = v
+		local full = sc.AbsoluteSize.Y / ((Lib._uiScale and Lib._uiScale.Scale) or 1)
+		clip.AutomaticSize = Enum.AutomaticSize.None
+		if instant then
+			clip.Size = UDim2.new(1, 0, 0, v and 0 or 0)
+			if not v then clip.AutomaticSize = Enum.AutomaticSize.Y end
+		elseif v then
+			clip.Size = UDim2.new(1, 0, 0, full)
+			tw(clip, 0.18, {Size = UDim2.new(1, 0, 0, 0)})
+		else
+			clip.Size = UDim2.new(1, 0, 0, 0)
+			tw(clip, 0.18, {Size = UDim2.new(1, 0, 0, full)})
+			task.delay(0.2, function()
+				if not collapsed then clip.AutomaticSize = Enum.AutomaticSize.Y clip.Size = UDim2.new(1, 0, 0, 0) end
+			end)
+		end
+	end
+	Lib.Flags[key] = false
+	Lib._set[key] = function(v) setCollapsed(v and true or false, true) end
+	local hb = new("TextButton", {Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Text = "", ZIndex = 3, Parent = f})
+	hb.MouseButton1Click:Connect(function() setCollapsed(not collapsed) end)
+	hb.MouseEnter:Connect(function() tw(mark, 0.12, {TextColor3 = T().Accent3}) end)
+	hb.MouseLeave:Connect(function() tw(mark, 0.12, {TextColor3 = T().Dim}) end)
+
+	local G, order = {Collapse = function(_, v) setCollapsed(v and true or false) end}, 0
+	local function reg(r, text) table.insert(Lib._search, {r = r, own = tostring(text or ""):lower(), tab = tabRec}) end
+	local function af(text, o) -- every control gets a flag automatically so configs save everything
+		if not o.Flag and not o.NoFlag then
+			local f, n = title .. "/" .. text, 2
+			while Lib.Flags[f] ~= nil do f = title .. "/" .. text .. n n = n + 1 end
+			o.Flag = f
+		end
+	end
+	local function row(h)
+		order = order + 1
+		return new("Frame", {Size = UDim2.new(1, 0, 0, h), BackgroundTransparency = 1, LayoutOrder = order, Parent = sc})
+	end
+
+	function G:Toggle(text, o)
+		o = o or {}
+		af(text, o)
+		local r = row(18)
+		reg(r, text)
+		local btn = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Parent = r})
+		local x = o.Sub and 16 or 0
+		local box = new("Frame", {Size = UDim2.fromOffset(11, 11), Position = UDim2.new(0, x, .5, -5), BorderSizePixel = 0, ClipsDescendants = true, Parent = r})
+		skin(box, "inset") corner(box, 3)
+		local fill = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(0, 0), BackgroundTransparency = 1, BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = box})
+		local fg = new("UIGradient", {Rotation = 45, Parent = fill})
+		local bs = new("UIStroke", {Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = box})
+		local lbl = label({Text = text, Position = UDim2.fromOffset(x + 17, 0), Size = UDim2.new(1, -x - 17 - ((o.Key ~= nil or o.Color) and 70 or 0), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Text")
+		local ext = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
+		new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), Parent = ext})
+		local obj = {Value = o.Value or false, _deps = {}}
+		bind(function()
+			fg.Color = ColorSequence.new(T().Accent3, T().Accent2)
+			bs.Color = obj.Value and T().Accent2 or T().Line2
+		end)
+		local function enabled() return not o.Parent or o.Parent.Value end
+		function obj:Set(v, silent)
+			obj.Value = v
+			tw(fill, 0.15, {Size = v and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 0), BackgroundTransparency = v and 0 or 1})
+			bs.Color = v and T().Accent2 or T().Line2
+			if o.Flag then Lib.Flags[o.Flag] = v end
+			if o.Callback and not silent then o.Callback(v) end
+			for _, d in ipairs(obj._deps) do d() end
+		end
+		if o.Parent then
+			table.insert(o.Parent._deps, function() tw(lbl, 0.15, {TextTransparency = enabled() and 0 or 0.6}) end)
+			lbl.TextTransparency = enabled() and 0 or 0.6
+		end
+		btn.MouseButton1Click:Connect(function() if enabled() then Lib:Sound("toggle") obj:Set(not obj.Value) end end)
+		btn.MouseEnter:Connect(function() if enabled() then tw(lbl, 0.12, {TextColor3 = T().Accent3}) end end)
+		btn.MouseLeave:Connect(function() tw(lbl, 0.12, {TextColor3 = T().Text}) end)
+		if o.Key ~= nil then Lib._keybind(ext, o.Key, o.Flag and (o.Flag .. "_key"), o.OnKey, {name = text, obj = obj}) end
+		if o.Color then obj.ColorPicker = Lib._color(ext, o.Color, o.Flag and (o.Flag .. "_color"), o.OnColor, o.ColorAlpha) end
+		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end
+		tip(btn, o.Tip)
+		obj:Set(obj.Value, true)
+		return obj
+	end
+
+	function G:Slider(text, o)
+		o = o or {}
+		af(text, o)
+		local min, max, step = o.Min or 0, o.Max or 100, o.Step or 1
+		local r = row(32)
+		reg(r, text)
+		label({Text = text, Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
+		local val = new("TextBox", {BackgroundTransparency = 1, Size = UDim2.fromOffset(64, 14), Position = UDim2.new(1, -64, 0, 0), TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ClearTextOnFocus = false, Text = "", Parent = r})
+		style(val, "Dim")
+		local track = new("Frame", {Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 10), BorderSizePixel = 0, ClipsDescendants = true, Parent = r})
+		skin(track, "inset") stroke(track) corner(track, 2)
+		local fillf = new("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = track})
+		local fg = new("UIGradient", {Parent = fillf})
+		bind(function() fg.Color = ColorSequence.new(T().Accent2, T().Accent3) end)
+		new("Frame", {Size = UDim2.fromScale(1, .5), BackgroundColor3 = WHITE, BackgroundTransparency = 0.85, BorderSizePixel = 0, Parent = fillf})
+		local obj = {Value = o.Value or min}
+		function obj:Set(v, silent)
+			v = math.clamp(math.floor(v / step + 0.5) * step, min, max)
+			obj.Value = v
+			tw(fillf, 0.08, {Size = UDim2.fromScale((v - min) / (max - min), 1)})
+			val.Text = tostring(v) .. (o.Suffix or "")
+			if o.Flag then Lib.Flags[o.Flag] = v end
+			if o.Callback and not silent then o.Callback(v) end
+		end
+		drag(track, function(pos) obj:Set(min + math.clamp((pos.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1) * (max - min)) end)
+		val.Focused:Connect(function() val.Text = tostring(obj.Value) val.TextColor3 = T().Accent end)
+		val.FocusLost:Connect(function()
+			local n = tonumber(val.Text:match("%-?%d+%.?%d*"))
+			val.TextColor3 = T().Dim
+			obj:Set(n or obj.Value)
+		end)
+		tip(val, "Click the value to type it")
+		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end
+		tip(r, o.Tip)
+		obj:Set(obj.Value, true)
+		return obj
+	end
+
+	function G:Dropdown(text, items, o)
+		o = o or {}
+		af(text, o)
+		local multi = o.Multi
+		local r = row((text ~= "" and 38 or 22))
+		reg(r, text)
+		if text ~= "" then label({Text = text, Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim") end
+		local btn = new("TextButton", {Position = UDim2.fromOffset(0, text ~= "" and 16 or 0), Size = UDim2.new(1, 0, 0, 20), Text = "", AutoButtonColor = false, BorderSizePixel = 0, Parent = r})
+		skin(btn, "inset") corner(btn, 2)
+		local bs = stroke(btn)
+		local tx = label({Position = UDim2.fromOffset(6, 0), Size = UDim2.new(1, -24, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn}, "Text")
+		for n = 0, 2 do new("Frame", {Size = UDim2.fromOffset(9, 1), Position = UDim2.new(1, -15, .5, -3 + n * 3), BackgroundColor3 = C(170, 170, 170), BorderSizePixel = 0, Parent = btn}) end
+		btn.MouseEnter:Connect(function() tw(bs, 0.12, {Color = T().Accent2}) end)
+		btn.MouseLeave:Connect(function() tw(bs, 0.12, {Color = T().Line}) end)
+		local obj = {Value = o.Value or (multi and {} or items[1])}
+		local function show() tx.Text = multi and (#obj.Value > 0 and table.concat(obj.Value, ", ") or "None") or obj.Value end
+		function obj:Set(v, silent)
+			obj.Value = v show()
+			if o.Flag then Lib.Flags[o.Flag] = v end
+			if o.Callback and not silent then o.Callback(v) end
+		end
+		btn.MouseButton1Click:Connect(function()
+			Lib:_popup(btn, UDim2.fromOffset(btn.AbsoluteSize.X, math.min(math.max(#items * 20, 20), 200)), function(p, close)
+				local scroll = new("ScrollingFrame", {Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.fromOffset(0, #items * 20), ScrollBarThickness = 3, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 52, Parent = p})
+				for i, it in ipairs(items) do
+					local b = new("TextButton", {Text = "  " .. it, Size = UDim2.new(1, -3, 0, 20), Position = UDim2.fromOffset(0, (i - 1) * 20), BackgroundTransparency = 1,
+						TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53, Parent = scroll})
+					local function paint()
+						local on = multi and table.find(obj.Value, it) or obj.Value == it
+						b.Font = Enum.Font[T().Font]
+						b.TextColor3 = on and T().Accent or T().Text
+					end
+					paint()
+					b.MouseEnter:Connect(function() b.BackgroundTransparency = 0.9 b.BackgroundColor3 = WHITE end)
+					b.MouseLeave:Connect(function() b.BackgroundTransparency = 1 end)
+					b.MouseButton1Click:Connect(function()
+						if multi then
+							local nv = table.clone(obj.Value)
+							local idx = table.find(nv, it)
+							if idx then table.remove(nv, idx) else table.insert(nv, it) end
+							obj:Set(nv) paint()
+						else
+							obj:Set(it) close()
+						end
+					end)
+				end
+			end)
+		end)
+		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end
+		tip(r, o.Tip)
+		obj:Set(obj.Value, true)
+		return obj
+	end
+
+	function G:Button(text, cb, o)
+		local r = row(22)
+		reg(r, text)
+		local b = new("TextButton", {Size = UDim2.fromScale(1, 1), Text = text, TextSize = 13, AutoButtonColor = false, BorderSizePixel = 0, Parent = r})
+		skin(b, "btn") stroke(b, "Line2") corner(b, 2) style(b, "Text")
+		b.MouseEnter:Connect(function() b.TextColor3 = T().Accent3 tw(b, 0.12, {BackgroundColor3 = shade(flat("btn"), 10)}) end)
+		b.MouseLeave:Connect(function() b.TextColor3 = T().Text tw(b, 0.12, {BackgroundColor3 = flat("btn")}) end)
+		b.MouseButton1Click:Connect(function()
+			Lib:Sound("click")
+			b.BackgroundColor3 = T().Accent2
+			tw(b, 0.25, {BackgroundColor3 = flat("btn")})
+			if cb then cb() end
+		end)
+		tip(b, o and o.Tip)
+	end
+
+	function G:Textbox(text, o)
+		o = o or {}
+		af(text, o)
+		local r = row(text ~= "" and 38 or 22)
+		reg(r, text)
+		if text ~= "" then label({Text = text, Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim") end
+		local tb = new("TextBox", {Position = UDim2.fromOffset(0, text ~= "" and 16 or 0), Size = UDim2.new(1, 0, 0, 20), Text = o.Value or "", PlaceholderText = o.Placeholder or "",
+			ClearTextOnFocus = false, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, BorderSizePixel = 0, Parent = r})
+		new("UIPadding", {PaddingLeft = UDim.new(0, 6), Parent = tb})
+		skin(tb, "inset") corner(tb, 2) style(tb, "Text")
+		local bs = stroke(tb)
+		bind(function() tb.PlaceholderColor3 = T().Dim end)
+		tb.Focused:Connect(function() bs.Color = T().Accent end)
+		local obj = {Value = tb.Text}
+		if o.Flag then Lib.Flags[o.Flag] = obj.Value end
+		function obj:Set(v) tb.Text = v obj.Value = v if o.Flag then Lib.Flags[o.Flag] = v end end
+		tb.FocusLost:Connect(function() bs.Color = T().Line obj:Set(tb.Text) if o.Callback then o.Callback(tb.Text) end end)
+		if o.Flag then Lib._set[o.Flag] = function(v) obj:Set(v) end end
+		return obj
+	end
+
+	function G:ColorPicker(text, default, o)
+		o = o or {}
+		af(text, o)
+		local r = row(18)
+		reg(r, text)
+		label({Text = text, Size = UDim2.new(1, -24, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Text")
+		local holder = new("Frame", {AnchorPoint = Vector2.new(1, .5), Position = UDim2.fromScale(1, .5), Size = UDim2.fromOffset(18, 10), BackgroundTransparency = 1, Parent = r})
+		return Lib._color(holder, default, o.Flag, o.Callback, o.Alpha)
+	end
+
+	function G:Keybind(text, default, o)
+		o = o or {}
+		af(text, o)
+		local r = row(18)
+		reg(r, text)
+		label({Text = text, Size = UDim2.new(1, -60, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
+		local holder = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
+		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode})
+	end
+
+	function G:Label(text)
+		local r = row(16)
+		reg(r, "")
+		return label({Text = text, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Parent = r}, "Dim")
+	end
+
+	function G:Separator()
+		local r = row(7)
+		reg(r, "")
+		local l = new("Frame", {Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, BackgroundColor3 = WHITE, Parent = r})
+		local g = new("UIGradient", {Transparency = NumberSequence.new(0, 1), Parent = l})
+		bind(function() g.Color = ColorSequence.new(T().Line2, T().Line2) end)
+	end
+
+	return G
+end
+
+---------------------------------------------------------------- window
+function Lib:Window(o)
+	o = o or {}
+	local gui = new("ScreenGui", {Name = "OverTonightUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 100, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+	local parent = type(gethui) == "function" and gethui() or Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = parent
+	self.Gui = gui
+	self.Overlay = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50, Parent = gui})
+	self.Notes = new("Frame", {AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14), Size = UDim2.fromOffset(240, 400), BackgroundTransparency = 1, Parent = gui})
+	new("UIListLayout", {Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder, Parent = self.Notes})
+	self.Tip = new("TextLabel", {AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 18), TextSize = 12, ZIndex = 100, Visible = false, BorderSizePixel = 0, Parent = gui})
+	skin(self.Tip, "inset") stroke(self.Tip, "Accent2") style(self.Tip, "Text")
+	table.insert(Lib._conns, UIS.InputChanged:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseMovement then self.Tip.Position = UDim2.fromOffset(i.Position.X + 14, i.Position.Y + 14) end
+	end))
+
+	-- shell holds the glow layers (a CanvasGroup would clip them) and is what gets dragged/scaled
+	local shell = new("Frame", {Size = UDim2.fromOffset(530, 430), Position = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, Parent = gui})
+	local scale = new("UIScale", {Parent = shell})
+	Lib._uiScale = scale
+	for i = 1, 8 do
+		local g = new("Frame", {Position = UDim2.fromOffset(-i * 4, -i * 4), Size = UDim2.new(1, i * 8, 1, i * 8), BackgroundTransparency = 1, BorderSizePixel = 0, Parent = shell})
+		local c = new("UICorner", {Parent = g})
+		bind(function() g.BackgroundColor3 = T().Accent c.CornerRadius = UDim.new(0, T().Radius + i * 4) end)
+		table.insert(self._winGlow, g)
+	end
+	local root = new("CanvasGroup", {Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Parent = shell})
+	self:_fx()
+	self:_startKeys()
+	-- FIX: no UIGradient on the CanvasGroup (it multiplied every child's colour = whole menu looked dim).
+	-- The 1px border is just the root's flat colour showing around the inset content.
+	bind(function() root.BackgroundColor3 = T().Accent2 end)
+	corner(root)
+	local inner = new("Frame", {Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BorderSizePixel = 0, Parent = root})
+	skin(inner, "win") corner(inner)
+	accentLine(inner, 2)
+	Lib.Logo(inner, 34, UDim2.fromOffset(8, -1))
+	label({Text = o.Title or "OverTonight", Position = UDim2.fromOffset(46, 0), Size = UDim2.new(1, -58, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, Parent = inner}, "Text")
+
+	-- dragging
+	local handle = new("TextButton", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Text = "", Parent = inner})
+	handle.InputBegan:Connect(function(i)
+		if (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) and not Lib.LockPos then
+			local start, sp = i.Position, shell.Position
+			local mv, en
+			mv = UIS.InputChanged:Connect(function(m)
+				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
+					local d = m.Position - start
+					shell.Position = UDim2.fromOffset(sp.X.Offset + d.X, sp.Y.Offset + d.Y)
+				end
+			end)
+			en = UIS.InputEnded:Connect(function(e)
+				if e.UserInputType == i.UserInputType then mv:Disconnect() en:Disconnect() end
+			end)
+		end
+	end)
+
+	local body = new("Frame", {Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -20, 1, -78), BorderSizePixel = 0, ClipsDescendants = true, Parent = inner})
+	skin(body, "panel") stroke(body) corner(body)
+	local tabbar = new("Frame", {Position = UDim2.new(0, 10, 1, -36), Size = UDim2.new(1, -20, 0, 30), BackgroundTransparency = 1, Parent = inner})
+	local ind = new("Frame", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(0, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 3, Parent = tabbar})
+	local ig = new("UIGradient", {Parent = ind})
+	bind(function() ig.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, T().Accent2), ColorSequenceKeypoint.new(.5, T().Accent), ColorSequenceKeypoint.new(1, T().Accent3)}) end)
+
+	local win, tabs, active = {Root = shell}, {}, nil
+	local function layout()
+		local n = #tabs
+		for i, t in ipairs(tabs) do t.btn.Position = UDim2.fromScale((i - 1) / n, 0) t.btn.Size = UDim2.fromScale(1 / n, 1) end
+		if active then
+			local i = table.find(tabs, active) - 1
+			ind.Position = UDim2.new(i / n, 0, 1, 0)
+			ind.Size = UDim2.new(1 / n, 0, 0, 2)
+		end
+	end
+	local function show(t)
+		active = t
+		for _, x in ipairs(tabs) do x.page.Visible = (x == t) end
+		t.page.Position = UDim2.fromOffset(8, 18)
+		t.page.GroupTransparency = 1
+		tw(t.page, 0.22, {Position = UDim2.fromOffset(8, 8), GroupTransparency = 0})
+		local n, i = #tabs, table.find(tabs, t) - 1
+		tw(ind, 0.25, {Position = UDim2.new(i / n, 0, 1, 0), Size = UDim2.new(1 / n, 0, 0, 2)})
+		for _, x in ipairs(tabs) do x.btn.TextColor3 = (x == t) and T().Text or (x.hit and T().Accent3 or T().Dim) end
+	end
+	-- resizing: drag the bottom-right corner; size is saved in configs
+	local function setSize(w, h)
+		w, h = math.clamp(w, 440, 1000), math.clamp(h, 330, 760)
+		shell.Size = UDim2.fromOffset(w, h)
+		Lib.Flags["window.w"], Lib.Flags["window.h"] = w, h
+	end
+	win.SetSize = setSize
+	Lib.Flags["window.w"], Lib.Flags["window.h"] = 530, 430
+	Lib._set["window.w"] = function(v) setSize(v, shell.Size.Y.Offset) end
+	Lib._set["window.h"] = function(v) setSize(shell.Size.X.Offset, v) end
+	local grip = new("TextButton", {Text = "", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -1, 1, -1), Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 6, Parent = inner})
+	for _, d in ipairs({{8, 8}, {4, 8}, {8, 4}}) do
+		local dt = new("Frame", {Position = UDim2.fromOffset(d[1], d[2]), Size = UDim2.fromOffset(2, 2), BorderSizePixel = 0, Parent = grip})
+		bind(function() dt.BackgroundColor3 = T().Dim end)
+	end
+	grip.InputBegan:Connect(function(i)
+		if (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) and not Lib.LockPos then
+			local start, sw, sh = i.Position, shell.Size.X.Offset, shell.Size.Y.Offset
+			local mv, en
+			mv = UIS.InputChanged:Connect(function(m)
+				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
+					local d = (m.Position - start) / scale.Scale
+					setSize(sw + d.X, sh + d.Y)
+				end
+			end)
+			en = UIS.InputEnded:Connect(function(e)
+				if e.UserInputType == i.UserInputType then mv:Disconnect() en:Disconnect() end
+			end)
+		end
+	end)
+
+	-- navigation history (browser style): current -> previous -> current
+	local hist, hi = {}, 0
+	local navBack, navFwd
+	local function navUpdate()
+		if navBack then navBack.TextTransparency = hi > 1 and 0 or 0.65 end
+		if navFwd then navFwd.TextTransparency = hi < #hist and 0 or 0.65 end
+	end
+	local function select(t)
+		if t == active then return end
+		for i = #hist, hi + 1, -1 do hist[i] = nil end
+		table.insert(hist, t) hi = #hist
+		Lib:Sound("click")
+		show(t) navUpdate()
+	end
+	function win:Back() if hi > 1 then hi = hi - 1 show(hist[hi]) navUpdate() end end
+	function win:Forward() if hi < #hist then hi = hi + 1 show(hist[hi]) navUpdate() end end
+	local function navBtn(txt, x, fn)
+		local b = new("TextButton", {Text = txt, TextSize = 16, Position = UDim2.new(1, x, 0, 7), Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 5, Parent = inner})
+		style(b, "Dim")
+		b.MouseEnter:Connect(function() tw(b, 0.12, {TextColor3 = T().Accent3}) end)
+		b.MouseLeave:Connect(function() tw(b, 0.12, {TextColor3 = T().Dim}) end)
+		b.MouseButton1Click:Connect(fn)
+		return b
+	end
+	navBack = navBtn("<", -46, function() win:Back() end)
+	navFwd = navBtn(">", -24, function() win:Forward() end)
+	-- search: hides non-matching controls on every tab, highlights tabs that have matches, jumps to the first match
+	local function applySearch(q)
+		q = q:lower():gsub("^%s+", ""):gsub("%s+$", "")
+		local counts = {}
+		for _, e in ipairs(Lib._search) do
+			local m = q == "" or (e.own ~= "" and e.own:find(q, 1, true) ~= nil)
+			e.r.Visible = m
+			if m and q ~= "" and e.tab then counts[e.tab] = true end
+		end
+		for _, t in ipairs(tabs) do
+			t.hit = counts[t]
+			tw(t.btn, 0.12, {TextColor3 = (t == active) and T().Text or (t.hit and T().Accent3 or T().Dim)})
+		end
+		if q ~= "" and active and not counts[active] then
+			for _, t in ipairs(tabs) do if counts[t] then select(t) break end end
+		end
+	end
+	local sb = new("TextBox", {Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.new(1, -190, 0, 6), Size = UDim2.fromOffset(136, 20), BorderSizePixel = 0, ZIndex = 5, Parent = inner})
+	new("UIPadding", {PaddingLeft = UDim.new(0, 6), Parent = sb})
+	skin(sb, "inset") corner(sb, 2) style(sb, "Text")
+	local sbs = stroke(sb)
+	bind(function() sb.PlaceholderColor3 = T().Dim end)
+	sb.Focused:Connect(function() sbs.Color = T().Accent end)
+	sb.FocusLost:Connect(function() sbs.Color = T().Line end)
+	local searchGeneration = 0
+	sb:GetPropertyChangedSignal("Text"):Connect(function()
+		searchGeneration += 1
+		local generation, query = searchGeneration, sb.Text
+		task.delay(0.15, function()
+			if not Lib.Unloaded and generation == searchGeneration then applySearch(query) end
+		end)
+	end)
+	bind(function() for _, x in ipairs(tabs) do x.btn.TextColor3 = (x == active) and T().Text or (x.hit and T().Accent3 or T().Dim) end end)
+
+	function win:Tab(name)
+		local page = new("CanvasGroup", {Size = UDim2.new(1, -16, 1, -16), Position = UDim2.fromOffset(8, 8), BackgroundTransparency = 1, GroupTransparency = 1, Visible = false, Parent = body})
+		local btn = new("TextButton", {Text = name, TextSize = 13, AutoButtonColor = false, BorderSizePixel = 0, Parent = tabbar})
+		skin(btn, "inset") stroke(btn) style(btn, "Dim")
+		local t = {page = page, btn = btn}
+		table.insert(tabs, t)
+		layout()
+		btn.MouseEnter:Connect(function() if active ~= t then tw(btn, 0.12, {TextColor3 = T().Text}) end end)
+		btn.MouseLeave:Connect(function() if active ~= t then tw(btn, 0.12, {TextColor3 = T().Dim}) end end)
+		btn.MouseButton1Click:Connect(function() select(t) end)
+		if #tabs == 1 then select(t) end
+		local tab, n, colf = {}, 0, {}
+		function tab:Group(title, col)
+			n = n + 1
+			col = col or ((n - 1) % 2 + 1)
+			colf[col] = colf[col] or Lib._column(page, col)
+			return Lib._group(colf[col], title, t, n)
+		end
+		return tab
+	end
+
+	local modal = new("TextButton", {Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Text = "", Modal = true, Parent = gui})
+	Lib._menuOpen = true
+	local open, base, alpha = true, 1, 0
+	function win:Toggle()
+		open = not open
+		Lib._menuOpen = open
+		modal.Modal = open
+		if Lib._syncCursor then Lib:_syncCursor() end
+		Lib:_syncBlur()
+		if open then
+			shell.Visible = true
+			tw(root, 0.18, {GroupTransparency = alpha}) tw(scale, 0.18, {Scale = base})
+		else
+			tw(root, 0.18, {GroupTransparency = 1}) tw(scale, 0.18, {Scale = base * 0.97})
+			task.delay(0.19, function() if not open then shell.Visible = false end end)
+		end
+	end
+	function win:SetOpacity(v) alpha = 1 - v if open then root.GroupTransparency = alpha end end
+	function win:SetScale(v) base = v if open then scale.Scale = v end end
+	function win:ResetPosition() shell.Position = UDim2.fromOffset(60, 60) setSize(530, 430) end
+	-- mouse side buttons: 4 = back, 5 = forward (Alt+Left / Alt+Right as keyboard fallback).
+	-- Matched by name because Roblox itself does not list MouseButton4/5; this works wherever the client reports them.
+	table.insert(Lib._conns, UIS.InputBegan:Connect(function(i)
+		if not open or UIS:GetFocusedTextBox() then return end
+		if Lib.EscClose and i.KeyCode == Enum.KeyCode.Escape then win:Toggle() return end
+		local n = i.UserInputType.Name
+		if n == "MouseButton4" then win:Back() elseif n == "MouseButton5" then win:Forward()
+		elseif i.UserInputType == Enum.UserInputType.Keyboard and (UIS:IsKeyDown(Enum.KeyCode.LeftAlt) or UIS:IsKeyDown(Enum.KeyCode.RightAlt)) then
+			if i.KeyCode == Enum.KeyCode.Left then win:Back() elseif i.KeyCode == Enum.KeyCode.Right then win:Forward() end
+		end
+	end))
+	table.insert(Lib._conns, UIS.InputBegan:Connect(function(i) -- panic key works even with the menu closed
+		if i.UserInputType == Enum.UserInputType.Keyboard and i.KeyCode.Name == Lib.PanicKey and not Lib._binding and not UIS:GetFocusedTextBox() then Lib:Panic() end
+	end))
+	Lib.MenuKey = Lib.MenuKey or o.Key or Enum.KeyCode.Insert
+	table.insert(Lib._conns, UIS.InputBegan:Connect(function(i)
+		if i.KeyCode == Lib.MenuKey and not Lib._binding and not UIS:GetFocusedTextBox() then win:Toggle() end
+	end))
+	return win
+end
+
+---------------------------------------------------------------- sounds, blur, panic
+function Lib:Sound(kind)
+	if not self.Sounds then return end
+	local id = self.SoundIds[kind]
+	if not id then return end
+	pcall(function()
+		local snd = Instance.new("Sound")
+		snd.SoundId, snd.Volume, snd.Parent = id, self.SoundVolume, game:GetService("SoundService")
+		snd:Play()
+		game:GetService("Debris"):AddItem(snd, 3)
+	end)
+end
+
+function Lib:_syncBlur()
+	if not self._blurFx then
+		if not self.BlurOn then return end
+		self._blurFx = new("BlurEffect", {Name = "OverTonightBlur", Size = 0, Parent = game:GetService("Lighting")})
+	end
+	local want = (self.BlurOn and self._menuOpen ~= false and not self._panic) and 16 or 0
+	TweenService:Create(self._blurFx, TweenInfo.new(0.25), {Size = want}):Play()
+end
+
+function Lib:Panic() -- hides everything instantly; press again to restore (or unloads if "Panic unloads" is on)
+	if self.PanicUnload then self:Destroy() return end
+	self._panic = not self._panic
+	if self.Gui then self.Gui.Enabled = not self._panic end
+	if self.CursorGui then self.CursorGui.Enabled = not self._panic end
+	if self._panic then UIS.MouseIconEnabled = true elseif self._syncCursor then self:_syncCursor() end
+	self:_syncBlur()
+end
+
+---------------------------------------------------------------- keybind engine (toggle / hold / always)
+function Lib._active(e)
+	if e.mode() == "Always" then return true end
+	if e.obj then return e.obj.Value end
+	return e.state
+end
+function Lib:_startKeys()
+	if self._keysOn then return end
+	self._keysOn = true
+	local function matches(i, key)
+		if not key or key == "" then return false end
+		local t = i.UserInputType
+		if t == Enum.UserInputType.Keyboard then return i.KeyCode.Name == key end
+		if t == Enum.UserInputType.MouseButton1 then return key == "MB1" end
+		if t == Enum.UserInputType.MouseButton2 then return key == "MB2" end
+		if t == Enum.UserInputType.MouseButton3 then return key == "MB3" end
+		return (t.Name == "MouseButton4" and key == "MB4") or (t.Name == "MouseButton5" and key == "MB5")
+	end
+	table.insert(self._conns, UIS.InputBegan:Connect(function(i)
+		if self._binding or self._panic or UIS:GetFocusedTextBox() then return end
+		if i.UserInputType ~= Enum.UserInputType.Keyboard and self._menuOpen ~= false then return end -- mouse binds only with the menu closed
+		for _, e in ipairs(self._keys) do
+			local m = e.mode()
+			if m ~= "Always" and matches(i, e.key()) then
+				if m == "Hold" then
+					e.state = true if e.obj then e.obj:Set(true) end
+				else
+					e.state = not e.state if e.obj then e.obj:Set(not e.obj.Value) end
+				end
+			end
+		end
+	end))
+	table.insert(self._conns, UIS.InputEnded:Connect(function(i)
+		for _, e in ipairs(self._keys) do
+			if e.mode() == "Hold" and matches(i, e.key()) then
+				e.state = false if e.obj then e.obj:Set(false) end
+			end
+		end
+	end))
+end
+
+---------------------------------------------------------------- draggable HUD panels
+function Lib:_draggable(f, key, dx, dy)
+	local function place(x, y)
+		local vp, sz = self.Gui.AbsoluteSize, f.AbsoluteSize
+		x = math.clamp(x, 0, math.max(0, vp.X - sz.X))
+		y = math.clamp(y, 0, math.max(0, vp.Y - sz.Y))
+		f.Position = UDim2.fromOffset(x, y)
+		self.Flags[key .. ".x"], self.Flags[key .. ".y"] = x, y
+	end
+	self.Flags[key .. ".x"], self.Flags[key .. ".y"] = dx, dy
+	self._set[key .. ".x"] = function(v) place(v, f.AbsolutePosition.Y) end
+	self._set[key .. ".y"] = function(v) place(f.AbsolutePosition.X, v) end
+	f.InputBegan:Connect(function(i)
+		if self._menuOpen == false or self.LockPos then return end
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			local start, sx, sy = i.Position, f.AbsolutePosition.X, f.AbsolutePosition.Y
+			local mv, en
+			mv = UIS.InputChanged:Connect(function(m)
+				if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then
+					place(sx + m.Position.X - start.X, sy + m.Position.Y - start.Y)
+				end
+			end)
+			en = UIS.InputEnded:Connect(function(e)
+				if e.UserInputType == i.UserInputType then mv:Disconnect() en:Disconnect() end
+			end)
+		end
+	end)
+	self._places[f] = place
+	return place
+end
+
+function Lib:Snap(f, where) -- where: one of Lib.Snaps
+	local place = f and self._places[f]
+	if not place or not self.Gui then return end
+	local vp, sz, m = self.Gui.AbsoluteSize, f.AbsoluteSize, 14
+	local x = where:find("left") and m or (where:find("right") and vp.X - sz.X - m or (vp.X - sz.X) / 2)
+	local y = where:find("Top") and m or vp.Y - sz.Y - m
+	place(x, y)
+end
+
+---------------------------------------------------------------- watermark
+function Lib:SetWatermark(v) if self.WatermarkFrame then self.WatermarkFrame.Visible = v end end
+function Lib:ResetWatermark()
+	if self._wmPlace then self._wmPlace(14, 12) end
+	if self._klPlace then self._klPlace(14, 48) end
+end
+function Lib:Watermark(name)
+	local Stats = game:GetService("Stats")
+	name = name or "OverTonight"
+	local f = new("Frame", {Position = UDim2.fromOffset(14, 12), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0, Active = true, Parent = self.Gui})
+	skin(f, "inset") stroke(f, "Line2") corner(f, 2) accentLine(f, 2)
+	Lib.Logo(f, 30, UDim2.fromOffset(2, -3))
+	local t = label({Text = name, Position = UDim2.fromOffset(34, 0), Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, TextXAlignment = Enum.TextXAlignment.Left, Parent = f}, "Text")
+	self._wmPlace = self:_draggable(f, "watermark", 14, 12)
+	local acc, frames, fps, ping = 0, 0, 60, 0
+	local function build()
+		local o, cmp, p = self.WMOpts, self.WMCompact, {}
+		if o.Name then table.insert(p, name) end
+		if o.User then table.insert(p, Players.LocalPlayer.Name) end
+		if o.FPS then table.insert(p, cmp and tostring(fps) or ("fps: " .. fps)) end
+		if o.Ping then table.insert(p, cmp and (ping .. "ms") or ("ping: " .. ping .. "ms")) end
+		if o.Memory then table.insert(p, cmp and math.floor(Stats:GetTotalMemoryUsageMb()) .. "mb" or string.format("memory: %.2fmb", Stats:GetTotalMemoryUsageMb())) end
+		if o.Time then table.insert(p, os.date("%H:%M:%S")) end
+		if #p == 0 then p[1] = name end
+		t.Text = table.concat(p, " | ") .. "  "
+	end
+	build()
+	self._wmRefresh = build
+	table.insert(self._conns, RunService.Heartbeat:Connect(function(dt)
+		acc, frames = acc + dt, frames + 1
+		if acc < 0.5 then return end
+		local ok, pg = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+		fps, ping = math.floor(frames / acc + 0.5), ok and math.floor(pg) or 0
+		acc, frames = 0, 0
+		build()
+	end))
+	self.WatermarkFrame = f
+	return f
+end
+
+---------------------------------------------------------------- keybind list (draggable, shows active binds)
+function Lib:SetKeyList(v) if self.KeyListFrame then self.KeyListFrame.Visible = v end end
+function Lib:KeyList()
+	local f = new("Frame", {Position = UDim2.fromOffset(14, 48), Size = UDim2.fromOffset(170, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0, Active = true, Parent = self.Gui})
+	skin(f, "inset") stroke(f, "Line2") corner(f, 2) accentLine(f, 2)
+	local list = new("Frame", {Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = f})
+	new("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder, Parent = list})
+	new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 5), Parent = list})
+	label({Text = "Keybinds", Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 0, TextXAlignment = Enum.TextXAlignment.Left, Parent = list}, "Text")
+	self._klPlace = self:_draggable(f, "keylist", 14, 48)
+	local sig, acc = "", 0
+	table.insert(self._conns, RunService.Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.1 then return end
+		acc = 0
+		local act, parts = {}, {}
+		for _, e in ipairs(self._keys) do
+			local k = e.key()
+			if k and k ~= "" and Lib._active(e) then table.insert(act, e) table.insert(parts, e.name .. k .. e.mode()) end
+		end
+		local ns = table.concat(parts, ";")
+		if ns == sig then return end
+		sig = ns
+		for _, c in ipairs(list:GetChildren()) do if c:GetAttribute("row") then c:Destroy() end end
+		for n, e in ipairs(act) do
+			local r = new("Frame", {Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, LayoutOrder = n, Parent = list})
+			r:SetAttribute("row", true)
+			label({Text = e.name, Size = UDim2.new(1, -52, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 12, Parent = r}, "Dim")
+			label({Text = "[" .. e.key() .. "]", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 50, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 12, Parent = r}, "Accent3")
+		end
+	end))
+	self.KeyListFrame = f
+	return f
+end
+
+-- Custom cursor (shown while the menu is open). CursorHotspot = where the "tip" is inside the image:
+-- (0,0) = top-left corner, (.5,.5) = center.
+Lib.CursorImage = "rbxassetid://131488895603017"
+Lib.CursorSize = 32
+Lib.CursorHotspot = Vector2.new(0, 0)
+Lib.CursorOn = true
+function Lib:SetCursorImage(id)
+	id = tostring(id) if not id:find("rbxassetid") then id = "rbxassetid://" .. id end
+	Lib.CursorImage = id self.T.Cursor = id self:_apply()
+end
+function Lib:Cursor()
+	local RunService = game:GetService("RunService")
+	local g = new("ScreenGui", {Name = "OverTonightCursor", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local img = new("ImageLabel", {BackgroundTransparency = 1, Image = self.CursorImage, Visible = false, Parent = g})
+	bind(function() img.Image = T().Cursor or self.CursorImage end)
+	self.CursorGui, self.CursorLabel = g, img
+	function self:SetCursorSize(n) self.CursorSize = n img.Size = UDim2.fromOffset(n, n) end
+	self:SetCursorSize(self.CursorSize)
+	table.insert(self._conns, RunService.RenderStepped:Connect(function()
+		if not img.Visible then return end
+		local p = UIS:GetMouseLocation()
+		img.Position = UDim2.fromOffset(p.X - self.CursorHotspot.X * self.CursorSize, p.Y - self.CursorHotspot.Y * self.CursorSize)
+	end))
+	table.insert(self._conns, UIS.InputBegan:Connect(function(i) -- click pulse
+		if img.Visible and i.UserInputType == Enum.UserInputType.MouseButton1 then
+			local p = UIS:GetMouseLocation()
+			local r = new("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(p.X, p.Y), Size = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = g})
+			new("UICorner", {CornerRadius = UDim.new(1, 0), Parent = r})
+			local st = new("UIStroke", {Thickness = 2, Color = T().Accent3, Parent = r})
+			tw(r, 0.4, {Size = UDim2.fromOffset(38, 38)}) tw(st, 0.4, {Transparency = 1})
+			task.delay(0.45, function() r:Destroy() end)
+		end
+	end))
+	function self:_syncCursor()
+		local show = self.CursorOn and self._menuOpen ~= false
+		img.Visible = show
+		UIS.MouseIconEnabled = not show
+	end
+	function self:SetCursorEnabled(v) self.CursorOn = v self:_syncCursor() end
+	self:_syncCursor()
+end
+
+-- Intro: logo pops in, then fades; `done` runs afterwards (used to reveal the window).
+function Lib:Splash(done)
+	local h = Lib.Logo(self.Overlay, 150, UDim2.fromScale(.5, .5))
+	h.AnchorPoint = Vector2.new(.5, .5)
+	h.Size = UDim2.fromOffset(90, 90)
+	local t = label({Text = "OverTonight", TextSize = 18, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 70), Size = UDim2.fromOffset(200, 24), TextTransparency = 1, Parent = self.Overlay}, "Text")
+	local imgs = {}
+	for _, d in ipairs(h:GetDescendants()) do if d:IsA("ImageLabel") then d.ImageTransparency = 1 table.insert(imgs, d) end end
+	tw(h, 0.5, {Size = UDim2.fromOffset(150, 150)}) tw(t, 0.5, {TextTransparency = 0})
+	for _, d in ipairs(imgs) do tw(d, 0.5, {ImageTransparency = 0}) end
+	task.delay(1.3, function()
+		for _, d in ipairs(imgs) do tw(d, 0.3, {ImageTransparency = 1}) end
+		tw(t, 0.3, {TextTransparency = 1})
+		task.delay(0.35, function() h:Destroy() t:Destroy() if done then done() end end)
+	end)
+end
+
+function Lib:Destroy() -- full unload: connections, GUIs, cursor, hooks, state
+	if self.Unloaded then return end
+	self.Unloaded = true
+	self.AutoSave = false
+	for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
+	table.clear(self._conns)
+	pcall(function() UIS.MouseIconEnabled = true end)
+	if self.Gui then pcall(function() self.Gui:Destroy() end) end
+	if self.CursorGui then pcall(function() self.CursorGui:Destroy() end) end
+	self.Gui, self.CursorGui, self.CursorLabel, self.WatermarkFrame = nil, nil, nil, nil
+	self._menuOpen = false
+	table.clear(self._binds) table.clear(self._set) table.clear(self.Flags)
+	table.clear(self._lines) table.clear(self._logoGlows) table.clear(self._winGlow)
+	table.clear(self._search) table.clear(self._keys) table.clear(self._places) table.clear(self._lists)
+	if self._blurFx then pcall(function() self._blurFx:Destroy() end) self._blurFx = nil end
+	self._fxOn, self._keysOn, self._wmPlace, self._klPlace, self._panic, self._binding = false, false, nil, nil, nil, nil
+	self.Rainbow, self._rbConn = false, nil
+	self.WatermarkFrame, self.KeyListFrame = nil, nil
+end
+Lib.Unload = Lib.Destroy
+
+Lib:SetTheme("OverTonight")
+
+
+-- Demo intentionally excluded; the consumer constructs its own window.
+return Lib
+
+end)()
+    local createBridge = (function()
+-- Compatibility layer for the existing Project Delta section/control API.
+-- This module is staged separately; it does not install itself or change the live script.
+return function(native, legacy)
+    local bridge = {}
+    local sequence = 0
+    local function nextFlag(o)
+        if o.Flag then return o.Flag end
+        sequence += 1
+        return "__ui_compat_" .. sequence
+    end
+    local function register(flag, control)
+        legacy.Flags[flag] = control
+        return control
+    end
+    local function callback(o, value, extra)
+        if o.Callback then o.Callback(value, extra) end
+    end
+    local function attachExtras(group, result, name)
+        function result:ColorPicker(o)
+            local flag = nextFlag(o)
+            local picker = group:ColorPicker(name, o.Default, {Flag = flag, Alpha = o.AlphaBar ~= false, Callback = function(v, a) callback(o, v, a) end})
+            local control = register(flag, {})
+            function control:Get() return {Color = picker.Value, Transparency = picker.Alpha} end
+            function control:Set(v, alpha)
+                if type(v) == "table" then
+                    if type(v[1]) ~= "number" or type(v[2]) ~= "number" or type(v[3]) ~= "number" then return end
+                    picker:Set(Color3.fromHSV(v[1], v[2], v[3]), false, v[4] or 1)
+                elseif typeof(v) == "Color3" then picker:Set(v, false, alpha or 1) end
+            end
+            return control
+        end
+        function result:Keybind(o)
+            local flag = nextFlag(o)
+            local value = o.Default and o.Default.Name or ""
+            local control = register(flag, {})
+            local function changed(name)
+                value = name
+                local ok, key = pcall(function() return Enum.KeyCode[name] end)
+                if not ok or not key then ok, key = pcall(function() return Enum.UserInputType[name] end) end
+                if ok and key then callback(o, key) end
+            end
+            group:Keybind(name, value, {Flag = flag, Hidden = true, NoMode = true, Callback = changed})
+            function control:Get() return value end
+            function control:Set(v)
+                local name = type(v) == "string" and v or (v and v.Name)
+                if not name or not native._set[flag] then return end
+                native._set[flag](name)
+            end
+            return control
+        end
+        return result
+    end
+    function bridge.section(group)
+        local section = {}
+        function section:Toggle(o)
+            local flag = nextFlag(o)
+            local control = register(flag, {ConfigType = "toggle"})
+            local widget = group:Toggle(o.Name or "Toggle", {Flag = flag, Value = o.Default == true, Callback = function(v) callback(o, v) end})
+            function control:Get() return widget.Value end
+            function control:Set(v) if type(v) == "boolean" and v ~= widget.Value then widget:Set(v) end end
+            attachExtras(group, control, o.Name or "Toggle")
+            callback(o, widget.Value)
+            return control
+        end
+        function section:Slider(o)
+            local flag = nextFlag(o)
+            local control = register(flag, {})
+            local widget = group:Slider(o.Name or "Slider", {Flag = flag, Min = o.Min or 0, Max = o.Max or 100, Step = o.Decimal or 1, Value = o.Default, Suffix = o.Ending, Callback = function(v) callback(o, v) end})
+            function control:Get() return widget.Value end
+            function control:Set(v) if type(v) == "number" then widget:Set(v) end end
+            callback(o, widget.Value)
+            return control
+        end
+        local function dropdown(o, multi)
+            local flag = nextFlag(o)
+            local items = table.clone(o.Content or {})
+            local initial = o.Default
+            if initial == nil then initial = multi and {} or items[1] or "Select" end
+            local control = register(flag, {})
+            local widget = group:Dropdown(o.Name or "", items, {Flag = flag, Multi = multi, Value = initial, Callback = function(v) callback(o, v) end})
+            function control:Get() return widget.Value end
+            function control:Set(v)
+                if multi then if type(v) == "table" then widget:Set(table.clone(v)) end
+                elseif type(v) == "string" and table.find(items, v) then widget:Set(v) end
+            end
+            function control:AddValue(v)
+                if type(v) == "string" and not table.find(items, v) then table.insert(items, v) end
+            end
+            function control:RemoveValue(v)
+                local index = table.find(items, v)
+                if index then table.remove(items, index) end
+                if not multi and widget.Value == v then widget:Set("Select", true) end
+            end
+            function control:SetValues(values)
+                table.clear(items)
+                for _, value in ipairs(values) do self:AddValue(value) end
+                if multi then widget:Set({}, true) else widget:Set("Select", true) end
+            end
+            if o.Default ~= nil then callback(o, widget.Value) end
+            return control
+        end
+        function section:Dropdown(o) return dropdown(o, false) end
+        function section:MultiBox(o) return dropdown(o, true) end
+        function section:List(o) return dropdown({Name = o.Name or "Select player", Flag = o.Flag, Content = {}, Default = "Select"}, false) end
+        function section:TextBox(o)
+            local flag = nextFlag(o)
+            local control = register(flag, {})
+            local widget = group:Textbox(o.Name or "", {Flag = flag, Value = o.Default or "", Callback = function(v) callback(o, v) end})
+            function control:Get() return widget.Value end
+            function control:Set(v) if type(v) == "string" then widget:Set(v); callback(o, v) end end
+            return control
+        end
+        function section:Button(o) group:Button(o.Name or "Button", o.Callback) end
+        function section:Label(o)
+            local name = o.Message or ""
+            group:Label(name)
+            return attachExtras(group, {}, name)
+        end
+        return section
+    end
+    function bridge.window(window)
+        local adapter = {tabs = {}}
+        function adapter:CreateTab(o)
+            local tab = window:Tab(o.Name)
+            local wrapper = {}
+            function wrapper:Section(sectionOptions)
+                return bridge.section(tab:Group(sectionOptions.Name or "Section", sectionOptions.Side == "Right" and 2 or 1))
+            end
+            table.insert(adapter.tabs, wrapper)
+            return wrapper
+        end
+        function adapter:SetTab(_) end
+        return adapter
+    end
+    return bridge
+end
+
+end)()
+    Library.NewUI = native
+    native.PanicKey = "" -- avoid hiding the GUI without updating game input state
+    local window = native:Window({Title = "OverTonight"})
+    window.SetSize(760, 600)
+    local oldToggle = window.Toggle
+    function window:Toggle()
+        oldToggle(self)
+        Library.UI.Faded = not native._menuOpen
+    end
+    Library.UI.Faded = false
+    local oldColor = Library.UpdateColor
+    function Library:UpdateColor(name, color)
+        oldColor(self, name, color)
+        if name == "Accent" then native:SetAccent(color) end
+    end
+    Library:UpdateColor("Accent", native.T.Accent)
+    Window = createBridge(native, Library).window(window)
+end
+local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://18248771514"})
+local PlayerTab = Window:CreateTab({Name = "Players", Icon = "rbxassetid://15453359751"})
+local Visuals = Window:CreateTab({Name = "Visuals", Icon = "rbxassetid://15453344494"})
+local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://15453335745"})
+local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://15453349637"})
+local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://15453364412"})
+Window:SetTab(3)
+-- Schedule the welcome as soon as the window exists, not after every feature.
+-- If later setup stalls or fails, the intro still clears and the message appears.
+task.spawn(function()
+    local intro, activeLibrary = getgenv().__OvertonightIntro, Library
+    local sent = false
+    local function ready()
+        if sent then return end
+        sent = true
+        if intro and intro.alive then intro.finish() end
+        task.delay(intro and 2.5 or 0.1, function()
+            if getgenv().Library ~= activeLibrary or not activeLibrary.UI.ScreenGUI or not activeLibrary.UI.ScreenGUI.Parent then return end
+            local ok, err = pcall(function() activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT!!!!!", Delay = 8}) end)
+            if not ok then warn("[Overtonight] Welcome notification failed: " .. tostring(err)) end
+        end)
+    end
+    if intro then intro.ready = ready; task.delay(8, ready) else ready() end
+end)
+
+
+local state = {
+    esp = false, names = true, distance = true, health = true, weapon = true,
+    color = Color3.fromRGB(255,255,255), outline = true, fontSize = 14, maxDistance = 1000,
+    fov = 70, zoom = false, zoomSize = 30,
+    crosshair = false, crosshairColor = Color3.fromRGB(255,255,255), gap = 5,
+    radius = 10, thickness = 1, crosshairOutline = true, dot = false,
+    watermark = true, watermarkText = "Overtonight", refresh = 0.05,
+    watermarkFields = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"},
+    crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
+    crosshairRainbow = false, crosshairPulse = false, crosshairText = false, crosshairTextValue = "gamesense", crosshairTextOffset = 20,
+    npcs = false, corpses = false, infiniteRange = false, inventory = false,
+    espBox = false, espSkeleton = false, espChams = false,
+    espBoxFill = false, espBoxOutline = false, espBoxAlpha = 1, espFillAlpha = 0.5,
+    espHealthBar = false, espHealthThickness = 2, espChamsVisible = false, espChamsAlpha = 0.6, espRealName = false,
+    inventoryX = 200, inventoryY = 200, inventoryDelay = 0.5, inventoryScale = 1, inventorySpacing = 1,
+    speedEnabled = false, walkSpeed = 18.2, bunnyhop = false, fovEnabled = false,
+    fly = false, flySpeed = 10, flyVerticalSpeed = 10, noFall = false, walkWater = false,
+    inventoryFull = false, inventoryValue = false, inventoryTarget = "Auto target", screenEffects = false,
+    viewmodelEnabled = false, viewmodelX = 0, viewmodelY = 0, viewmodelZ = 0,
+    customHitsound = false, hitsoundName = "never lose", hitsoundVolume = 1,
+    aaEnabled = false, aaMode = "Reverse", aaYaw = 0, aaPitch = 0, aaOffset = false, aaOffsetRadius = 5,
+    ghostEnabled = false, ghostColor = Color3.fromRGB(153, 196, 39), ghostTransparency = 0.4,
+    bunnyPower = 22, fakeLag = false, fakeLagInterval = 0.4, floorClip = false, floorDepth = 3,
+}
+-- Organize controls without changing their flags, callbacks or saved configs.
+-- Label controls are routed by their visible name; other controls use flags.
+function state.organizeSection(tab, defaultSection, routes)
+    local sections = {}
+    local proxy = {}
+    function proxy.resolve(options)
+        local key = tostring(options.Flag or options.Message or options.Name or ""):lower()
+        for _, route in ipairs(routes) do
+            for _, pattern in ipairs(route.patterns) do
+                if key:find(pattern, 1, true) then
+                    if not sections[route.name] then sections[route.name] = tab:Section({Name = route.name, Side = route.side or "Right", Fill = true}) end
+                    return sections[route.name]
+                end
+            end
+        end
+        return defaultSection
+    end
+    for _, method in ipairs({"Toggle", "Slider", "Dropdown", "MultiBox", "TextBox", "Label", "Button", "List"}) do
+        local methodName = method
+        proxy[methodName] = function(_, options)
+            local section = proxy.resolve(options or {})
+            return section[methodName](section, options)
+        end
+    end
+    return proxy
+end
+-- Adaptive background refresh only: never throttle camera, input, hooks or movement.
+;(function()
+    local performance = {enabled = false, frameTime = nil, elapsed = 0, level = 0}
+    state.performance = performance
+    function performance.sample(dt)
+        if not performance.enabled then performance.frameTime, performance.elapsed, performance.level = nil, 0, 0; return end
+        if type(dt) ~= "number" or dt <= 0 then return end
+        dt = math.min(dt, 0.5)
+        local alpha = 1 - math.exp(-dt / 2)
+        performance.frameTime = performance.frameTime and (performance.frameTime + (dt - performance.frameTime) * alpha) or dt
+        performance.elapsed += dt
+        if performance.elapsed < 2 then return end
+        performance.elapsed = 0
+        local fps = 1 / math.max(performance.frameTime, 0.001)
+        -- Different entry/exit thresholds avoid oscillating around a boundary.
+        if performance.level == 0 then
+            if fps < 45 then performance.level = 1 end
+        elseif performance.level == 1 then
+            if fps < 25 then performance.level = 2 elseif fps > 55 then performance.level = 0 end
+        elseif fps > 32 then performance.level = 1 end
+    end
+    function performance.interval(kind, configured)
+        if not performance.enabled or performance.level == 0 then return configured end
+        local minimums = kind == "esp" and {0.10, 0.20} or kind == "world" and {0.30, 0.50} or kind == "inventory" and {0.75, 1.25} or kind == "finder" and {1.5, 3} or {0, 0}
+        return math.max(configured, minimums[performance.level])
+    end
+    local section = Settings:Section({Name = "Performance", Side = "Left", Fill = false})
+    section:Toggle({Name = "Adaptive background refresh", Flag = "performance_adaptive", Callback = function(v) performance.enabled = v; if not v then performance.sample(0) end end})
+    section:Label({Message = "Reduces ESP, world and inventory refresh at low FPS; combat and movement remain unchanged."})
+    -- A cap can reduce load, but never increases the actual frame rate.
+    performance.capValue = 60
+    function performance.report(message)
+        pcall(function() Library:Notify({Message = message, Delay = 5}) end)
+    end
+    function performance.readCap()
+        if type(getfpscap) ~= "function" then return nil end
+        local ok, value = pcall(getfpscap)
+        return ok and type(value) == "number" and value or nil
+    end
+    function performance.applyCap()
+        if type(setfpscap) ~= "function" then performance.report("FPS cap is not supported by this executor"); return end
+        local current = performance.readCap()
+        if not performance.capOwned then performance.originalCap = current end
+        local ok, err = pcall(setfpscap, performance.capValue)
+        if not ok then performance.report("FPS cap failed: " .. tostring(err)); return end
+        performance.capOwned, performance.appliedCap = true, performance.capValue
+        performance.report(current == nil and "FPS cap applied; original cap unavailable, restore it manually" or "FPS cap applied")
+    end
+    function performance.restoreCap(quiet)
+        if not performance.capOwned then if not quiet then performance.report("No FPS cap to restore") end; return end
+        local current = performance.readCap()
+        if performance.originalCap ~= nil and current == performance.appliedCap and type(setfpscap) == "function" then
+            local ok = pcall(setfpscap, performance.originalCap)
+            if not ok then if not quiet then performance.report("Failed to restore FPS cap") end; return end
+            if not quiet then performance.report("Original FPS cap restored") end
+        elseif not quiet then
+            performance.report(current == nil and "Cannot verify or restore original FPS cap" or "FPS cap changed externally; not restoring")
+        end
+        performance.capOwned, performance.originalCap, performance.appliedCap = false, nil, nil
+    end
+    section:Slider({Name = "FPS cap value", Flag = "performance_fps_cap_value", Min = 10, Max = 240, Default = 60, Ending = " FPS", Callback = function(v) performance.capValue = math.floor(v) end})
+    section:Button({Name = "Apply FPS cap", Callback = performance.applyCap})
+    section:Button({Name = "Restore previous FPS cap", Callback = function() performance.restoreCap(false) end})
+    section:Label({Message = "Cap limits maximum FPS; it cannot create extra frames."})
+    Library:Connection(RunService.RenderStepped, performance.sample, "adaptive performance")
+end)()
+-- Backtrack's experimental camera aspect matrix, with ownership-aware restore.
+function state.createAspect(section)
+    local aspect = {enabled = false, horizontal = 100, vertical = 100}
+    state.aspectRatio = aspect
+    function aspect.restore()
+        local camera = aspect.camera
+        if camera and aspect.applied and camera.CFrame == aspect.applied then
+            pcall(function() camera.CFrame = aspect.original end)
+        end
+        aspect.camera, aspect.original, aspect.applied = nil, nil, nil
+    end
+    function aspect.update(camera)
+        if not aspect.enabled or not camera then aspect.restore(); return end
+        if aspect.camera and aspect.camera ~= camera then aspect.restore() end
+        if aspect.camera == camera and aspect.applied and camera.CFrame == aspect.applied then camera.CFrame = aspect.original end
+        local original = camera.CFrame
+        local x,y,z,r00,r01,r02,r10,r11,r12,r20,r21,r22 = original:GetComponents()
+        local h, v = aspect.horizontal / 100, aspect.vertical / 100
+        camera.CFrame = CFrame.new(x,y,z,r00*h,r01*v,r02,r10,r11*v,r12,r20*h,r21*v,r22)
+        aspect.camera, aspect.original, aspect.applied = camera, original, camera.CFrame
+    end
+    section:Toggle({Name = "Aspect ratio (experimental)", Flag = "camera_aspect", Callback = function(v) aspect.enabled = v; if not v then aspect.restore() end end})
+    section:Slider({Name = "Aspect horizontal", Flag = "camera_aspect_horizontal", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.horizontal = v end})
+    section:Slider({Name = "Aspect vertical", Flag = "camera_aspect_vertical", Min = 1, Max = 100, Decimal = 0.1, Default = 100, Ending = "%", Callback = function(v) aspect.vertical = v end})
+    section:Label({Message = "Aspect scaling may conflict with camera aim or freecam."})
+    Library:Connection(RunService.RenderStepped, function() aspect.update(Workspace.CurrentCamera) end, "camera aspect scaling")
+end
+-- Tomboy's "Instant Mosin (R7)" actually writes RecoilStrength on every
+-- replicated AmmoTypes child. Keep the name descriptive and restore ownership.
+function state.createAmmoRecoil(weaponMods)
+    local ammo = {enabled = false, saved = setmetatable({}, {__mode = "k"}), lastScan = 0}
+    state.ammoRecoil = ammo
+    function ammo.restoreItem(item)
+        local saved = ammo.saved[item]
+        if not saved then return end
+        pcall(function()
+            if item.Parent and item:GetAttribute("RecoilStrength") == saved.applied then item:SetAttribute("RecoilStrength", saved.original) end
+        end)
+        ammo.saved[item] = nil
+    end
+    function ammo.clear()
+        for item in pairs(ammo.saved) do ammo.restoreItem(item) end
+    end
+    function ammo.update()
+        if not ammo.enabled then return end
+        local seen, folder = {}, ReplicatedStorage:FindFirstChild("AmmoTypes")
+        if folder then for _, item in ipairs(folder:GetChildren()) do
+            seen[item] = true
+            pcall(function()
+                local current = item:GetAttribute("RecoilStrength")
+                local saved = ammo.saved[item]
+                if not saved then saved = {original = current}; ammo.saved[item] = saved
+                elseif current ~= saved.applied then saved.original = current end
+                if current ~= 1 then item:SetAttribute("RecoilStrength", 1) end
+                saved.applied = 1
+            end)
+        end end
+        for item in pairs(ammo.saved) do if not seen[item] then ammo.restoreItem(item) end end
+    end
+    weaponMods:Toggle({Name = "Ammo recoil strength override (experimental)", Flag = "ammo_recoil_override", Callback = function(v)
+        ammo.enabled = v
+        if v then ammo.update() else ammo.clear() end
+    end})
+    weaponMods:Label({Message = "Tomboy R7 sets every AmmoTypes RecoilStrength to 1; server effect unknown."})
+    Library:Connection(RunService.Heartbeat, function()
+        if ammo.enabled and os.clock() - ammo.lastScan >= 1 then ammo.lastScan = os.clock(); ammo.update() end
+    end, "ammo recoil override")
+end
+-- Tomboy force render: request streaming around missing nearby player characters.
+-- Streaming is advisory and can affect client bandwidth/memory; it cannot be cancelled.
+function state.createStreamRequests(section)
+    local stream = {enabled = false, busy = false, nextAt = 0, cursor = 1, cooldown = {}, range = 12000}
+    state.streamRequests = stream
+    function stream.setEnabled(value)
+        stream.enabled = not not value
+        stream.nextAt, stream.cursor, stream.cooldown = 0, 1, {}
+    end
+    function stream.update(now)
+        if not stream.enabled or stream.busy or now < stream.nextAt then return end
+        stream.nextAt = now + 0.5
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or not root:IsA("BasePart") then return end
+        local replicated = ReplicatedStorage:FindFirstChild("Players")
+        if not replicated then return end
+        local players = Players:GetPlayers()
+        local present = {}
+        for _, player in ipairs(players) do present[player] = true end
+        for player in pairs(stream.cooldown) do if not present[player] then stream.cooldown[player] = nil end end
+        local count = #players
+        for offset = 0, count - 1 do
+            local index = ((stream.cursor + offset - 1) % count) + 1
+            local player = players[index]
+            local other = player.Character
+            if player ~= Client and (not other or not other:FindFirstChild("HumanoidRootPart")) and now >= (stream.cooldown[player] or 0) then
+                local data = replicated:FindFirstChild(player.Name)
+                local status = data and data:FindFirstChild("Status")
+                local uac = status and status:FindFirstChild("UAC")
+                local position = uac and uac:GetAttribute("LastVerifiedPos")
+                if typeof(position) == "Vector3" and position.X == position.X and position.Y == position.Y and position.Z == position.Z and (position - root.Position).Magnitude <= stream.range then
+                    stream.cursor = index % count + 1
+                    stream.cooldown[player] = now + 1.5
+                    stream.busy = true
+                    task.spawn(function()
+                        local ok, err = pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end)
+                        stream.busy = false
+                        if not ok then warn("[Overtonight] Streaming request failed: " .. tostring(err)) end
+                    end)
+                    return
+                end
+            end
+        end
+    end
+    section:Toggle({Name = "Force render nearby players (experimental)", Flag = "esp_force_stream", Callback = stream.setEnabled})
+    section:Slider({Name = "Force render range", Flag = "esp_force_stream_range", Min = 100, Max = 12000, Default = 12000, Callback = function(v) stream.range = v end})
+    section:Label({Message = "Requests streaming for missing characters; may increase bandwidth and memory."})
+    Library:Connection(RunService.Heartbeat, function() stream.update(os.clock()) end, "player streaming requests")
+end
+-- Tomboy packet autoshoot: explicit opt-in, one in-flight request at a time.
+-- It sends real remotes and is not proof of server-authorized damage.
+function state.createPacketAuto(section, targeting, manipulation, selectTarget, canSee)
+    local packet = {enabled = false, generation = 0, busy = false, nextAt = 0, scanAt = 0, multiplier = 1, requireVisibility = true}
+    state.packetAuto = packet
+    function packet.setEnabled(value)
+        packet.enabled = not not value
+        packet.generation += 1
+        packet.nextAt, packet.scanAt = 0, 0
+    end
+    function packet.update(now)
+        if not packet.enabled or packet.busy or now < packet.nextAt or now < packet.scanAt then return end
+        packet.scanAt = now + 0.1
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        if targeting.trigger or (targeting.autoShoot and targeting.autoShoot.enabled) then return end
+        local camera, character = Workspace.CurrentCamera, Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not camera or not humanoid or humanoid.Health <= 0 then return end
+        local ok, part = pcall(selectTarget, camera)
+        if not ok or not part or not part.Parent or not part:IsA("BasePart") then return end
+        local origin = camera.CFrame.Position
+        local manipulated = manipulation.enabled and manipulation.lastTarget == part and manipulation.lastScan and now - manipulation.lastScan <= 0.2 and manipulation.origin
+        if manipulated then origin = manipulated
+        elseif state.freecamOn then
+            local head = character:FindFirstChild("Head")
+            if head and head:IsA("BasePart") then origin = head.Position end
+        end
+        if packet.requireVisibility and not manipulated then
+            local visibleOk, visible = pcall(canSee, camera, part.Parent, part)
+            if not visibleOk or not visible then return end
+        end
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local vars = status and status:FindFirstChild("GameplayVariables")
+        local equipped = vars and vars:FindFirstChild("EquippedTool")
+        local item = equipped and equipped:IsA("ObjectValue") and equipped.Value
+        local inventory = data and data:FindFirstChild("Inventory")
+        local weapon = item and inventory and inventory:FindFirstChild(item.Name)
+        local settings = weapon and weapon:FindFirstChild("SettingsModule")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local fire = remotes and remotes:FindFirstChild("FireProjectile")
+        local inflict = remotes and remotes:FindFirstChild("ProjectileInflict")
+        if not settings or not fire or not fire:IsA("RemoteFunction") or not inflict or not inflict:IsA("RemoteEvent") then return end
+        local settingsOk, values = pcall(require, settings)
+        local rate = settingsOk and type(values) == "table" and tonumber(rawget(values, "FireRate")) or nil
+        local delta = part.Position - origin
+        if not rate or rate ~= rate or rate <= 0 or delta.Magnitude < 0.001 then return end
+        local generation, targetParent = packet.generation, part.Parent
+        local seed, shotAt = math.random(-10000, 10000), tick()
+        local direction, timestamp = delta.Unit, shotAt - delta.Magnitude / 1000
+        packet.nextAt, packet.busy = now + math.clamp(rate * packet.multiplier, 0.1, 3), true
+        task.spawn(function()
+            local fired, accepted = pcall(function() return fire:InvokeServer(direction, seed, timestamp) end)
+            if fired and accepted and packet.enabled and packet.generation == generation and not targeting.trigger and not (targeting.autoShoot and targeting.autoShoot.enabled) and Client.Character == character and equipped.Value == item and part.Parent == targetParent and targetParent.Parent then
+                local sent, err = pcall(function() inflict:FireServer(part, part.CFrame:ToObjectSpace(CFrame.new(0, 0.0001, 0)), seed, tick()) end)
+                if not sent then warn("[Overtonight] Packet inflict failed: " .. tostring(err)) end
+            end
+            packet.busy = false
+        end)
+    end
+    section:Toggle({Name = "Packet auto shoot (experimental)", Flag = "packet_autoshoot", Callback = packet.setEnabled})
+    section:Slider({Name = "Packet fire interval multiplier", Flag = "packet_speed_multiplier", Min = 1, Max = 30, Default = 10, Callback = function(v) packet.multiplier = v / 10 end})
+    section:Toggle({Name = "Packet require visibility", Flag = "packet_visibility", Default = true, Callback = function(v) packet.requireVisibility = v end})
+    section:Label({Message = "Sends real projectile remotes; server acceptance and damage are unverified."})
+    section:Label({Message = "Paused while triggerbot or mouse auto shoot is enabled."})
+    Library:Connection(RunService.Heartbeat, function() packet.update(os.clock()) end, "packet auto shoot")
+end
+-- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
+-- general anti-cheat bypass. The metamethod hook remains installed but inert
+-- after unload: removing a global hook can overwrite another script's hook.
+local hookKey = "__gamesense_delta_index_hook_v1"
+local function installPositionHook()
+    local env = getgenv()
+    local existing = env[hookKey]
+    if type(existing) == "table" and existing.installed then return existing end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" then
+        return nil, "Real must provide hookmetamethod, newcclosure and checkcaller"
+    end
+    local manager = {active = false, root = nil, real = nil, installed = false}
+    local oldIndex
+    local ok, result = pcall(function()
+        return hookmetamethod(game, "__index", newcclosure(function(instance, key)
+            if manager.active and manager.real and instance == manager.root and not checkcaller() then
+                if key == "CFrame" then return manager.real end
+                if key == "Position" then return manager.real.Position end
+            end
+            return oldIndex(instance, key)
+        end))
+    end)
+    if not ok or type(result) ~= "function" then return nil, "Failed to install position hook: " .. tostring(result) end
+    oldIndex = result
+    manager.installed = true
+    env[hookKey] = manager
+    return manager
+end
+local positionHook
+local manipulation = {enabled = false, distance = 5, origin = nil, fireTime = 0, lastScan = 0, lastTarget = nil, trigger = false, method = "Tomboy", cursor = 1}
+local desync = {root = nil, humanoid = nil, real = nil, spoofed = false, frozen = nil, lastFreeze = 0, autoRotate = nil}
+local function restoreRealPosition()
+    local root = desync.root
+    if root and root.Parent and desync.spoofed and desync.real then
+        local linear, angular = root.AssemblyLinearVelocity, root.AssemblyAngularVelocity
+        root.CFrame = desync.real
+        root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = linear, angular
+    end
+    desync.spoofed = false
+end
+local function stopDesync()
+    if positionHook then positionHook.active = false; positionHook.root = nil; positionHook.real = nil end
+    restoreRealPosition()
+    if desync.humanoid and desync.humanoid.Parent and desync.autoRotate ~= nil then
+        desync.humanoid.AutoRotate = desync.autoRotate
+    end
+    desync.root, desync.humanoid, desync.real, desync.frozen, desync.autoRotate = nil, nil, nil, nil, nil
+end
+local combat = Combat:Section({Name = "Anti-aim and desync", Fill = false})
+-- Backtrack-style independent local-space position and rotation spoofers.
+do
+    local spoofer = {position = false, rotation = false, x = 0, y = 0, z = 0,
+        pitch = 0, yaw = 0, roll = 0, spinPitch = false, spinYaw = false, spinRoll = false,
+        pitchSpeed = 1, yawSpeed = 1, rollSpeed = 1, angles = {pitch = 0, yaw = 0, roll = 0}}
+    state.transformSpoof = spoofer
+    function spoofer.apply(cf, dt)
+        if spoofer.position then cf += cf:VectorToWorldSpace(Vector3.new(spoofer.x, spoofer.y, spoofer.z)) end
+        if spoofer.rotation then
+            for _, axis in ipairs({"pitch", "yaw", "roll"}) do
+                local title = axis:sub(1, 1):upper() .. axis:sub(2)
+                if spoofer["spin" .. title] then spoofer.angles[axis] = (spoofer.angles[axis] + spoofer[axis .. "Speed"] * 60 * math.clamp(dt, 0, 0.1)) % 360 end
+            end
+            cf *= CFrame.Angles(math.rad(spoofer.spinPitch and spoofer.angles.pitch or spoofer.pitch), math.rad(spoofer.spinYaw and spoofer.angles.yaw or spoofer.yaw), math.rad(spoofer.spinRoll and spoofer.angles.roll or spoofer.roll))
+        end
+        return cf
+    end
+    for _, spec in ipairs({{"Position spoofer (experimental)", "transform_position", "position"}, {"Rotation spoofer (experimental)", "transform_rotation", "rotation"}}) do
+        local flag, key = spec[2], spec[3]
+        combat:Toggle({Name = spec[1], Flag = flag, Callback = function(v)
+            if v then
+                local hook, err = installPositionHook()
+                if not hook then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+                positionHook = hook
+            end
+            spoofer[key] = v
+            if not spoofer.position and not spoofer.rotation and not state.aaEnabled and not state.fakeLag then stopDesync() end
+        end})
+    end
+    for _, spec in ipairs({{"X", "x", -10, 10}, {"Y", "y", -4, 6}, {"Z", "z", -10, 10}}) do
+        local key = spec[2]
+        combat:Slider({Name = "Spoof position " .. spec[1], Flag = "transform_" .. key, Min = spec[3], Max = spec[4], Decimal = 0.1, Default = 0, Callback = function(v) spoofer[key] = v end})
+    end
+    for _, axis in ipairs({"pitch", "yaw", "roll"}) do
+        local title = axis:sub(1, 1):upper() .. axis:sub(2)
+        combat:Slider({Name = "Spoof " .. title, Flag = "transform_" .. axis, Min = -180, Max = 180, Default = 0, Callback = function(v) spoofer[axis] = v end})
+        combat:Toggle({Name = "Spin " .. title, Flag = "transform_spin_" .. axis, Callback = function(v) spoofer["spin" .. title] = v end})
+        combat:Slider({Name = title .. " spin speed", Flag = "transform_spin_speed_" .. axis, Min = 0.1, Max = 25, Decimal = 0.1, Default = 1, Callback = function(v) spoofer[axis .. "Speed"] = v end})
+    end
+end
+combat:Toggle({Name = "Anti-aim", Flag = "aa_enabled", Callback = function(v)
+    if v then
+        local hook, err = installPositionHook()
+        if not hook then warn("[gamesense] " .. err); Library.Flags.aa_enabled:Set(false); return end
+        positionHook = hook
+    end
+    state.aaEnabled = v
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
+end})
+combat:Dropdown({Name = "Anti-aim mode", Flag = "aa_mode", Default = "Reverse", Content = {"Reverse", "Spin", "Random", "FlatRandom", "None"}, Callback = function(v) state.aaMode = v end})
+combat:Slider({Name = "Yaw offset", Flag = "aa_yaw", Min = -360, Max = 360, Default = 0, Callback = function(v) state.aaYaw = v end})
+combat:Slider({Name = "Look direction tilt", Flag = "aa_pitch", Min = -250, Max = 250, Default = 0, Callback = function(v) state.aaPitch = v end})
+combat:Toggle({Name = "Custom position offset", Flag = "aa_offset", Callback = function(v) state.aaOffset = v end})
+combat:Slider({Name = "Position offset radius", Flag = "aa_offset_radius", Min = 1, Max = 5, Decimal = 0.1, Default = 5, Callback = function(v) state.aaOffsetRadius = v end})
+combat:Toggle({Name = "Fake lag desync", Flag = "fake_lag", Callback = function(v)
+    if v then
+        local hook, err = installPositionHook()
+        if not hook then warn("[gamesense] " .. err); Library.Flags.fake_lag:Set(false); return end
+        positionHook = hook
+    end
+    state.fakeLag = v
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
+end})
+combat:Slider({Name = "Fake lag interval", Flag = "fake_lag_interval", Min = 0.1, Max = 0.7, Decimal = 0.1, Default = 0.4, Callback = function(v) state.fakeLagInterval = v end})
+combat:Toggle({Name = "Visualize fake-lag position", Flag = "fake_lag_ghost", Callback = function(v) state.ghostEnabled = v end})
+combat:Label({Message = "Fake-lag ghost color"}):ColorPicker({Flag = "fake_lag_ghost_color", Default = state.ghostColor, Callback = function(v) state.ghostColor = v end})
+combat:Slider({Name = "Ghost transparency", Flag = "fake_lag_ghost_transparency", Min = 0, Max = 100, Default = 40, Callback = function(v) state.ghostTransparency = v / 100 end})
+combat:Toggle({Name = "Floor clip", Flag = "aa_floor_clip", Callback = function(v) state.floorClip = v end})
+combat:Slider({Name = "Floor depth", Flag = "aa_floor_depth", Min = 0, Max = 5, Decimal = 0.1, Default = 3, Callback = function(v) state.floorDepth = v end})
+combat:Label({Message = "Experimental; not a universal bypass"})
+
+-- Backtrack's custom pitch rewrites only the game-originated UpdateTilt call.
+-- Keep this independent of projectile/skin hooks and opt-in.
+do
+    local function installPitchHook()
+        local env, key = getgenv(), "__gamesense_delta_pitch_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil end
+        local manager = {enabled = false, remote = nil, value = 0, installed = false}
+        local original
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if not manager.enabled or object ~= manager.remote or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method ~= "FireServer" then return original(object, ...) end
+            local args = table.pack(...)
+            args[1], args[2], args[3], args[4] = manager.value, nil, 0, 0
+            args.n = math.max(args.n, 4)
+            setnamecallmethod(method)
+            return original(object, table.unpack(args, 1, args.n))
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    function state.updatePitchRemote()
+        local manager = state.pitchHook
+        if not manager or not manager.enabled then return end
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local remote = remotes and remotes:FindFirstChild("UpdateTilt")
+        manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
+    end
+    combat:Toggle({Name = "Custom pitch (experimental)", Flag = "custom_pitch", Callback = function(v)
+        if v then
+            local manager = installPitchHook()
+            if not manager then warn("[Overtonight] Custom pitch requires namecall hook APIs"); Library.Flags.custom_pitch:Set(false); return end
+            state.pitchHook = manager
+            manager.value = state.customPitchValue or 0
+        end
+        if state.pitchHook then state.pitchHook.enabled = v; if not v then state.pitchHook.remote = nil else state.updatePitchRemote() end end
+    end})
+    combat:Slider({Name = "Custom pitch value (radians)", Flag = "custom_pitch_value", Min = -0.7, Max = 0.7, Decimal = 0.1, Default = 0, Callback = function(v)
+        state.customPitchValue = v
+        if state.pitchHook then state.pitchHook.value = v end
+    end})
+    combat:Label({Message = "Game UpdateTilt only; server acceptance is unknown"})
+    Library:Connection(RunService.Heartbeat, state.updatePitchRemote, "custom pitch remote tracking")
+end
+
+-- Backtrack's custom animation uses only a track created by this script; it
+-- does not stop other game tracks or claim replication/server acceptance.
+do
+    local animation = {enabled = false, id = "", speed = 0, position = 0, track = nil, object = nil, animator = nil, loadedId = nil, lastTry = -math.huge}
+    state.customAnimation = animation
+    function animation.clear()
+        if animation.track then pcall(function() animation.track:Stop() end); pcall(function() animation.track:Destroy() end) end
+        if animation.object then pcall(function() animation.object:Destroy() end) end
+        animation.track, animation.object, animation.animator, animation.loadedId = nil, nil, nil, nil
+    end
+    function animation.setPosition()
+        if animation.track then pcall(function() animation.track.TimePosition = animation.position end) end
+    end
+    function animation.setSpeed()
+        if animation.track then pcall(function() animation.track:AdjustSpeed(animation.speed) end) end
+    end
+    function animation.update(now)
+        local character = Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        if not animation.enabled or animation.id == "" or not animator or not humanoid or humanoid.Health <= 0 then animation.clear(); return end
+        if animation.animator ~= animator or animation.loadedId ~= animation.id then animation.clear() end
+        if animation.track or now - animation.lastTry < 2 then return end
+        animation.lastTry = now
+        local object = Instance.new("Animation")
+        object.AnimationId = animation.id
+        local ok, track = pcall(animator.LoadAnimation, animator, object)
+        if not ok or not track then
+            object:Destroy()
+            local message = "Could not load animation: " .. tostring(track)
+            if animation.lastError ~= message then warn("[Overtonight] " .. message); animation.lastError = message end
+            return
+        end
+        animation.track, animation.object, animation.animator, animation.loadedId = track, object, animator, animation.id
+        local started, err = pcall(function()
+            track.Looped = true; track:Play(); animation.setPosition(); animation.setSpeed()
+        end)
+        if not started then
+            local message = "Could not play animation: " .. tostring(err)
+            if animation.lastError ~= message then warn("[Overtonight] " .. message); animation.lastError = message end
+            animation.clear()
+        else animation.lastError = nil end
+    end
+    combat:Toggle({Name = "Play custom animation (experimental)", Flag = "custom_animation", Callback = function(v)
+        animation.enabled = v
+        if not v then animation.clear() else animation.lastTry = -math.huge; animation.update(os.clock()) end
+    end})
+    combat:TextBox({Name = "Animation asset ID", Flag = "custom_animation_id", Default = "", Callback = function(v)
+        local text = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
+        local id = text and "rbxassetid://" .. text or ""
+        if animation.id ~= id then animation.id = id; animation.clear(); animation.lastTry = -math.huge end
+    end})
+    combat:Slider({Name = "Animation time position", Flag = "custom_animation_time", Min = 0, Max = 15, Decimal = 0.01, Default = 0, Callback = function(v) animation.position = v; animation.setPosition() end})
+    combat:Slider({Name = "Animation speed", Flag = "custom_animation_speed", Min = 0, Max = 10, Decimal = 0.1, Default = 0, Callback = function(v) animation.speed = v; animation.setSpeed() end})
+    combat:Label({Message = "Only plays the chosen track; game/asset permissions apply"})
+    Library:Connection(RunService.Heartbeat, function() if animation.enabled then animation.update(os.clock()) end end, "custom animation")
+end
+
+local fakeLagGhosts = {}
+local function clearFakeLagGhosts()
+    for _, ghost in ipairs(fakeLagGhosts) do pcall(function() ghost:Destroy() end) end
+    table.clear(fakeLagGhosts)
+end
+local function spawnFakeLagGhost(character, frame)
+    local wasArchivable = character.Archivable
+    local ok, ghost = pcall(function() character.Archivable = true; return character:Clone() end)
+    character.Archivable = wasArchivable
+    if not ok or not ghost then return end
+    ghost.Name = "FakeLagGhost_ESP_IGNORE"
+    for _, object in ipairs(ghost:GetDescendants()) do
+        if object:IsA("BasePart") then
+            object.Material, object.Color, object.Transparency = Enum.Material.ForceField, state.ghostColor, state.ghostTransparency
+            object.CanCollide, object.CanTouch, object.CanQuery, object.Anchored = false, false, false, true
+        elseif object:IsA("Decal") or object:IsA("Texture") or object:IsA("Clothing") or object:IsA("Accessory") or object:IsA("Script") or object:IsA("LocalScript") or object:IsA("SurfaceAppearance") or object:IsA("Humanoid") then
+            object:Destroy()
+        end
+    end
+    ghost.Parent = Workspace.Terrain
+    pcall(function() ghost:PivotTo(frame) end)
+    table.insert(fakeLagGhosts, ghost)
+    Debris:AddItem(ghost, 0.5)
+    task.delay(0.5, function() local index = table.find(fakeLagGhosts, ghost); if index then table.remove(fakeLagGhosts, index) end end)
+    for _, part in ipairs(ghost:GetDescendants()) do
+        if part:IsA("BasePart") then TweenService:Create(part, TweenInfo.new(0.5, Enum.EasingStyle.Linear), {Transparency = 1}):Play() end
+    end
+end
+
+-- Restore before physics and rendering, following the supplied Pin.Reta logic.
+Library:Connection(RunService.Stepped, restoreRealPosition, "desync physics restore")
+Library:Connection(RunService.RenderStepped, restoreRealPosition, "desync visual restore")
+Library:Connection(RunService.Heartbeat, function(dt)
+    local manipShot = manipulation.enabled and manipulation.origin and os.clock() - manipulation.fireTime < 0.05
+    if not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation and not manipShot then
+        if desync.root then stopDesync() end
+        return
+    end
+    if state.fly then stopDesync(); return end
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local camera = Workspace.CurrentCamera
+    if not root or not humanoid or humanoid.Health <= 0 or not camera then stopDesync(); return end
+    if desync.root ~= root then stopDesync(); desync.root, desync.humanoid = root, humanoid end
+    if not positionHook then return end
+    desync.real = root.CFrame
+    positionHook.root, positionHook.real, positionHook.active = root, desync.real, true
+    if state.aaEnabled then
+        if desync.autoRotate == nil then desync.autoRotate = humanoid.AutoRotate end
+        humanoid.AutoRotate = false
+    elseif desync.autoRotate ~= nil then
+        humanoid.AutoRotate = desync.autoRotate
+        desync.autoRotate = nil
+    end
+    if state.fakeLag then
+        local now = os.clock()
+        if not desync.frozen or now - desync.lastFreeze >= state.fakeLagInterval then
+            desync.frozen, desync.lastFreeze = desync.real, now
+            if state.ghostEnabled then spawnFakeLagGhost(character, desync.frozen) end
+        end
+    else
+        desync.frozen = nil
+    end
+    local position = (desync.frozen or desync.real).Position
+    if manipShot then
+        position = desync.real.Position + (manipulation.origin - camera.CFrame.Position)
+        root.CFrame = CFrame.new(position) * (desync.real - desync.real.Position)
+    elseif state.aaEnabled then
+        position += Vector3.new(0, state.floorClip and -state.floorDepth or 0.2, 0)
+        if state.aaOffset then
+            local direction = Vector3.new(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1)
+            if direction.Magnitude > 0 then
+                local offset = direction.Unit * math.random() * state.aaOffsetRadius
+                local params = RaycastParams.new()
+                params.FilterType, params.FilterDescendantsInstances, params.IgnoreWater = Enum.RaycastFilterType.Exclude, {character, camera}, true
+                local hit = Workspace:Raycast(desync.real.Position, offset, params)
+                position += hit and direction.Unit * math.max(0, (hit.Position - desync.real.Position).Magnitude - 0.5) or offset
+            end
+        end
+        local look = camera.CFrame.LookVector
+        local yaw = -math.atan2(look.Z, look.X) + math.rad(-90)
+        if state.aaMode == "Reverse" then yaw += math.pi
+        elseif state.aaMode == "Spin" then yaw += os.clock() * 10
+        elseif state.aaMode == "Random" then yaw += math.pi + math.rad(math.random(-120, 120))
+        elseif state.aaMode == "FlatRandom" then yaw = math.rad(math.random(0, 360)) end
+        local pitch = state.aaMode == "FlatRandom" and math.rad(90) or 0
+        root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw + math.rad(state.aaYaw), 0) * CFrame.Angles(pitch, 0, 0)
+    elseif desync.frozen then
+        root.CFrame = desync.frozen
+    end
+    -- Shot-time manipulation takes precedence over extra transform spoofing.
+    if not manipShot and (state.transformSpoof.position or state.transformSpoof.rotation) then
+        root.CFrame = state.transformSpoof.apply(root.CFrame, dt)
+    end
+    desync.spoofed = true
+end, "experimental desync")
+local lastTilt = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not state.aaEnabled or state.fly or os.clock() - lastTilt < 0.1 then return end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local remote = remotes and remotes:FindFirstChild("UpdateTilt")
+    if remote and remote:IsA("RemoteEvent") then
+        lastTilt = os.clock()
+        pcall(function() remote:FireServer(state.aaMode == "FlatRandom" and 250 or state.aaPitch) end)
+    end
+end, "anti-aim look tilt")
+
+-- Project Delta FPS updateClient settings, adapted from Pin.Reta.
+-- Applied lazily and only to existing settings fields; unavailable executors
+-- leave these options off instead of installing an unverified global hook.
+local gunSettings = {rapid = false, delay = 0.05, instantAim = false, fireModes = false, obstruction = false}
+local wrappedFrameworks = {}
+local savedGunFields = setmetatable({}, {__mode = "k"})
+local function restoreGunFields()
+    for settings, saved in pairs(savedGunFields) do
+        for key, value in pairs(saved) do pcall(function() settings[key] = value end) end
+        savedGunFields[settings] = nil
+    end
+end
+local function cleanupGunFrameworks()
+    restoreGunFields()
+    for _, entry in ipairs(wrappedFrameworks) do
+        pcall(function() if rawget(entry.owner, "updateClient") == entry.wrapper then entry.owner.updateClient = entry.original end end)
+    end
+    table.clear(wrappedFrameworks)
+end
+local function installGunFrameworks()
+    if #wrappedFrameworks > 0 then return true end
+    if type(getgc) ~= "function" then return false, "getgc is unavailable" end
+    local ok, objects = pcall(getgc, true)
+    if not ok or type(objects) ~= "table" then return false, "Could not inspect the Project Delta FPS framework" end
+    for _, owner in pairs(objects) do
+        if type(owner) == "table" then
+            local original = rawget(owner, "updateClient")
+            if type(original) == "function" then
+                local wrapper = function(...)
+                    local settings = select(1, ...)
+                    if type(settings) == "table" then
+                        local saved = savedGunFields[settings]
+                        local function setExisting(key, value)
+                            if rawget(settings, key) == nil then return end
+                            if not saved then saved = {}; savedGunFields[settings] = saved end
+                            if saved[key] == nil then saved[key] = settings[key] end
+                            settings[key] = value
+                        end
+                        local ok, err = pcall(function()
+                            if gunSettings.rapid then setExisting("FireRate", gunSettings.delay) end
+                            if gunSettings.instantAim then setExisting("AimInSpeed", 0); setExisting("AimOutSpeed", 0) end
+                            if gunSettings.fireModes then setExisting("FireModes", {"Auto", "Semi"}) end
+                            if gunSettings.obstruction then
+                                for _, key in ipairs({"TouchWallPosY", "TouchWallPosZ", "TouchWallRotX", "TouchWallRotY"}) do setExisting(key, 0) end
+                            end
+                        end)
+                        if not ok then warn("[gamesense] weapon settings: " .. tostring(err)) end
+                    end
+                    return original(...)
+                end
+                local setOk = pcall(function() owner.updateClient = wrapper end)
+                if setOk and rawget(owner, "updateClient") == wrapper then
+                    table.insert(wrappedFrameworks, {owner = owner, original = original, wrapper = wrapper})
+                end
+            end
+        end
+    end
+    return #wrappedFrameworks > 0, "No writable Project Delta updateClient function was found; enter the game before enabling"
+end
+local weaponMods = Combat:Section({Name = "Weapon settings", Side = "Right", Fill = false})
+local function setGunOption(flag, name, value)
+    if value then
+        local ok, err = installGunFrameworks()
+        if not ok then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+    end
+    restoreGunFields()
+    gunSettings[name] = value
+end
+state.createAmmoRecoil(weaponMods)
+weaponMods:Toggle({Name = "Rapid fire", Flag = "gun_rapid", Callback = function(v) setGunOption("gun_rapid", "rapid", v) end})
+weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 0.5, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
+weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
+weaponMods:Toggle({Name = "Unlock fire modes", Flag = "gun_fire_modes", Callback = function(v) setGunOption("gun_fire_modes", "fireModes", v) end})
+-- Pin.Reta/Tomboy advance camera viewmodel Equip tracks; do not alter other tracks.
+local instantEquip, modifiedEquipTracks = false, setmetatable({}, {__mode = "k"})
+local function restoreEquipTracks()
+    for track, speed in pairs(modifiedEquipTracks) do
+        pcall(function() if track.Speed == 15 then track:AdjustSpeed(speed) end end)
+        modifiedEquipTracks[track] = nil
+    end
+end
+weaponMods:Toggle({Name = "Instant equip (experimental)", Flag = "gun_instant_equip", Callback = function(v)
+    instantEquip = v
+    if not v then restoreEquipTracks() end
+end})
+Library:Connection(RunService.RenderStepped, function()
+    if not instantEquip then return end
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    for _, vm in ipairs(camera:GetChildren()) do
+        -- Camera may contain other models; Tomboy excludes the local character.
+        if vm:IsA("Model") and vm ~= Client.Character and vm.Name ~= Client.Name then
+            local humanoid = vm:FindFirstChildOfClass("Humanoid")
+            local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+            if animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    local animation = track.Animation
+                    if animation and animation.Name == "Equip" and not modifiedEquipTracks[track] then
+                        local original = track.Speed
+                        local ok = pcall(function() track:AdjustSpeed(15) end)
+                        if ok then
+                            modifiedEquipTracks[track] = original
+                            pcall(function() if track.Length > 0.01 then track.TimePosition = track.Length - 0.01 end end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end, "Project Delta instant equip")
+
+
+-- Backtrack accelerates the viewmodel's Use, UseAlt and Stab tracks. This is
+-- visual/client timing only; it does not promise a faster server attack.
+do
+    local knife = {enabled = false, rate = 1, tracks = setmetatable({}, {__mode = "k"})}
+    state.rapidKnife = knife
+    function knife.restore(track, saved)
+        pcall(function() if track.Speed == saved.applied then track:AdjustSpeed(saved.original) end end)
+        knife.tracks[track] = nil
+    end
+    function knife.clear()
+        for track, saved in pairs(knife.tracks) do knife.restore(track, saved) end
+    end
+    function knife.update()
+        if not knife.enabled then knife.clear(); return end
+        local camera = Workspace.CurrentCamera
+        local vm = camera and camera:FindFirstChild("ViewModel")
+        local humanoid = vm and vm:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        local seen = {}
+        if animator then for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            local animation = track.Animation
+            local name = animation and animation.Name
+            if name == "Use" or name == "UseAlt" or name == "Stab" then
+                seen[track] = true
+                local saved = knife.tracks[track]
+                if not saved then saved = {original = track.Speed}; knife.tracks[track] = saved
+                elseif track.Speed ~= saved.applied then saved.original = track.Speed end
+                local ok = pcall(track.AdjustSpeed, track, knife.rate)
+                if ok then saved.applied = knife.rate end
+            end
+        end end
+        for track, saved in pairs(knife.tracks) do if not seen[track] then knife.restore(track, saved) end end
+    end
+    weaponMods:Toggle({Name = "Rapid knife animation (experimental)", Flag = "rapid_knife", Callback = function(v) knife.enabled = v; knife.update() end})
+    weaponMods:Slider({Name = "Knife animation speed", Flag = "rapid_knife_rate", Min = 1, Max = 100, Default = 1, Callback = function(v) knife.rate = v; knife.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not knife.enabled then return end
+        knife.update()
+    end, "rapid knife animations")
+end
+
+-- Pin.Reta's AccuracyDeviation override; inactive after unload.
+local noSpreadHook
+local function installNoSpreadHook()
+    local key = "__gamesense_delta_attribute_hook_v2"
+    local env = getgenv()
+    if type(env[key]) == "table" and env[key].installed then return env[key] end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" then
+        return nil, "No-spread requires namecall hook APIs"
+    end
+    local manager = {enabled = false, blockADS = false, noSprint = false, sprinting = nil, installed = false}
+    local original
+    local ok, result = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if (manager.enabled or manager.blockADS or manager.noSprint) and not checkcaller() and getnamecallmethod() == "GetAttribute" then
+                local attribute = select(1, ...)
+                if manager.enabled and attribute == "AccuracyDeviation" then return 0 end
+                if manager.blockADS and attribute == "BlockADS" then return false end
+                if manager.noSprint and manager.sprinting and object == manager.sprinting and attribute == "Value" then return false end
+            end
+            return original(object, ...)
+        end))
+    end)
+    if not ok or type(result) ~= "function" then return nil, "Could not install no-spread hook: " .. tostring(result) end
+    original, manager.installed = result, true
+    env[key] = manager
+    return manager
+end
+weaponMods:Toggle({Name = "No spread (experimental)", Flag = "gun_no_spread", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_spread:Set(false); return end
+        noSpreadHook = manager
+    end
+    if noSpreadHook then noSpreadHook.enabled = v end
+end})
+
+-- Backtrack's two additional weapon options, separately controlled from
+-- spread. Sprint masking is restricted to the local replicated Sprinting value.
+weaponMods:Toggle({Name = "Remove weapon obstruction (experimental)", Flag = "gun_no_obstruction", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_obstruction:Set(false); return end
+        local ok, frameworkError = installGunFrameworks()
+        if not ok then warn("[gamesense] " .. frameworkError); Library.Flags.gun_no_obstruction:Set(false); return end
+        noSpreadHook = manager
+    end
+    restoreGunFields()
+    gunSettings.obstruction = v
+    if noSpreadHook then noSpreadHook.blockADS = v end
+end})
+weaponMods:Toggle({Name = "Remove sprint animation (experimental)", Flag = "gun_no_sprint_animation", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_no_sprint_animation:Set(false); return end
+        noSpreadHook = manager
+    end
+    if noSpreadHook then noSpreadHook.noSprint = v; if not v then noSpreadHook.sprinting = nil end end
+end})
+Library:Connection(RunService.Heartbeat, function()
+    if not noSpreadHook or not noSpreadHook.noSprint then return end
+    local players = ReplicatedStorage:FindFirstChild("Players")
+    local data = players and players:FindFirstChild(Client.Name)
+    local status = data and data:FindFirstChild("Status")
+    local variables = status and status:FindFirstChild("GameplayVariables")
+    noSpreadHook.sprinting = variables and variables:FindFirstChild("Sprinting") or nil
+end, "sprint animation target")
+
+-- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.
+-- Wrap table members only while enabled; cached function references may not be affected.
+local springState = {recoil = false, bob = false}
+local springHooks = {}
+local function cleanupSprings()
+    for _, entry in ipairs(springHooks) do
+        pcall(function()
+            if rawget(entry.owner, "shove") == entry.shoveWrapper then entry.owner.shove = entry.shove end
+            if rawget(entry.owner, "update") == entry.updateWrapper then entry.owner.update = entry.update end
+        end)
+    end
+    table.clear(springHooks)
+end
+local function installSprings()
+    if #springHooks > 0 then return true end
+    if type(getgc) ~= "function" then return false, "getgc is unavailable" end
+    local ok, objects = pcall(getgc, true)
+    if not ok or type(objects) ~= "table" then return false, "Could not inspect spring tables" end
+    for _, owner in pairs(objects) do
+        if type(owner) == "table" then
+            local shove, update = rawget(owner, "shove"), rawget(owner, "update")
+            if type(shove) == "function" and type(update) == "function" then
+                local shoveWrapper = function(...) if springState.recoil then return true end; return shove(...) end
+                local updateWrapper = function(...) if springState.bob then return Vector3.zero end; return update(...) end
+                local changed = pcall(function() owner.shove = shoveWrapper; owner.update = updateWrapper end)
+                if changed and rawget(owner, "shove") == shoveWrapper and rawget(owner, "update") == updateWrapper then
+                    table.insert(springHooks, {owner=owner, shove=shove, update=update, shoveWrapper=shoveWrapper, updateWrapper=updateWrapper})
+                else
+                    pcall(function() if rawget(owner, "shove") == shoveWrapper then owner.shove = shove end end)
+                    pcall(function() if rawget(owner, "update") == updateWrapper then owner.update = update end end)
+                end
+            end
+        end
+    end
+    return #springHooks > 0, "No writable spring tables found; enter the game before enabling"
+end
+local function setSpringOption(flag, option, value)
+    if value then
+        local ok, err = installSprings()
+        if not ok then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+    end
+    springState[option] = value
+    if not springState.recoil and not springState.bob then cleanupSprings() end
+end
+weaponMods:Toggle({Name = "No recoil (spring)", Flag = "gun_no_recoil", Callback = function(v) setSpringOption("gun_no_recoil", "recoil", v) end})
+weaponMods:Toggle({Name = "No gun bob (spring)", Flag = "gun_no_bob", Callback = function(v) setSpringOption("gun_no_bob", "bob", v) end})
+
+-- Backtrack identifies the weapon framework by its springs.sway.Position.
+-- These targeted property overrides are separate from Pin.Reta's wrappers.
+do
+    local runtime = {sway = false, lean = false, frameworks = setmetatable({}, {__mode = "k"}), saved = {}, lastScan = -math.huge, lastUpdate = 0}
+    state.weaponSpring = runtime
+    function runtime.write(spring, key, value)
+        if type(spring) ~= "table" then return end
+        pcall(function()
+            local current = spring[key]
+            if current == nil then return end
+            local fields = runtime.saved[spring]
+            if not fields then fields = {}; runtime.saved[spring] = fields end
+            local entry = fields[key]
+            if not entry then entry = {original = current}; fields[key] = entry
+            elseif current ~= entry.applied then entry.original = current end
+            spring[key] = value
+            entry.applied = value
+        end)
+    end
+    function runtime.restore(spring, key)
+        local fields = runtime.saved[spring]
+        local entry = fields and fields[key]
+        if not entry then return end
+        pcall(function() if spring[key] == entry.applied then spring[key] = entry.original end end)
+        fields[key] = nil
+        if next(fields) == nil then runtime.saved[spring] = nil end
+    end
+    function runtime.clear()
+        for spring, fields in pairs(runtime.saved) do
+            for key in pairs(fields) do runtime.restore(spring, key) end
+        end
+        table.clear(runtime.frameworks)
+        runtime.lastScan = -math.huge
+    end
+    function runtime.discover()
+        if type(getgc) ~= "function" then return false end
+        local ok, objects = pcall(getgc, true)
+        if not ok or type(objects) ~= "table" then return false end
+        local found, activeSprings = setmetatable({}, {__mode = "k"}), {}
+        for _, owner in pairs(objects) do
+            if type(owner) == "table" then
+                local springs = rawget(owner, "springs")
+                if type(springs) == "table" then
+                    local sway, wall, lean = rawget(springs, "sway"), rawget(springs, "wallTouchTilt"), rawget(springs, "leanAlpha")
+                    if type(sway) == "table" and type(wall) == "table" and type(lean) == "table" and typeof(rawget(sway, "Position")) == "Vector3" then
+                        found[springs] = true
+                        activeSprings[sway], activeSprings[wall], activeSprings[lean] = true, true, true
+                    end
+                end
+            end
+        end
+        runtime.frameworks = found
+        for spring, fields in pairs(runtime.saved) do
+            if not activeSprings[spring] then for key in pairs(fields) do runtime.restore(spring, key) end end
+        end
+        return true
+    end
+    function runtime.update()
+        local active = runtime.sway or runtime.lean or gunSettings.obstruction
+        if not active then if next(runtime.saved) or next(runtime.frameworks) then runtime.clear() end; return end
+        local now = os.clock()
+        if now - runtime.lastScan >= 3 then
+            runtime.lastScan = now
+            local inspected = runtime.discover()
+            if (not inspected or not next(runtime.frameworks)) and not runtime.warned then
+                runtime.warned = true
+                warn("[Overtonight] Weapon spring framework not found; overrides will retry")
+            elseif inspected and next(runtime.frameworks) then runtime.warned = false end
+        end
+        for springs in pairs(runtime.frameworks) do
+            local sway, wall, lean = rawget(springs, "sway"), rawget(springs, "wallTouchTilt"), rawget(springs, "leanAlpha")
+            if runtime.sway then
+                runtime.write(sway, "Force", 0); runtime.write(sway, "Speed", 0); runtime.write(sway, "Position", Vector3.zero)
+            elseif type(sway) == "table" then
+                runtime.restore(sway, "Force"); runtime.restore(sway, "Speed"); runtime.restore(sway, "Position")
+            end
+            if gunSettings.obstruction then runtime.write(wall, "Force", 0); runtime.write(wall, "Speed", 0)
+            elseif type(wall) == "table" then runtime.restore(wall, "Force"); runtime.restore(wall, "Speed") end
+            if runtime.lean then runtime.write(lean, "Force", 25); runtime.write(lean, "Speed", 50)
+            elseif type(lean) == "table" then runtime.restore(lean, "Force"); runtime.restore(lean, "Speed") end
+        end
+    end
+    weaponMods:Toggle({Name = "No sway (framework springs)", Flag = "gun_spring_no_sway", Callback = function(v) runtime.sway = v; if not v then runtime.update() end end})
+    weaponMods:Toggle({Name = "Instant lean (framework springs)", Flag = "gun_spring_instant_lean", Callback = function(v) runtime.lean = v; if not v then runtime.update() end end})
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - runtime.lastUpdate < 0.15 then return end
+        runtime.lastUpdate = os.clock(); runtime.update()
+    end, "weapon framework spring overrides")
+end
+
+local overlay = {}
+local playerShapes = {}
+local skeletonLinks = {
+    {"Head", "UpperTorso"}, {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "LeftUpperArm"}, {"LeftUpperArm", "LeftLowerArm"}, {"LeftLowerArm", "LeftHand"},
+    {"UpperTorso", "RightUpperArm"}, {"RightUpperArm", "RightLowerArm"}, {"RightLowerArm", "RightHand"},
+    {"LowerTorso", "LeftUpperLeg"}, {"LeftUpperLeg", "LeftLowerLeg"}, {"LeftLowerLeg", "LeftFoot"},
+    {"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"},
+}
+local function removeShapes(player)
+    local shapes = playerShapes[player]
+    if not shapes then return end
+    for _, name in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline"}) do
+        if shapes[name] then pcall(function() shapes[name]:Remove() end) end
+    end
+    for _, line in ipairs(shapes.lines) do pcall(function() line:Remove() end) end
+    for _, item in ipairs(shapes.healthGlow or {}) do
+        for _, object in ipairs(item) do pcall(function() object:Remove() end) end
+    end
+    for _, object in ipairs(shapes.healthSegments or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.boxGradient or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.fillGradient or {}) do pcall(function() object:Remove() end) end
+    for _, object in ipairs(shapes.boxGlow or {}) do pcall(function() object:Remove() end) end
+    if shapes.chams then shapes.chams:Destroy() end
+    if state.boxChams then state.boxChams.clear(shapes) end
+    if shapes.weaponIcon then shapes.weaponIcon:Destroy() end
+    playerShapes[player] = nil
+end
+local worldOverlay = {}
+local playerList
+local crosshair = {}
+local outlineLines = {}
+local initialFov = Workspace.CurrentCamera and Workspace.CurrentCamera.FieldOfView
+local drawingSupported = false
+do
+    -- Some executors expose Drawing as userdata rather than a Lua table.
+    local ok, constructor = pcall(function() return Drawing and Drawing.new end)
+    drawingSupported = ok and type(constructor) == "function"
+end
+local function drawing(kind, properties)
+    local object = Drawing.new(kind)
+    -- Drawing transparency is opacity (1 is opaque); executors differ in defaults.
+    object.Transparency = 1
+    for key, value in pairs(properties) do object[key] = value end
+    return object
+end
+-- Pin.Reta's health glow uses six translucent strokes and rounded caps.
+-- Allocate only when enabled, and reuse drawings across frames.
+function state.updateHealthGlow(shapes, enabled, ratio)
+    if enabled and not shapes.healthGlow then
+        shapes.healthGlow = {}
+        for i = 1, 6 do
+            shapes.healthGlow[i] = {
+                drawing("Line", {Visible = false, ZIndex = 1}),
+                drawing("Circle", {Visible = false, Filled = true, ZIndex = 1}),
+                drawing("Circle", {Visible = false, Filled = true, ZIndex = 1}),
+            }
+        end
+    end
+    if not shapes.healthGlow then return end
+    for i, item in ipairs(shapes.healthGlow) do
+        local line, top, bottom = item[1], item[2], item[3]
+        local show = not not (enabled and ratio > 0)
+        line.Visible, top.Visible, bottom.Visible = show, show, show
+        if show then
+            local thickness = math.max(1, (state.espGlowSize or 5) * i / 6)
+            local opacity = 0.3 - i * 0.04
+            line.From, line.To = shapes.healthBar.From, shapes.healthBar.To
+            line.Color, line.Thickness, line.Transparency = (state.healthOptions and state.healthOptions.glowColorEnabled) and state.healthOptions.glowColor or shapes.healthBar.Color, thickness, opacity
+            top.Position, bottom.Position = line.To, line.From
+            top.Radius, bottom.Radius = thickness / 2, thickness / 2
+            top.Color, bottom.Color = line.Color, line.Color
+            top.Transparency, bottom.Transparency = opacity, opacity
+        end
+    end
+end
+
+-- Ten small segments reproduce the source's vertical red-to-green gradient.
+function state.updateHealthGradient(shapes, enabled, ratio)
+    if enabled and not shapes.healthSegments then
+        shapes.healthSegments = {}
+        for i = 1, 10 do shapes.healthSegments[i] = drawing("Line", {Visible = false, ZIndex = 3}) end
+    end
+    if not shapes.healthSegments then return end
+    local bar = shapes.healthBar
+    local low = state.espSeparateColors and state.espStyles.healthBottom.color or Color3.fromRGB(255, 0, 0)
+    local high = state.espSeparateColors and state.espStyles.healthTop.color or Color3.fromRGB(0, 255, 0)
+    for i, segment in ipairs(shapes.healthSegments) do
+        local lower, upper = (i - 1) / 10, math.min(i / 10, ratio)
+        segment.Visible = not not (enabled and upper > lower and ratio > 0)
+        if segment.Visible then
+            -- healthBar.To is already clipped to the current health fraction.
+            segment.From, segment.To = bar.From:Lerp(bar.To, lower / ratio), bar.From:Lerp(bar.To, upper / ratio)
+            segment.Color, segment.Thickness = state.healthOptions and state.healthOptions.color(low, high, (lower + upper) / 2) or low:Lerp(high, (lower + upper) / 2), state.espHealthThickness
+        end
+    end
+end
+
+-- A limited set of reusable Drawing objects approximates Backtrack's box
+-- gradients without introducing an additional ScreenGui or per-frame objects.
+function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
+    local steps = 12
+    if boxOn and not shapes.boxGradient then
+        shapes.boxGradient = {}
+        for i = 1, steps * 2 + 2 do shapes.boxGradient[i] = drawing("Line", {Visible = false, Thickness = 1, ZIndex = 3}) end
+    end
+    if fillOn and not shapes.fillGradient then
+        shapes.fillGradient = {}
+        for i = 1, steps do shapes.fillGradient[i] = drawing("Square", {Visible = false, Filled = true, ZIndex = 1}) end
+    end
+    if shapes.boxGradient then
+        for _, line in ipairs(shapes.boxGradient) do line.Visible = not not boxOn end
+        if boxOn then
+            for i = 1, steps do
+                local y1, y2 = pos.Y + size.Y * (i - 1) / steps, pos.Y + size.Y * i / steps
+                local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / steps)
+                local left, right = shapes.boxGradient[i * 2 - 1], shapes.boxGradient[i * 2]
+                left.From, left.To = Vector2.new(pos.X, y1), Vector2.new(pos.X, y2)
+                right.From, right.To = Vector2.new(pos.X + size.X, y1), Vector2.new(pos.X + size.X, y2)
+                left.Color, right.Color, left.Transparency, right.Transparency = color, color, state.espBoxAlpha, state.espBoxAlpha
+            end
+            local top, bottom = shapes.boxGradient[steps * 2 + 1], shapes.boxGradient[steps * 2 + 2]
+            top.From, top.To = Vector2.new(pos.X, pos.Y), Vector2.new(pos.X + size.X, pos.Y)
+            bottom.From, bottom.To = Vector2.new(pos.X, pos.Y + size.Y), Vector2.new(pos.X + size.X, pos.Y + size.Y)
+            top.Color, bottom.Color, top.Transparency, bottom.Transparency = state.espBoxGradientTop, state.espBoxGradientBottom, state.espBoxAlpha, state.espBoxAlpha
+        end
+    end
+    if shapes.fillGradient then
+        for i, strip in ipairs(shapes.fillGradient) do
+            strip.Visible = not not fillOn
+            if fillOn then
+                strip.Position = Vector2.new(pos.X, pos.Y + size.Y * (i - 1) / steps)
+                strip.Size = Vector2.new(size.X, size.Y / steps + 0.5)
+                strip.Color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / steps)
+                strip.Transparency = state.espFillAlpha
+            end
+        end
+    end
+end
+
+function state.updateEspBoxGlow(shapes, enabled, pos, size)
+    if enabled and not shapes.boxGlow then
+        shapes.boxGlow = {}
+        for i = 1, 5 do shapes.boxGlow[i] = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 1}) end
+    end
+    if not shapes.boxGlow then return end
+    for i, glow in ipairs(shapes.boxGlow) do
+        glow.Visible = not not enabled
+        if enabled then
+            local spread = i * (state.espBoxGlowSize or 5) / 5
+            glow.Position, glow.Size = Vector2.new(pos.X - spread, pos.Y - spread), Vector2.new(size.X + spread * 2, size.Y + spread * 2)
+            glow.Color = state.espBoxGlowColor
+            glow.Transparency = math.clamp((state.espBoxGlowOpacity or 0.5) * (1 - (i - 1) / 5), 0, 1)
+        end
+    end
+end
+
+local function removePlayer(player)
+    removeShapes(player)
+    local entry = overlay[player]
+    if entry then
+        for _, object in pairs(entry) do pcall(function() object:Remove() end) end
+        overlay[player] = nil
+    end
+end
+local function addPlayer(player)
+    if player == Client or overlay[player] or not drawingSupported then return end
+    overlay[player] = {
+        name = drawing("Text", {Center = true, Visible = false}),
+        secondaryName = drawing("Text", {Center = true, Visible = false}),
+        flagKd = drawing("Text", {Center = false, Visible = false}),
+        flagVisible = drawing("Text", {Center = false, Visible = false}),
+        flagDesync = drawing("Text", {Center = false, Visible = false}),
+        flagTransparent = drawing("Text", {Center = false, Visible = false}),
+        distance = drawing("Text", {Center = true, Visible = false}),
+        weapon = drawing("Text", {Center = true, Visible = false}),
+        health = drawing("Text", {Center = false, Visible = false}),
+    }
+end
+if drawingSupported then
+    for _, player in ipairs(Players:GetPlayers()) do addPlayer(player) end
+    for i = 1, 4 do
+        outlineLines[i] = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), ZIndex = 1})
+        crosshair[i] = drawing("Line", {Visible = false, ZIndex = 2})
+    end
+    crosshair.dot = drawing("Circle", {Visible = false, Filled = true, Radius = 2})
+    crosshair.label = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 14, Font = 2})
+    crosshair.logo = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 13, Font = 2, Text = "Overtonight"})
+end
+Library:Connection(Players.PlayerAdded, function(player)
+    addPlayer(player)
+    if playerList then playerList:AddValue(player.Name) end
+end, "player added")
+Library:Connection(Players.PlayerRemoving, function(player)
+    removePlayer(player)
+    if playerList then playerList:RemoveValue(player.Name) end
+end, "player removed")
+
+-- Track source AiZones humanoid models with the same reusable drawing renderer.
+do
+    local botEsp = {entries = {}, lastScan = 0}
+    state.botEsp = botEsp
+    function botEsp.clear()
+        for model, proxy in pairs(botEsp.entries) do removePlayer(proxy); botEsp.entries[model] = nil end
+    end
+    function botEsp.update()
+        if not state.npcs or not drawingSupported then botEsp.clear(); return end
+        local seen = {}
+        local zones = Workspace:FindFirstChild("AiZones")
+        if zones then for _, zone in ipairs(zones:GetChildren()) do for _, model in ipairs(zone:GetChildren()) do
+            if model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
+                seen[model] = true
+                local proxy = botEsp.entries[model]
+                if not proxy then
+                    proxy = {Name = model.Name, DisplayName = model.Name, Character = model, isNpc = true}
+                    botEsp.entries[model] = proxy
+                    addPlayer(proxy)
+                else proxy.Name, proxy.DisplayName = model.Name, model.Name end
+            end
+        end end end
+        for model, proxy in pairs(botEsp.entries) do
+            if not seen[model] then removePlayer(proxy); botEsp.entries[model] = nil end
+        end
+    end
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - botEsp.lastScan < 0.5 then return end
+        botEsp.lastScan = os.clock(); botEsp.update()
+    end, "NPC ESP tracking")
+end
+
+local playersSection = PlayerTab:Section({Name = "Players", Fill = true})
+playerList = playersSection:List({Size = 200, Flag = "selected_player"})
+for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then playerList:AddValue(player.Name) end end
+-- Backtrack's per-player priority classifications, stored for this session.
+do
+    local policy = {classes = {}, teammates = {}, lastRefresh = -math.huge, targetFriendlies = false, prioritizeEnemies = true}
+    state.targetPolicy = policy
+    function policy.assign(classification)
+        local name = playerList:Get()
+        local player = name and Players:FindFirstChild(name)
+        if not player or player == Client then Library:Notify({Message = "Select a player first", Delay = 3}); return false end
+        policy.classes[player.UserId] = classification ~= "Neutral" and classification or nil
+        Library:Notify({Message = player.Name .. " priority: " .. classification, Delay = 3})
+        return true
+    end
+    function policy.refresh(now)
+        if now - policy.lastRefresh < 2 then return end
+        policy.lastRefresh = now
+        local teammates = {}
+        local ok = pcall(function()
+            local clans = ReplicatedStorage:FindFirstChild("Clans")
+            if not clans then return end
+            for _, clan in ipairs(clans:GetChildren()) do
+                local owner = clan:GetAttribute("Owner")
+                if owner == Client.Name or clan:FindFirstChild(Client.Name) then
+                    if type(owner) == "string" and owner ~= Client.Name then teammates[owner] = true end
+                    for _, member in ipairs(clan:GetChildren()) do
+                        if member.Name ~= Client.Name then teammates[member.Name] = true end
+                    end
+                    break
+                end
+            end
+        end)
+        if ok then policy.teammates = teammates end
+    end
+    function policy.rank(player)
+        local class = policy.classes[player.UserId] or "Neutral"
+        local friendly = class == "Friendly" or (class ~= "Enemy" and policy.teammates[player.Name])
+        if friendly and not policy.targetFriendlies then return nil end
+        if not policy.prioritizeEnemies then return 2 end
+        if class == "Enemy" then return 1 end
+        return friendly and 3 or 2
+    end
+    playersSection:Button({Name = "Mark selected player enemy", Callback = function() policy.assign("Enemy") end})
+    playersSection:Button({Name = "Mark selected player friendly", Callback = function() policy.assign("Friendly") end})
+    playersSection:Button({Name = "Reset selected player priority", Callback = function() policy.assign("Neutral") end})
+    playersSection:Label({Message = "Priority labels last for this session"})
+end
+playersSection:Button({Name = "Spectate selected player", Callback = function()
+    local player = Players:FindFirstChild(playerList:Get() or "")
+    local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid and Workspace.CurrentCamera then state.spectating = true; Workspace.CurrentCamera.CameraSubject = humanoid end
+end})
+playersSection:Button({Name = "Stop spectating", Callback = function()
+    state.spectating = false
+    local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid and Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = humanoid end
+end})
+
+-- Visible camera aim and target selection. This is not silent aim.
+local targeting = {enabled = false, showFov = false, fov = 150, useFov = true, visibility = true,
+    npcs = false, helicopters = false, targetPlayers = true, sorting = "Screen center", distanceCheck = true, deadCheck = true, prioritize = false, part = "Head", smoothing = 8, maxDistance = 2500,
+    silent = false, trigger = false, hitChance = 100, indicator = false, line = false, infoX = 20, infoY = 350, randomPart = false,
+    status = false, statusWidth = 100, statusHeight = 6, statusOffset = 32, fovGlow = false, glowIntensity = 1, fovColor = Color3.new(1, 1, 1)}
+local targetCircle = drawingSupported and drawing("Circle", {Visible = false, Filled = false, Thickness = 1, NumSides = 64, Color = Color3.fromRGB(255,255,255), ZIndex = 3}) or nil
+local statusBg = drawingSupported and drawing("Square", {Visible = false, Filled = true, Color = Color3.fromRGB(20, 20, 20), ZIndex = 2}) or nil
+local statusFill = drawingSupported and drawing("Square", {Visible = false, Filled = true, ZIndex = 3}) or nil
+local fovGlow = {}
+if drawingSupported then for i = 1, 20 do fovGlow[i] = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, ZIndex = 1}) end end
+local targetLine = drawingSupported and drawing("Line", {Visible = false, Thickness = 1, Color = Color3.new(1, 1, 1), ZIndex = 2}) or nil
+-- Pin.Reta's target panel layout, restyled to match the Gamesense menu.
+local targetInfo = Instance.new("Frame")
+targetInfo.Name, targetInfo.Size, targetInfo.Position = "GamesenseTargetInfo", UDim2.fromOffset(250, 110), UDim2.fromOffset(20, 350)
+targetInfo.BackgroundColor3, targetInfo.BorderColor3 = Color3.fromRGB(18, 18, 18), Color3.fromRGB(5, 5, 5)
+targetInfo.Visible, targetInfo.Active, targetInfo.ZIndex, targetInfo.Parent = false, true, 100, Library.UI.ScreenGUI
+local targetInner = Instance.new("Frame")
+targetInner.Size, targetInner.Position = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1)
+targetInner.BackgroundColor3, targetInner.BorderColor3, targetInner.ZIndex, targetInner.Parent = Color3.fromRGB(27, 27, 27), Color3.fromRGB(55, 55, 55), 101, targetInfo
+local targetAccent = Instance.new("Frame")
+targetAccent.Size, targetAccent.Position, targetAccent.BorderSizePixel = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0
+targetAccent.BackgroundColor3, targetAccent.ZIndex, targetAccent.Parent = Library.Theme.Default.Accent, 102, targetInner
+Library:AddTheme(targetAccent, {BackgroundColor3 = "Accent"})
+local function targetLabel(x, y, w, color)
+    local label = Instance.new("TextLabel")
+    label.Position, label.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, 16)
+    label.BackgroundTransparency, label.TextColor3, label.TextSize = 1, color, 13
+    label.FontFace, label.TextXAlignment, label.TextTruncate = Library.UI.NewFont, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd
+    label.ZIndex, label.Parent = 103, targetInner
+    return label
+end
+local targetAvatar = Instance.new("ImageLabel")
+targetAvatar.Size, targetAvatar.Position = UDim2.fromOffset(72, 72), UDim2.fromOffset(8, 12)
+targetAvatar.BackgroundColor3, targetAvatar.BorderColor3 = Color3.fromRGB(35, 35, 35), Color3.fromRGB(60, 60, 60)
+targetAvatar.ZIndex, targetAvatar.Parent = 102, targetInner
+local targetTitle = targetLabel(89, 10, 150, Library.Theme.Default.Accent)
+local targetDetails = targetLabel(89, 30, 150, Color3.fromRGB(220, 220, 220))
+local targetWeapon = targetLabel(89, 49, 150, Color3.fromRGB(220, 220, 220))
+local targetBarBg = Instance.new("Frame")
+targetBarBg.Size, targetBarBg.Position, targetBarBg.BorderSizePixel = UDim2.fromOffset(150, 12), UDim2.fromOffset(89, 73), 0
+targetBarBg.BackgroundColor3, targetBarBg.ZIndex, targetBarBg.Parent = Color3.fromRGB(8, 8, 8), 102, targetInner
+local targetBar = Instance.new("Frame")
+targetBar.Size, targetBar.Position, targetBar.BorderSizePixel = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1), 0
+targetBar.BackgroundColor3, targetBar.ZIndex, targetBar.Parent = Library.Theme.Default.Accent, 103, targetBarBg
+local targetHealth = targetLabel(89, 89, 150, Color3.fromRGB(220, 220, 220))
+local targetDrag, targetDragStart, targetDragOrigin = false, nil, nil
+Library:Connection(targetInfo.InputBegan, function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin = true, input.Position, targetInfo.AbsolutePosition end
+end, "target panel drag start")
+Library:Connection(UserInputService.InputChanged, function(input)
+    if targetDrag and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - targetDragStart
+        targeting.infoX, targeting.infoY = math.max(0, targetDragOrigin.X + delta.X), math.max(0, targetDragOrigin.Y + delta.Y)
+    end
+end, "target panel drag")
+Library:Connection(UserInputService.InputEnded, function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag = false end
+end, "target panel drag end")
+local targetAvatarId = 0
+local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
+targetingSection = state.organizeSection(Combat, targetingSection, {
+    {name = "Target HUD and status", side = "Left", patterns = {"target_info", "target_health", "target_status", "target panel", "target health", "status text"}},
+    {name = "Target line", side = "Left", patterns = {"target_line", "target line"}},
+    {name = "Manipulation and resolver", side = "Left", patterns = {"aim_manipulation", "manipulation", "resolve_desync", "lift_hitboxes", "lift_height", "aim_wallbang", "instant_hit"}},
+    {name = "Shot visuals", side = "Left", patterns = {"bullet_tracer", "tracer_", "tracer ", "shot_impact", "shot impact", "predicted shot"}},
+})
+targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
+targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
+targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_color", Default = targeting.fovColor, Callback = function(v) targeting.fovColor = v end})
+-- Backtrack-style optional FOV fill and outline; Drawing circles are solid,
+-- not a reproduction of the source GUI's rotating gradients.
+do
+    local style = {fill = false, outline = false, fillColor = Color3.fromRGB(153, 196, 39), outlineColor = Color3.new(0, 0, 0), fillOpacity = 0.15, outlineOpacity = 1}
+    targeting.fovStyle = style
+    function style.hide()
+        if style.fillObject then style.fillObject.Visible = false end
+        if style.outlineObject then style.outlineObject.Visible = false end
+    end
+    function style.clear()
+        for _, key in ipairs({"fillObject", "outlineObject"}) do
+            if style[key] then pcall(function() style[key]:Remove() end); style[key] = nil end
+        end
+    end
+    function style.update(position, radius, visible)
+        if not drawingSupported then return end
+        if style.fill and visible and not style.fillObject then style.fillObject = drawing("Circle", {Visible = false, Filled = true, NumSides = 64, ZIndex = 0}) end
+        if style.outline and visible and not style.outlineObject then style.outlineObject = drawing("Circle", {Visible = false, Filled = false, NumSides = 64, Thickness = 3, ZIndex = 2}) end
+        for _, spec in ipairs({{"fillObject", "fill", "fillColor", "fillOpacity"}, {"outlineObject", "outline", "outlineColor", "outlineOpacity"}}) do
+            local object = style[spec[1]]
+            if object then
+                object.Visible = not not (visible and style[spec[2]])
+                if object.Visible then
+                    object.Position, object.Radius, object.Color, object.Transparency = position, radius, style[spec[3]], style[spec[4]]
+                    if spec[1] == "outlineObject" then object.Thickness = (targeting.fovThickness or 1) + 2 end
+                end
+            end
+        end
+    end
+    targetingSection:Toggle({Name = "FOV fill", Flag = "aim_fov_fill", Callback = function(v) style.fill = v end})
+    targetingSection:Label({Message = "FOV fill color"}):ColorPicker({Flag = "aim_fov_fill_color", Default = style.fillColor, Callback = function(v) style.fillColor = v end})
+    targetingSection:Slider({Name = "FOV fill opacity", Flag = "aim_fov_fill_opacity", Min = 0, Max = 100, Default = 15, Ending = "%", Callback = function(v) style.fillOpacity = v / 100 end})
+    targetingSection:Toggle({Name = "FOV outline", Flag = "aim_fov_outline", Callback = function(v) style.outline = v end})
+    targetingSection:Label({Message = "FOV outline color"}):ColorPicker({Flag = "aim_fov_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+    targetingSection:Slider({Name = "FOV outline opacity", Flag = "aim_fov_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.outlineOpacity = v / 100 end})
+end
+targetingSection:Toggle({Name = "FOV glow", Flag = "aim_fov_glow", Callback = function(v) targeting.fovGlow = v end})
+targetingSection:Slider({Name = "FOV glow intensity", Flag = "aim_fov_glow_intensity", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) targeting.glowIntensity = v end})
+targetingSection:Toggle({Name = "Use FOV", Flag = "aim_use_fov", Default = true, Callback = function(v) targeting.useFov = v end})
+targetingSection:Slider({Name = "FOV line thickness", Flag = "aim_fov_thickness", Min = 1, Max = 5, Default = 1, Callback = function(v) targeting.fovThickness = v end})
+targetingSection:Slider({Name = "FOV radius", Flag = "aim_fov", Min = 10, Max = 800, Default = 150, Callback = function(v) targeting.fov = v end})
+targetingSection:Toggle({Name = "Visibility check", Flag = "aim_visibility", Default = true, Callback = function(v) targeting.visibility = v end})
+targetingSection:Toggle({Name = "Dead check", Flag = "aim_dead_check", Default = true, Callback = function(v) targeting.deadCheck = v end})
+targetingSection:Toggle({Name = "Target friendlies", Flag = "aim_target_friendlies", Callback = function(v) state.targetPolicy.targetFriendlies = v end})
+targetingSection:Toggle({Name = "Prioritize marked enemies", Flag = "aim_prioritize_enemies", Default = true, Callback = function(v) state.targetPolicy.prioritizeEnemies = v end})
+targetingSection:Toggle({Name = "Target players", Flag = "aim_target_players", Default = true, Callback = function(v) targeting.targetPlayers = v end})
+targetingSection:Dropdown({Name = "Target sorting", Flag = "aim_target_sorting", Content = {"Screen center", "Mouse", "Distance"}, Default = "Screen center", Callback = function(v) targeting.sorting = v end})
+targetingSection:Toggle({Name = "Limit target distance", Flag = "aim_distance_check", Default = true, Callback = function(v) targeting.distanceCheck = v end})
+targetingSection:Toggle({Name = "Target NPCs", Flag = "aim_npcs", Callback = function(v) targeting.npcs = v end})
+targetingSection:Toggle({Name = "Target MI24V / BTR80", Flag = "aim_vehicles", Callback = function(v) targeting.helicopters = v end})
+targetingSection:Toggle({Name = "Prioritize selected player", Flag = "aim_priority", Callback = function(v) targeting.prioritize = v end})
+local aimParts = {"Head", "FaceHitBox", "HeadTopHitBox", "UpperTorso", "LowerTorso", "HumanoidRootPart", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightFoot", "RightLowerLeg", "RightUpperLeg", "RightHand", "RightLowerArm", "RightUpperArm"}
+targetingSection:Dropdown({Name = "Aim part", Flag = "aim_part", Content = aimParts, Default = "Head", Callback = function(v) targeting.part = v end})
+targetingSection:Toggle({Name = "Use multiple aim parts", Flag = "aim_multi_parts", Callback = function(v) targeting.multiParts = v end})
+targetingSection:MultiBox({Name = "Aim parts", Flag = "aim_parts", Content = aimParts, Default = {"Head"}, Callback = function(v) targeting.selectedParts = v end})
+targetingSection:Toggle({Name = "Random aim part", Flag = "aim_random_part", Callback = function(v) targeting.randomPart = v end})
+-- Backtrack aim assist supports Camera and Mouse methods. Mouse movement is
+-- best-effort and never falls back to changing the camera on API failure.
+do
+    targeting.aimMethod = "Camera"
+    function targeting.applyAim(camera, part, dt)
+        local factor = math.clamp(dt * targeting.smoothing, 0, 1)
+        if targeting.aimMethod == "Mouse" then
+            if type(mousemoverel) ~= "function" then return false, "mousemoverel unavailable" end
+            local point, visible = camera:WorldToViewportPoint(part.Position)
+            if not visible or point.Z <= 0 then return true end
+            local cursor = UserInputService:GetMouseLocation()
+            local ok, err = pcall(mousemoverel, (point.X - cursor.X) * factor, (point.Y - cursor.Y) * factor)
+            return ok, err
+        end
+        camera.CFrame = camera.CFrame:Lerp(CFrame.new(camera.CFrame.Position, part.Position), factor)
+        return true
+    end
+    targetingSection:Dropdown({Name = "Aim assist method", Flag = "aim_method", Content = {"Camera", "Mouse"}, Default = "Camera", Callback = function(v)
+        if v == "Mouse" and type(mousemoverel) ~= "function" then
+            warn("[Overtonight] Mouse aim requires mousemoverel")
+            targeting.aimMethod = "Camera"
+            if Library.Flags.aim_method then Library.Flags.aim_method:Set("Camera") end
+            return
+        end
+        targeting.aimMethod = v
+    end})
+end
+targetingSection:Slider({Name = "Aim speed", Flag = "aim_smoothing", Min = 1, Max = 30, Default = 8, Callback = function(v) targeting.smoothing = v end})
+targetingSection:Slider({Name = "Max distance", Flag = "aim_max_distance", Min = 100, Max = 3000, Default = 2500, Callback = function(v) targeting.maxDistance = v end})
+targetingSection:Toggle({Name = "Crosshair target status", Flag = "target_status", Callback = function(v) targeting.status = v end})
+-- Tomboy's textual visibility/manipulation indicator, independent of the bar.
+do
+    local status = {enabled = false, size = 16, offset = 20}
+    targeting.textStatus = status
+    function status.hide() if status.object then status.object.Visible = false end end
+    function status.clear() if status.object then pcall(function() status.object:Remove() end); status.object = nil end end
+    function status.update(camera, part, isVisible, hasOrigin)
+        if not status.enabled or not camera or not part or not part.Parent or not drawingSupported then status.hide(); return end
+        if not status.object then status.object = drawing("Text", {Visible = false, Center = true, Outline = true, ZIndex = 4}) end
+        local text = status.object
+        text.Text = isVisible and "visible" or (hasOrigin and "manipulated" or "hidden")
+        text.Color = isVisible and Color3.new(0, 1, 0) or (hasOrigin and Color3.new(1, 1, 0) or Color3.new(1, 0, 0))
+        text.Position = camera.ViewportSize / 2 + Vector2.new(0, (targeting.showFov and targeting.useFov and targeting.fov + 5 or status.offset))
+        text.Size, text.Visible = status.size, true
+    end
+    targetingSection:Toggle({Name = "Crosshair status text", Flag = "target_status_text", Callback = function(v) status.enabled = v; if not v then status.hide() end end})
+    targetingSection:Slider({Name = "Status text size", Flag = "target_status_text_size", Min = 10, Max = 30, Default = 16, Callback = function(v) status.size = v end})
+    targetingSection:Slider({Name = "Status text offset", Flag = "target_status_text_offset", Min = 0, Max = 200, Default = 20, Callback = function(v) status.offset = v end})
+end
+targetingSection:Slider({Name = "Status width", Flag = "target_status_width", Min = 10, Max = 300, Default = 100, Callback = function(v) targeting.statusWidth = v end})
+targetingSection:Slider({Name = "Status height", Flag = "target_status_height", Min = 1, Max = 50, Default = 6, Callback = function(v) targeting.statusHeight = v end})
+targetingSection:Slider({Name = "Status offset", Flag = "target_status_offset", Min = -100, Max = 200, Default = 32, Callback = function(v) targeting.statusOffset = v end})
+targetingSection:Toggle({Name = "Target info", Flag = "target_info", Callback = function(v) targeting.indicator = v end})
+do
+    local healthStyle = {enabled = false, high = Color3.fromRGB(124, 255, 139), low = Color3.fromRGB(255, 72, 118), animate = false, duration = 0.15, easing = "Circular", direction = "InOut"}
+    targeting.healthStyle = healthStyle
+    function healthStyle.ratio(character, target, now)
+        local cache = healthStyle.cache
+        if not healthStyle.animate or not cache or cache.character ~= character then
+            healthStyle.cache = {character = character, from = target, target = target, start = now}
+            return target
+        end
+        local progress = math.clamp((now - cache.start) / math.max(0.01, healthStyle.duration), 0, 1)
+        local eased = TweenService:GetValue(progress, Enum.EasingStyle[healthStyle.easing], Enum.EasingDirection[healthStyle.direction])
+        local current = cache.from + (cache.target - cache.from) * eased
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now end
+        return current
+    end
+    targetingSection:Toggle({Name = "Animate target health", Flag = "target_health_animate", Callback = function(v) healthStyle.animate = v; healthStyle.cache = nil end})
+    targetingSection:Slider({Name = "Target health animation time", Flag = "target_health_animation_time", Min = 0.05, Max = 1, Decimal = 0.01, Default = 0.15, Callback = function(v) healthStyle.duration = v end})
+    targetingSection:Dropdown({Name = "Target health easing", Flag = "target_health_easing", Content = {"Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Circular", Callback = function(v) healthStyle.easing = v end})
+    targetingSection:Dropdown({Name = "Target health direction", Flag = "target_health_direction", Content = {"In", "Out", "InOut"}, Default = "InOut", Callback = function(v) healthStyle.direction = v end})
+    targetingSection:Toggle({Name = "Target health gradient", Flag = "target_health_gradient", Callback = function(v) healthStyle.enabled = v end})
+    targetingSection:Label({Message = "Target health high color"}):ColorPicker({Flag = "target_health_high", Default = healthStyle.high, Callback = function(v) healthStyle.high = v end})
+    targetingSection:Label({Message = "Target health low color"}):ColorPicker({Flag = "target_health_low", Default = healthStyle.low, Callback = function(v) healthStyle.low = v end})
+end
+targetingSection:Toggle({Name = "Target line", Flag = "target_line", Callback = function(v) targeting.line = v end})
+-- Backtrack-inspired snapline styling, separate from target acquisition.
+do
+    local style = {origin = "Screen center", gradient = false, fromColor = Color3.new(1, 1, 1), toColor = Color3.fromRGB(203, 79, 104), opacity = 1, outline = false, outlineColor = Color3.new(0, 0, 0), thickness = 1, segments = {}}
+    targeting.lineStyle = style
+    function style.hide()
+        if style.outlineObject then style.outlineObject.Visible = false end
+        for _, line in ipairs(style.segments) do line.Visible = false end
+    end
+    function style.clear()
+        style.hide()
+        if style.outlineObject then pcall(function() style.outlineObject:Remove() end); style.outlineObject = nil end
+        for _, line in ipairs(style.segments) do pcall(function() line:Remove() end) end
+        style.segments = {}
+    end
+    function style.update(line, from, to)
+        line.From, line.To, line.Color, line.Thickness, line.Transparency = from, to, style.fromColor, style.thickness, style.opacity
+        line.Visible = not style.gradient
+        if style.outline and not style.outlineObject then style.outlineObject = drawing("Line", {Visible = false, ZIndex = 1}) end
+        if style.outlineObject then
+            local outline = style.outlineObject
+            outline.Visible = style.outline
+            outline.From, outline.To, outline.Color, outline.Thickness, outline.Transparency = from, to, style.outlineColor, style.thickness + 2, style.opacity
+        end
+        if style.gradient and #style.segments == 0 then for i = 1, 12 do style.segments[i] = drawing("Line", {Visible = false, ZIndex = 2}) end end
+        for i, segment in ipairs(style.segments) do
+            segment.Visible = style.gradient
+            if style.gradient then
+                local a, b = (i - 1) / #style.segments, i / #style.segments
+                segment.From, segment.To = from + (to - from) * a, from + (to - from) * b
+                segment.Color, segment.Thickness, segment.Transparency = style.fromColor:Lerp(style.toColor, (a + b) / 2), style.thickness, style.opacity
+            end
+        end
+    end
+    targetingSection:Dropdown({Name = "Target line origin", Flag = "target_line_origin", Content = {"Screen center", "Mouse"}, Default = "Screen center", Callback = function(v) style.origin = v end})
+    targetingSection:Toggle({Name = "Target line gradient", Flag = "target_line_gradient", Callback = function(v) style.gradient = v end})
+    targetingSection:Label({Message = "Target line start color"}):ColorPicker({Flag = "target_line_color", Default = style.fromColor, Callback = function(v) style.fromColor = v end})
+    targetingSection:Label({Message = "Target line end color"}):ColorPicker({Flag = "target_line_end_color", Default = style.toColor, Callback = function(v) style.toColor = v end})
+    targetingSection:Slider({Name = "Target line opacity", Flag = "target_line_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    targetingSection:Slider({Name = "Target line thickness", Flag = "target_line_thickness", Min = 1, Max = 6, Default = 1, Callback = function(v) style.thickness = v end})
+    targetingSection:Toggle({Name = "Target line outline", Flag = "target_line_outline", Callback = function(v) style.outline = v end})
+    targetingSection:Label({Message = "Target line outline color"}):ColorPicker({Flag = "target_line_outline_color", Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+end
+targetingSection:Slider({Name = "Target panel transparency", Flag = "target_info_transparency", Min = 0, Max = 90, Default = 0, Ending = "%", Callback = function(v)
+    targetInfo.BackgroundTransparency, targetInner.BackgroundTransparency = v / 100, v / 100
+end})
+targetingSection:Slider({Name = "Target info X", Flag = "target_info_x", Min = 0, Max = 2000, Default = 20, Callback = function(v) targeting.infoX = v end})
+targetingSection:Slider({Name = "Target info Y", Flag = "target_info_y", Min = 0, Max = 1200, Default = 350, Callback = function(v) targeting.infoY = v end})
+local function visibleTarget(camera, character, part)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local ignored = {camera}
+    if Client.Character then table.insert(ignored, Client.Character) end
+    local noCollision = Workspace:FindFirstChild("NoCollision")
+    if noCollision then table.insert(ignored, noCollision) end
+    params.FilterDescendantsInstances, params.IgnoreWater = ignored, true
+    local origin = camera.CFrame.Position
+    if state.freecamOn and state.freecamVisOriginal and Client.Character then
+        local head = Client.Character:FindFirstChild("Head") or Client.Character:FindFirstChild("HumanoidRootPart")
+        if head and head:IsA("BasePart") then origin = head.Position end
+    end
+    local result = Workspace:Raycast(origin, part.Position - origin, params)
+    return not result or result.Instance:IsDescendantOf(character)
+end
+targeting.wallbang = {enabled = false, manager = nil}
+local function findAimTarget(camera, infoOnly)
+    local center = camera.ViewportSize / 2
+    local sortOrigin = targeting.sorting == "Mouse" and UserInputService:GetMouseLocation() or center
+    local best, bestDistance, bestPriority = nil, math.huge, math.huge
+    local policy = state.targetPolicy
+    if policy then policy.refresh(os.clock()) end
+    local chosen = targeting.prioritize and playerList:Get() or nil
+    local function consider(character, prioritized, vehicle, priority)
+        if not character then return end
+        local rank = prioritized and 0 or (priority or 2)
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if not vehicle and (not humanoid or (targeting.deadCheck ~= false and humanoid.Health <= 0)) then return end
+        local candidates = {}
+        if vehicle then
+            local part = character:FindFirstChild("CollisionPilot", true) or character:FindFirstChild("Mi24_Prop_M", true)
+            if part then table.insert(candidates, part) end
+        elseif targeting.multiParts then
+            for _, name in ipairs(targeting.selectedParts or {}) do
+                local part = character:FindFirstChild(name)
+                if part and part:IsA("BasePart") then table.insert(candidates, part) end
+            end
+        elseif targeting.randomPart then
+            for _, name in ipairs(aimParts) do
+                local part = character:FindFirstChild(name)
+                if part and part:IsA("BasePart") then table.insert(candidates, part) end
+            end
+            if #candidates > 0 then candidates = {candidates[math.random(1, #candidates)]} end
+        else
+            local part = character:FindFirstChild(targeting.part)
+            if part then table.insert(candidates, part) end
+        end
+        for _, part in ipairs(candidates) do
+            if part:IsA("BasePart") then
+                local worldDistance = (part.Position - camera.CFrame.Position).Magnitude
+                if targeting.distanceCheck == false or worldDistance <= targeting.maxDistance then
+                    local position, onScreen = camera:WorldToViewportPoint(part.Position)
+                    if onScreen and position.Z > 0 then
+                        local distance = (Vector2.new(position.X, position.Y) - center).Magnitude
+                        if (infoOnly or not targeting.useFov or distance <= targeting.fov) and (infoOnly or not targeting.visibility or manipulation.enabled or (targeting.wallbang.enabled and targeting.silent) or visibleTarget(camera, character, part)) then
+                            local sortDistance = targeting.sorting == "Distance" and worldDistance or (Vector2.new(position.X, position.Y) - sortOrigin).Magnitude
+                            if rank < bestPriority or (rank == bestPriority and sortDistance < bestDistance) then
+                                best, bestDistance, bestPriority = part, sortDistance, rank
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if targeting.targetPlayers ~= false then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then
+                local rank = policy and policy.rank(player) or (not policy and 2)
+                if rank then consider(player.Character, chosen ~= nil and player.Name == chosen, false, rank) end
+            end
+        end
+    end
+    local zones = (targeting.npcs or targeting.helicopters) and Workspace:FindFirstChild("AiZones")
+    if zones then for _, zone in ipairs(zones:GetChildren()) do for _, npc in ipairs(zone:GetChildren()) do
+        local vehicle = npc.Name == "MI24V" or npc.Name == "BTR80"
+        if (vehicle and targeting.helicopters) or (not vehicle and targeting.npcs) then consider(npc, false, vehicle) end
+    end end end
+    return best
+end
+state.createPacketAuto(targetingSection, targeting, manipulation, findAimTarget, visibleTarget)
+-- Pin.Reta's replicated LastVerifiedPos resolver and hitbox lifting. Only
+-- restore a transform if it still matches our last local write, so a new
+-- replication update is not overwritten during cleanup.
+local resolver = {enabled = false, lift = false, height = 2, roots = setmetatable({}, {__mode = "k"})}
+local function restoreResolvedRoots()
+    for root, saved in pairs(resolver.roots) do
+        pcall(function()
+            if root.Parent and (root.Position - saved.applied.Position).Magnitude < 0.05 then root.CFrame = saved.base end
+        end)
+        resolver.roots[root] = nil
+    end
+end
+targetingSection:Toggle({Name = "Resolve replicated position (experimental)", Flag = "resolve_desync", Callback = function(v)
+    resolver.enabled = v
+    if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
+end})
+targetingSection:Toggle({Name = "Lift enemy hitboxes (experimental)", Flag = "lift_hitboxes", Callback = function(v)
+    resolver.lift = v
+    if not resolver.enabled and not resolver.lift then restoreResolvedRoots() end
+end})
+targetingSection:Slider({Name = "Hitbox lift height", Flag = "lift_height", Min = 1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) resolver.height = v end})
+Library:Connection(RunService.RenderStepped, function()
+    if not resolver.enabled and not resolver.lift then return end
+    local replicated = ReplicatedStorage:FindFirstChild("Players")
+    local seen = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Client then
+            local character = player.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if root and root:IsA("BasePart") then
+                seen[root] = true
+                local current = root.CFrame
+                local last = resolver.roots[root]
+                local base = current
+                if last and (current.Position - last.applied.Position).Magnitude < 0.05 then
+                    base = (current - current.Position) + last.base.Position
+                end
+                local unmodifiedBase = base
+                if resolver.enabled and replicated then
+                    local data = replicated:FindFirstChild(player.Name)
+                    local status = data and data:FindFirstChild("Status")
+                    local uac = status and status:FindFirstChild("UAC")
+                    local verified = uac and uac:GetAttribute("LastVerifiedPos")
+                    if typeof(verified) == "Vector3" then base = (base - base.Position) + verified end
+                end
+                local applied = resolver.lift and base + Vector3.new(0, resolver.height, 0) or base
+                resolver.roots[root] = {base = unmodifiedBase, applied = applied}
+                root.CFrame = applied
+            end
+        end
+    end
+    for root in pairs(resolver.roots) do if not seen[root] then resolver.roots[root] = nil end end
+end, "Pin.Reta replicated position resolver")
+
+-- Backtrack's wallbang changes bullet-module Raycast results only. This is a
+-- client-side prediction; the server may still reject an obstructed hit.
+do
+    local function installWallbangHook()
+        local env, key = getgenv(), "__gamesense_delta_wallbang_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" or type(debug) ~= "table" or type(debug.traceback) ~= "function" then
+            return nil, "Wallbang needs namecall hooks and debug.traceback"
+        end
+        local manager = {enabled = false, target = nil, installed = false}
+        local original
+        local ok, old = pcall(function()
+            return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+                if manager.enabled and manager.target and not checkcaller() and object == Workspace and getnamecallmethod() == "Raycast" then
+                    local origin = select(1, ...)
+                    local target = manager.target
+                    if typeof(origin) == "Vector3" and target.Parent then
+                        local traceOk, trace = pcall(debug.traceback)
+                        if traceOk and type(trace) == "string" and trace:find("Bullet", 1, true) then
+                            local position = target.Position
+                            return {Instance = target, Position = position, Distance = (position - origin).Magnitude, Normal = Vector3.new(1, 0, 0), Material = target.Material}
+                        end
+                    end
+                end
+                return original(object, ...)
+            end))
+        end)
+        if not ok or type(old) ~= "function" then return nil, "Could not install wallbang hook: " .. tostring(old) end
+        original, manager.installed = old, true
+        env[key] = manager
+        return manager
+    end
+    targetingSection:Toggle({Name = "Wallbang (experimental)", Flag = "aim_wallbang", Callback = function(v)
+        if v then
+            local manager, err = installWallbangHook()
+            if not manager then warn("[gamesense] " .. err); Library.Flags.aim_wallbang:Set(false); return end
+            targeting.wallbang.manager = manager
+        end
+        targeting.wallbang.enabled = v
+        if targeting.wallbang.manager then targeting.wallbang.manager.enabled = v; if not v then targeting.wallbang.manager.target = nil end end
+    end})
+    targetingSection:Label({Message = "Wallbang requires silent aim; server dependent"})
+end
+
+-- Opt-in CreateBullet hook derived from Pin.Reta.  A single persistent hook is
+-- reused after reload; it becomes inert on disable/unload, avoiding hook-chain damage.
+local bulletHookKey = "__gamesense_delta_bullet_hook_v4"
+local bulletHook
+local function installBulletHook()
+    local env = getgenv()
+    if type(env[bulletHookKey]) == "table" and env[bulletHookKey].installed then return env[bulletHookKey] end
+    for _, legacyKey in ipairs({"__gamesense_delta_bullet_hook_v2", "__gamesense_delta_bullet_hook_v3"}) do
+        local legacy = env[legacyKey]
+        if type(legacy) == "table" then legacy.enabled, legacy.doubleTap, legacy.target, legacy.origin, legacy.onBullet = false, false, nil, nil, nil end
+    end
+    if type(hookfunction) ~= "function" or type(newcclosure) ~= "function" then return nil, "hookfunction/newcclosure unavailable" end
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local fps = modules and modules:FindFirstChild("FPS")
+    local module = fps and fps:FindFirstChild("Bullet")
+    if not module then return nil, "Project Delta bullet module not found" end
+    local ok, framework = pcall(require, module)
+    if not ok or type(framework) ~= "table" or type(framework.CreateBullet) ~= "function" then return nil, "Project Delta CreateBullet unavailable" end
+    local manager = {enabled = false, target = nil, hitChance = 100, installed = false}
+    local original
+    local success, old = pcall(function()
+        return hookfunction(framework.CreateBullet, newcclosure(function(self, ...)
+            local args = table.pack(...)
+            local target = manager.enabled and manager.target
+            local aimPart, loadedAmmo
+            local ammoTypes = ReplicatedStorage:FindFirstChild("AmmoTypes")
+            if target or manager.onBullet or manager.doubleTap then
+                for i = 1, args.n do
+                    local value = args[i]
+                    if typeof(value) == "Instance" and value.Name == "AimPart" and value:IsA("BasePart") then aimPart = value end
+                    if type(value) == "string" and ammoTypes and ammoTypes:FindFirstChild(value) then loadedAmmo = true end
+                end
+            end
+            local redirect = target and target.Parent and math.random(1, 100) <= manager.hitChance
+            if aimPart and loadedAmmo and manager.onBullet then pcall(manager.onBullet, aimPart, redirect and target or nil, redirect and manager.origin or nil) end
+            if redirect then
+                if aimPart and loadedAmmo then
+                    local oldCFrame = aimPart.CFrame
+                    local redirected = pcall(function()
+                        local origin = manager.origin or aimPart.Position
+                        if manager.origin and manager.aimOriginMode == "Tomboy" then
+                            aimPart.CFrame = CFrame.new(aimPart.Position, aimPart.Position + (target.Position - origin))
+                        else
+                            aimPart.CFrame = CFrame.new(origin, target.Position)
+                        end
+                    end)
+                    if redirected then
+                        if manager.doubleTap then pcall(original, self, table.unpack(args, 1, args.n)) end
+                        local result = table.pack(pcall(original, self, table.unpack(args, 1, args.n)))
+                        pcall(function() aimPart.CFrame = oldCFrame end)
+                        if not result[1] then error(result[2], 0) end
+                        return table.unpack(result, 2, result.n)
+                    end
+                end
+            end
+            if manager.doubleTap and aimPart and loadedAmmo then pcall(original, self, table.unpack(args, 1, args.n)) end
+            return original(self, table.unpack(args, 1, args.n))
+        end))
+    end)
+    if not success or type(old) ~= "function" then return nil, "Failed to hook CreateBullet: " .. tostring(old) end
+    original = old
+    manager.installed = true
+    env[bulletHookKey] = manager
+    return manager
+end
+-- Pin.Reta instant-hit timestamp adjustment for the FireProjectile RPC.
+-- This is server-dependent; it does not guarantee a registered hit.
+local instantHitHook
+local instantHitState = false
+local function installInstantHitHook()
+    local env, key = getgenv(), "__gamesense_delta_instant_hit_v2"
+    if type(env[key]) == "table" and env[key].installed then return env[key] end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then
+        return nil, "Instant hit requires namecall hook APIs"
+    end
+    local manager = {enabled = false, instant = false, target = nil, origin = nil, onFire = nil, remotes = ReplicatedStorage:FindFirstChild("Remotes"), installed = false}
+    local original
+    local ok, old = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            local method = getnamecallmethod()
+            if manager.enabled and not checkcaller() and method == "InvokeServer" and typeof(object) == "Instance" and object.Name == "FireProjectile" and object.Parent == manager.remotes and manager.remotes ~= nil then
+                local args = table.pack(...)
+                pcall(function()
+                    local target, camera = manager.target, Workspace.CurrentCamera
+                    if target and target.Parent and camera then
+                        local origin = manager.origin or camera.CFrame.Position
+                        if manager.origin then
+                            local direction = target.Position - origin
+                            if direction.Magnitude > 0 then args[1] = direction.Unit end
+                            if manager.onFire then manager.onFire() end
+                        end
+                        if manager.instant and type(args[3]) == "number" then args[3] = tick() - (target.Position - origin).Magnitude / 1000 end
+                    end
+                end)
+                setnamecallmethod(method)
+                return original(object, table.unpack(args, 1, args.n))
+            end
+            return original(object, ...)
+        end))
+    end)
+    if not ok or type(old) ~= "function" then return nil, "Could not install instant-hit hook: " .. tostring(old) end
+    original, manager.installed = old, true
+    env[key] = manager
+    return manager
+end
+targetingSection:Toggle({Name = "Instant hit (experimental)", Flag = "instant_hit", Callback = function(v)
+    if v then
+        local manager, err = installInstantHitHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.instant_hit:Set(false); return end
+        instantHitHook = manager
+    end
+    instantHitState = v
+    if instantHitHook then
+        instantHitHook.instant, instantHitHook.enabled = v, v or manipulation.enabled
+        if not instantHitHook.enabled then instantHitHook.target = nil end
+    end
+end})
+targetingSection:Toggle({Name = "Manipulation (experimental)", Flag = "aim_manipulation", Callback = function(v)
+    if v then
+        local position, positionError = installPositionHook()
+        local manager, hookError = installInstantHitHook()
+        if not position or not manager then
+            warn("[gamesense] manipulation: " .. tostring(positionError or hookError)); Library.Flags.aim_manipulation:Set(false); return
+        end
+        positionHook, instantHitHook = position, manager
+        manager.onFire = function() manipulation.fireTime = os.clock() end
+    end
+    manipulation.enabled, manipulation.origin, manipulation.lastTarget, manipulation.cursor = v, nil, nil, 1
+    if not v and bulletHook then bulletHook.origin = nil end
+    if instantHitHook then
+        instantHitHook.enabled = v or instantHitState
+        if not v then instantHitHook.origin, instantHitHook.onFire = nil, nil end
+    end
+    if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
+end})
+targetingSection:Label({Message = "Manipulation requires silent aim"})
+targetingSection:Dropdown({Name = "Manipulation aim method", Flag = "manipulation_method", Content = {"Tomboy", "Pin.Reta"}, Default = "Tomboy", Callback = function(v) manipulation.method = v end})
+targetingSection:Slider({Name = "Manipulation distance", Flag = "aim_manipulation_distance", Min = 5, Max = 50, Default = 5, Callback = function(v) manipulation.distance = v; manipulation.origin = nil; manipulation.cursor = 1 end})
+targetingSection:Toggle({Name = "Trigger on manipulated target", Flag = "trigger_manipulation", Callback = function(v) manipulation.trigger = v end})
+-- Tomboy's wider, target-sorted offset search with cached-origin validation.
+-- Work is bounded per scan and resumes on the next scan at longer ranges.
+local function findManipulatedOrigin(camera, part, cached)
+    if not part or not part.Parent then manipulation.cursor = 1; return nil end
+    local params = RaycastParams.new()
+    params.FilterType, params.IgnoreWater = Enum.RaycastFilterType.Exclude, true
+    local excluded = {camera}
+    if Client.Character then table.insert(excluded, Client.Character) end
+    local noCollision = Workspace:FindFirstChild("NoCollision")
+    if noCollision then table.insert(excluded, noCollision) end
+    params.FilterDescendantsInstances = excluded
+    local base, target = camera.CFrame.Position, part.Position
+    local direction = target - base
+    if direction.Magnitude < 0.001 then manipulation.cursor = 1; return nil end
+    local function clearToTarget(origin)
+        local hit = Workspace:Raycast(origin, target - origin, params)
+        return not hit or (hit.Instance and hit.Instance:IsDescendantOf(part.Parent))
+    end
+    if clearToTarget(base) then manipulation.cursor = 1; return nil end
+    local maxDistance = math.clamp(math.floor(manipulation.distance), 5, 50)
+    if cached then
+        local offset = cached - base
+        if offset.Magnitude <= maxDistance and (target - cached).Magnitude < 600 and not Workspace:Raycast(base, offset, params) and clearToTarget(cached) then
+            manipulation.cursor = 1
+            return cached
+        end
+    end
+    local right, up, toward = camera.CFrame.RightVector, camera.CFrame.UpVector, direction.Unit
+    local directions = {}
+    for _, candidate in ipairs({right, -right, up, -up, right + up, -right + up, right - up, -right - up, right + toward, -right + toward}) do
+        if candidate.Magnitude > 0.001 then table.insert(directions, candidate.Unit) end
+    end
+    table.sort(directions, function(a, b) return a:Dot(toward) > b:Dot(toward) end)
+    local total = #directions * maxDistance
+    local first = math.clamp(manipulation.cursor or 1, 1, math.max(total, 1))
+    for index = first, math.min(total, first + 99) do
+        local distance = math.floor((index - 1) / #directions) + 1
+        local dir = directions[(index - 1) % #directions + 1]
+        local offset = dir * distance
+        if not Workspace:Raycast(base, offset, params) then
+            local origin = base + offset
+            if clearToTarget(origin) then
+                local buffer = math.min(maxDistance, distance + 1.5)
+                local bufferedOffset = dir * buffer
+                local buffered = base + bufferedOffset
+                manipulation.cursor = 1
+                if buffer > distance and not Workspace:Raycast(base, bufferedOffset, params) and clearToTarget(buffered) then return buffered end
+                return origin
+            end
+        end
+    end
+    manipulation.cursor = first + 100 > total and 1 or first + 100
+    return nil
+end
+
+local triggerHeld, tpRequestFire = false, false
+local function releaseTrigger()
+    if triggerHeld then
+        triggerHeld = false
+        if type(mouse1release) == "function" then pcall(mouse1release) end
+    end
+end
+weaponMods:Toggle({Name = "Double tap (experimental)", Flag = "gun_double_tap", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_double_tap:Set(false); return end
+        bulletHook = manager
+    end
+    if bulletHook then bulletHook.doubleTap = v end
+end})
+weaponMods:Label({Message = "Duplicates local CreateBullet calls; server acceptance is unknown"})
+targetingSection:Toggle({Name = "Silent aim (experimental)", Flag = "silent_aim", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.silent_aim:Set(false); return end
+        bulletHook = manager
+    end
+    targeting.silent = v
+    if bulletHook then bulletHook.enabled = v; if not v then bulletHook.target = nil end end
+end})
+targetingSection:Slider({Name = "Silent aim hit chance", Flag = "silent_chance", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) targeting.hitChance = v end})
+-- Pin.Reta tracer styles, rendered locally from the shot's chosen origin.
+-- These show the intended client path, not server-confirmed ballistics.
+local tracer = {enabled = false, thickness = 0.5, lifetime = 1, color = Color3.new(1, 1, 1), color2 = Color3.fromRGB(153, 196, 39), style = "Tracer 1", active = {}, texture = "Neon", textureSpeed = 1, curve1 = 0, curve2 = 0, randomCurve = false, segments = 10, opacity1 = 1, opacity2 = 1}
+local function clearTracers()
+    for _, object in ipairs(tracer.active) do pcall(function() object:Destroy() end) end
+    table.clear(tracer.active)
+end
+local function emitTracer(aimPart, target, manipulatedOrigin)
+    if not tracer.enabled then return end
+    local origin = manipulatedOrigin or aimPart.Position
+    local endpoint = target and target.Position or (origin + aimPart.CFrame.LookVector * 1000)
+    local folder = Instance.new("Folder")
+    folder.Name, folder.Parent = "GamesenseTracer", Workspace
+    local function anchor(position)
+        local part = Instance.new("Part")
+        part.Size, part.Transparency, part.Anchored = Vector3.new(0.05, 0.05, 0.05), 1, true
+        part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+        part.CFrame, part.Parent = tracer.style == "Backtrack" and (endpoint - origin).Magnitude > 0.001 and CFrame.new(position, position + (endpoint - origin)) or CFrame.new(position), folder
+        local attachment = Instance.new("Attachment"); attachment.Parent = part
+        if tracer.style == "Backtrack" then attachment.CFrame = CFrame.Angles(0, math.pi / 2, 0) end
+        return attachment
+    end
+    local from, to = anchor(origin), anchor(endpoint)
+    local function makeBeam(width, color)
+        local beam = Instance.new("Beam")
+        beam.Attachment0, beam.Attachment1 = from, to
+        beam.Color, beam.Width0, beam.Width1 = color, width, width
+        beam.FaceCamera, beam.LightEmission, beam.LightInfluence, beam.Parent = true, 1, 0, folder
+        return beam
+    end
+    local color = ColorSequence.new(tracer.color)
+    local beam = makeBeam(tracer.thickness * (tracer.style == "Beam" and 2 or 1), color)
+    local beams = {beam}
+    if tracer.style == "Beam" then
+        beam.Texture, beam.TextureLength, beam.TextureSpeed, beam.TextureMode = "rbxassetid://446111271", 14, 12, Enum.TextureMode.Wrap
+    elseif tracer.style == "Tracer 2" then
+        beam.Color = ColorSequence.new(tracer.color, tracer.color2)
+        table.insert(beams, makeBeam(tracer.thickness * 2, ColorSequence.new(tracer.color2)))
+    elseif tracer.style == "Backtrack" then
+        local textures = {DNA = "rbxassetid://119094363918228", Energy = "rbxassetid://6091329339", Laser = "rbxassetid://7136858729", Lightning = "rbxassetid://7151778302", Neon = "rbxassetid://2950987173", Pulsing = "rbxassetid://5889875399"}
+        beam.Color = ColorSequence.new(tracer.color, tracer.color2)
+        beam.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1 - tracer.opacity1), NumberSequenceKeypoint.new(1, 1 - tracer.opacity2)})
+        beam.Texture, beam.TextureSpeed, beam.TextureMode = textures[tracer.texture] or textures.Neon, tracer.textureSpeed, Enum.TextureMode.Wrap
+        local function curve(value) return tracer.randomCurve and (math.random(0, 1) == 0 and -math.abs(value) or math.abs(value)) or value end
+        beam.CurveSize0, beam.CurveSize1, beam.Segments = curve(tracer.curve1), curve(tracer.curve2), tracer.segments
+    end
+    if #tracer.active >= 100 then pcall(function() table.remove(tracer.active, 1):Destroy() end) end
+    table.insert(tracer.active, folder)
+    for _, effect in ipairs(beams) do
+        TweenService:Create(effect, TweenInfo.new(tracer.lifetime, Enum.EasingStyle.Linear), {Width0 = 0, Width1 = 0}):Play()
+    end
+    Debris:AddItem(folder, tracer.lifetime)
+    task.delay(tracer.lifetime, function()
+        local index = table.find(tracer.active, folder)
+        if index then table.remove(tracer.active, index) end
+    end)
+end
+-- Backtrack's predicted impact is a client-selected target point, not a hit.
+;(function()
+    local impact = {enabled = false, material = "ForceField", color = Color3.fromRGB(255, 98, 127), opacity = 1, lifetime = 1.5, active = {}}
+    state.shotImpact = impact
+    function impact.clear()
+        for _, object in ipairs(impact.active) do pcall(function() object:Destroy() end) end
+        table.clear(impact.active)
+    end
+    function impact.emit(target)
+        if not impact.enabled or not target or not target.Parent then return end
+        local marker = Instance.new("Part")
+        marker.Name, marker.Size, marker.Position = "OvertonightPredictedImpact", Vector3.new(0.5, 0.5, 0.5), target.Position
+        marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = true, false, false, false
+        marker.Material, marker.Color, marker.Transparency = Enum.Material[impact.material] or Enum.Material.ForceField, impact.color, 1 - impact.opacity
+        marker.Parent = Workspace
+        if #impact.active >= 100 then pcall(function() table.remove(impact.active, 1):Destroy() end) end
+        table.insert(impact.active, marker)
+        Debris:AddItem(marker, impact.lifetime)
+        task.delay(impact.lifetime, function()
+            local index = table.find(impact.active, marker)
+            if index then table.remove(impact.active, index) end
+        end)
+    end
+    function impact.dispatch(aimPart, target, origin)
+        -- Isolate visual errors from each other and the weapon hook.
+        if tracer.enabled then pcall(emitTracer, aimPart, target, origin) end
+        if impact.enabled then pcall(impact.emit, target) end
+    end
+    function impact.sync()
+        if bulletHook then bulletHook.onBullet = (tracer.enabled or impact.enabled) and impact.dispatch or nil end
+    end
+    targetingSection:Toggle({Name = "Predicted shot impact (experimental)", Flag = "shot_impact", Callback = function(v)
+        if v then
+            local manager, err = installBulletHook()
+            if not manager then warn("[gamesense] " .. tostring(err)); Library.Flags.shot_impact:Set(false); return end
+            bulletHook = manager
+        end
+        impact.enabled = v
+        impact.sync()
+        if not v then impact.clear() end
+    end})
+    targetingSection:Label({Message = "Predicted target point only; not a confirmed hit"})
+    targetingSection:Dropdown({Name = "Shot impact material", Flag = "shot_impact_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "ForceField", Callback = function(v) impact.material = v end})
+    targetingSection:Label({Message = "Shot impact color"}):ColorPicker({Flag = "shot_impact_color", Default = impact.color, Callback = function(v) impact.color = v end})
+    targetingSection:Slider({Name = "Shot impact opacity", Flag = "shot_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) impact.opacity = v / 100 end})
+    targetingSection:Slider({Name = "Shot impact lifetime", Flag = "shot_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) impact.lifetime = v end})
+end)()
+targetingSection:Toggle({Name = "Bullet tracer (experimental)", Flag = "bullet_tracer", Callback = function(v)
+    if v then
+        local manager, err = installBulletHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.bullet_tracer:Set(false); return end
+        bulletHook = manager
+    end
+    tracer.enabled = v
+    state.shotImpact.sync()
+    if not v then clearTracers() end
+end})
+targetingSection:Dropdown({Name = "Tracer style", Flag = "tracer_style", Content = {"Tracer 1", "Tracer 2", "Beam", "Backtrack"}, Default = "Tracer 1", Callback = function(v) tracer.style = v end})
+targetingSection:Dropdown({Name = "Backtrack tracer texture", Flag = "tracer_texture", Content = {"DNA", "Energy", "Laser", "Lightning", "Neon", "Pulsing"}, Default = "Neon", Callback = function(v) tracer.texture = v end})
+targetingSection:Slider({Name = "Tracer texture speed", Flag = "tracer_texture_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.textureSpeed = v end})
+targetingSection:Toggle({Name = "Randomize tracer curves", Flag = "tracer_random_curve", Callback = function(v) tracer.randomCurve = v end})
+targetingSection:Slider({Name = "Tracer near curve", Flag = "tracer_curve1", Min = -20, Max = 20, Decimal = 0.1, Default = 0, Callback = function(v) tracer.curve1 = v end})
+targetingSection:Slider({Name = "Tracer far curve", Flag = "tracer_curve2", Min = -20, Max = 20, Decimal = 0.1, Default = 0, Callback = function(v) tracer.curve2 = v end})
+targetingSection:Slider({Name = "Tracer curve segments", Flag = "tracer_segments", Min = 1, Max = 75, Default = 10, Callback = function(v) tracer.segments = math.floor(v) end})
+targetingSection:Slider({Name = "Tracer start opacity", Flag = "tracer_opacity1", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) tracer.opacity1 = v / 100 end})
+targetingSection:Slider({Name = "Tracer end opacity", Flag = "tracer_opacity2", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) tracer.opacity2 = v / 100 end})
+targetingSection:Label({Message = "Tracer second color"}):ColorPicker({Flag = "tracer_color2", Default = tracer.color2, Callback = function(v) tracer.color2 = v end})
+targetingSection:Label({Message = "Tracer color"}):ColorPicker({Flag = "tracer_color", Default = tracer.color, Callback = function(v) tracer.color = v end})
+targetingSection:Slider({Name = "Tracer thickness", Flag = "tracer_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 0.5, Callback = function(v) tracer.thickness = v end})
+targetingSection:Slider({Name = "Tracer lifetime", Flag = "tracer_lifetime", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) tracer.lifetime = v end})
+-- Backtrack auto-shoot uses a delay, scan interval and short mouse pulse.
+-- Share the existing trigger ownership so disabling never leaves a held click.
+do
+    local auto = {enabled = false, delay = 0.01, interval = 0.2, last = -math.huge, target = nil, ready = nil, untilTime = nil}
+    targeting.autoShoot = auto
+    function auto.reset()
+        auto.target, auto.ready, auto.untilTime = nil, nil, nil
+    end
+    function auto.update(now, part, allowed)
+        if not auto.enabled or not allowed or not part then auto.reset(); return false end
+        if auto.target ~= part then auto.target, auto.ready, auto.untilTime = part, now + auto.delay, nil end
+        if auto.untilTime then
+            if now < auto.untilTime then return true end
+            auto.untilTime = nil
+            return false
+        end
+        if now >= auto.ready and now - auto.last >= math.max(auto.interval, 0.05) then
+            auto.last, auto.untilTime = now, now + 0.05
+            return true
+        end
+        return false
+    end
+    targetingSection:Toggle({Name = "Auto shoot (experimental)", Flag = "auto_shoot", Callback = function(v)
+        if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+            warn("[gamesense] Auto shoot requires mouse1press and mouse1release"); Library.Flags.auto_shoot:Set(false); return
+        end
+        auto.enabled = v
+        if not v then auto.reset(); if not targeting.trigger and not tpRequestFire then releaseTrigger() end end
+    end})
+    targetingSection:Slider({Name = "Auto shoot delay", Flag = "auto_shoot_delay", Min = 0, Max = 1, Decimal = 0.01, Default = 0.01, Callback = function(v) auto.delay = v end})
+    targetingSection:Slider({Name = "Auto shoot interval", Flag = "auto_shoot_interval", Min = 0.01, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) auto.interval = v end})
+    targetingSection:Label({Message = "Requires silent aim and visible target; sends mouse input"})
+end
+targetingSection:Toggle({Name = "Triggerbot (visible targets)", Flag = "triggerbot", Callback = function(v)
+    if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+        warn("[gamesense] Triggerbot requires mouse1press and mouse1release")
+        Library.Flags.triggerbot:Set(false); return
+    end
+    targeting.trigger = v
+    if not v then releaseTrigger() end
+end})
+Library:Connection(RunService.RenderStepped, function(dt)
+    local camera = Workspace.CurrentCamera
+    if not camera then
+        if targetCircle then targetCircle.Visible = false end
+        if targeting.fovStyle then targeting.fovStyle.hide() end
+        if targetLine then targetLine.Visible = false end
+        if statusBg then statusBg.Visible, statusFill.Visible = false, false end
+        if targeting.textStatus then targeting.textStatus.hide() end
+        for _, circle in ipairs(fovGlow) do circle.Visible = false end
+        if targetInfo then targetInfo.Visible = false end
+        if bulletHook then bulletHook.target, bulletHook.origin = nil, nil end
+        if instantHitHook then instantHitHook.target = nil end
+        if targeting.wallbang.manager then targeting.wallbang.manager.target = nil end
+        targeting.currentTarget = nil
+        if targeting.autoShoot then targeting.autoShoot.reset() end
+        releaseTrigger(); return
+    end
+    if targetCircle then
+        targetCircle.Visible = targeting.showFov
+        targetCircle.Thickness = targeting.fovThickness or 1
+        targetCircle.Position, targetCircle.Radius, targetCircle.Color = camera.ViewportSize / 2, targeting.fov, targeting.fovColor
+        targeting.fovStyle.update(targetCircle.Position, targetCircle.Radius, targeting.showFov)
+        if targeting.showFov and targeting.useFov and targeting.fovGlow then
+            for i, circle in ipairs(fovGlow) do
+                local layer = ((i - 1) % 10) + 1
+                local radiusOffset = layer * targeting.glowIntensity * 0.5
+                circle.Position, circle.Radius = camera.ViewportSize / 2, math.max(0, targeting.fov + (i <= 10 and radiusOffset or -radiusOffset))
+                circle.Color, circle.Transparency, circle.Thickness = targeting.fovColor, math.max(0, 0.2 - layer * 0.02), 1 + targeting.glowIntensity * 0.5
+                circle.Visible = true
+            end
+        else
+            for _, circle in ipairs(fovGlow) do if circle.Visible then circle.Visible = false end end
+        end
+    end
+    local focused = UserInputService:GetFocusedTextBox() ~= nil
+    local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target) or (state.packetAuto and state.packetAuto.enabled and manipulation.enabled)) and findAimTarget(camera) or nil
+    targeting.currentTarget = part
+    if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
+    if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
+    if manipulation.enabled and (part ~= manipulation.lastTarget or os.clock() - manipulation.lastScan >= 0.15) then
+        local cached = manipulation.lastTarget == part and manipulation.origin or nil
+        if manipulation.lastTarget ~= part then manipulation.cursor = 1 end
+        manipulation.lastTarget, manipulation.lastScan = part, os.clock()
+        manipulation.origin = part and findManipulatedOrigin(camera, part, cached) or nil
+    end
+    -- The two status displays share one ray before camera aim runs. Shooting
+    -- checks remain independent because camera position can change later.
+    local frameVisibility
+    local function frameVisible()
+        if frameVisibility == nil then frameVisibility = not not (part and part.Parent and visibleTarget(camera, part.Parent, part)) end
+        return frameVisibility
+    end
+    if statusBg then
+        local showStatus = targeting.status and part ~= nil
+        statusBg.Visible, statusFill.Visible = showStatus, showStatus
+        if showStatus then
+            local barPos = camera.ViewportSize / 2 + Vector2.new(-targeting.statusWidth / 2, 26 + targeting.statusOffset)
+            statusBg.Position, statusBg.Size = barPos - Vector2.new(1, 1), Vector2.new(targeting.statusWidth + 2, targeting.statusHeight + 2)
+            statusFill.Position, statusFill.Size = barPos, Vector2.new(targeting.statusWidth, targeting.statusHeight)
+            statusFill.Color = frameVisible() and Color3.new(0, 1, 0) or (manipulation.enabled and manipulation.lastTarget == part and manipulation.origin and Color3.new(1, 1, 0) or Color3.new(0, 0, 0))
+        end
+    end
+    if targeting.textStatus.enabled then
+        local isVisible = frameVisible()
+        targeting.textStatus.update(camera, part, isVisible, manipulation.enabled and manipulation.lastTarget == part and manipulation.origin ~= nil)
+    else targeting.textStatus.hide() end
+    if bulletHook then bulletHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil; bulletHook.aimOriginMode = manipulation.method end
+    if instantHitHook then
+        instantHitHook.target = targeting.silent and part or nil
+        instantHitHook.origin = targeting.silent and manipulation.enabled and manipulation.origin or nil
+        if not instantHitHook.remotes then instantHitHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
+    end
+    if cameraAim and part and Library.UI.Faded then
+        local ok, err = targeting.applyAim(camera, part, dt)
+        if not ok then
+            warn("[Overtonight] Aim assist: " .. tostring(err))
+            Library.Flags.aim_enabled:Set(false)
+        end
+    end
+    local manualShoot = not focused and (tpRequestFire or (targeting.trigger and part and part.Parent and (visibleTarget(camera, part.Parent, part) or (manipulation.enabled and manipulation.trigger and manipulation.origin ~= nil))))
+    local auto = targeting.autoShoot
+    local autoAllowed = auto.enabled and targeting.silent and not focused and Library.UI.Faded and not manualShoot and part and part.Parent and visibleTarget(camera, part.Parent, part)
+    local autoShoot = auto.update(os.clock(), part, autoAllowed)
+    local canShoot = manualShoot or autoShoot
+    if canShoot and not triggerHeld then
+        local ok, err = pcall(mouse1press)
+        if ok then triggerHeld = true else
+            warn("[gamesense] triggerbot: " .. tostring(err))
+            Library.Flags.triggerbot:Set(false)
+            if auto.enabled then Library.Flags.auto_shoot:Set(false) end
+            if tpRequestFire and Library.Flags.tpkill_auto_trigger then Library.Flags.tpkill_auto_trigger:Set(false) end
+            tpRequestFire = false
+        end
+    elseif not canShoot then releaseTrigger() end
+end, "Project Delta target selection")
+
+-- Keep the line independent from aim/trigger updates. If aim filters find no
+-- target, show the closest on-screen character as a visual-only fallback.
+Library:Connection(RunService.RenderStepped, function()
+    if not targetLine then return end
+    local camera = Workspace.CurrentCamera
+    if not camera or not targeting.line then targetLine.Visible = false; if targeting.lineStyle then targeting.lineStyle.hide() end; return end
+    local ok, part = pcall(findAimTarget, camera)
+    if not ok or not part then
+        local fallbackOk, fallback = pcall(findAimTarget, camera, true)
+        part = fallbackOk and fallback or nil
+    end
+    if not part or not part.Parent then targetLine.Visible = false; if targeting.lineStyle then targeting.lineStyle.hide() end; return end
+    local point, visible = camera:WorldToViewportPoint(part.Position)
+    targetLine.Visible = visible and point.Z > 0
+    if targetLine.Visible then
+        local from = targeting.lineStyle and targeting.lineStyle.origin == "Mouse" and UserInputService:GetMouseLocation() or camera.ViewportSize / 2
+        local to = Vector2.new(point.X, point.Y)
+        if targeting.lineStyle then targeting.lineStyle.update(targetLine, from, to) else targetLine.From, targetLine.To = from, to end
+    elseif targeting.lineStyle then targeting.lineStyle.hide() end
+end, "target line drawing")
+
+-- Keep the HUD independent of the combat update loop so a transient aiming
+-- error cannot permanently stop the panel from refreshing.
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera then targetInfo.Visible = false; return end
+    local infoPart = targeting.currentTarget
+    if not infoPart or not infoPart.Parent then infoPart = targeting.indicator and findAimTarget(camera, true) or nil end
+    targetInfo.Visible = targeting.indicator
+    targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
+    if targeting.indicator and not infoPart then
+        targetTitle.Text, targetDetails.Text, targetWeapon.Text, targetHealth.Text = "Target info", "No target in view", "weapon: --", "-- / -- HP"
+        targetAvatar.Image, targetAvatarId = "", 0
+        targetBar.Size = UDim2.new(0, 0, 1, -2)
+    end
+    if targeting.indicator and infoPart then
+        local part = infoPart
+        local character = part.Parent
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local player = Players:GetPlayerFromCharacter(character)
+        local distance = math.floor((part.Position - camera.CFrame.Position).Magnitude * 0.333)
+        local hp, maxHp = humanoid and humanoid.Health or 0, humanoid and humanoid.MaxHealth or 100
+        targetInfo.Position = UDim2.fromOffset(targeting.infoX, targeting.infoY)
+        targetTitle.Text = player and player.Name or character.Name
+        targetTitle.TextColor3 = Library.Theme.Default.Accent
+        targetDetails.Text = string.format("%dm  |  %s", distance, visibleTarget(camera, character, part) and "visible" or "occluded")
+        local tool = character:FindFirstChildOfClass("Tool")
+        local data = player and ReplicatedStorage:FindFirstChild("Players")
+        data = data and data:FindFirstChild(player.Name)
+        local status = data and data:FindFirstChild("Status")
+        local vars = status and status:FindFirstChild("GameplayVariables")
+        local equipped = vars and vars:FindFirstChild("EquippedTool")
+        local weapon = equipped and equipped:IsA("ObjectValue") and equipped.Value or tool
+        targetWeapon.Text = "weapon: " .. (weapon and weapon.Name or "unknown")
+        targetHealth.Text = string.format("%d / %d HP", math.floor(hp), math.floor(maxHp))
+        local fraction = math.clamp(hp / math.max(maxHp, 1), 0, 1)
+        local healthStyle = targeting.healthStyle
+        if healthStyle and healthStyle.ratio then fraction = healthStyle.ratio(character, fraction, os.clock()) end
+        targetBar.Size = UDim2.new(fraction, -2 * fraction, 1, -2)
+        targetBar.BackgroundColor3 = healthStyle and healthStyle.enabled and healthStyle.low:Lerp(healthStyle.high, fraction) or Library.Theme.Default.Accent
+        local uid = player and player.UserId or 0
+        if uid ~= targetAvatarId then
+            targetAvatarId, targetAvatar.Image = uid, ""
+            if uid ~= 0 then task.spawn(function()
+                local ok, image = pcall(function() return Players:GetUserThumbnailAsync(uid, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
+                if ok and targetAvatarId == uid and targetAvatar.Parent then targetAvatar.Image = image end
+            end) end
+        end
+    end
+end, "target info HUD")
+
+-- Timed teleport-above-target from Pin.Reta. It refuses to run alongside
+-- movement/desync overrides rather than silently changing those options.
+local tpKill = {active = false, height = 200, start = 0, lastUsed = -math.huge, target = nil, root = nil, original = nil, platform = nil, autoLook = false, autoTrigger = false, showBar = true}
+local tpSection = Combat:Section({Name = "Timed target teleport", Side = "Right", Fill = true})
+local tpBar = Instance.new("Frame")
+tpBar.Size, tpBar.Position, tpBar.AnchorPoint = UDim2.fromOffset(102, 8), UDim2.new(0.5, 0, 0.5, 20), Vector2.new(0.5, 0)
+tpBar.BackgroundColor3, tpBar.BorderColor3 = Color3.fromRGB(15, 15, 15), Color3.fromRGB(55, 55, 55)
+tpBar.Visible, tpBar.ZIndex, tpBar.Parent = false, 100, Library.UI.ScreenGUI
+local tpBarFill = Instance.new("Frame")
+tpBarFill.Size, tpBarFill.Position, tpBarFill.BorderSizePixel = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1), 0
+tpBarFill.BackgroundColor3, tpBarFill.ZIndex, tpBarFill.Parent = Library.Theme.Default.Accent, 101, tpBar
+local function stopTpKill()
+    local wasActive = tpKill.active
+    tpKill.active, tpRequestFire = false, false
+    if wasActive then tpKill.lastUsed = os.clock() end
+    if tpKill.platform then tpKill.platform:Destroy(); tpKill.platform = nil end
+    local currentRoot = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+    if tpKill.root and tpKill.root == currentRoot and currentRoot.Parent and tpKill.original then
+        pcall(function()
+            currentRoot.CFrame = tpKill.original + Vector3.new(0, 2, 0)
+            currentRoot.AssemblyLinearVelocity = Vector3.zero
+            local humanoid = Client.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid.Health > 0 then humanoid:ChangeState(Enum.HumanoidStateType.Landed) end
+        end)
+    end
+    tpKill.target, tpKill.root, tpKill.original = nil, nil, nil
+    if not targeting.trigger then releaseTrigger() end
+end
+tpSection:Toggle({Name = "TP kill (5 seconds, experimental)", Flag = "tpkill", Callback = function(v)
+    if not v then stopTpKill(); return end
+    local character, camera = Client.Character, Workspace.CurrentCamera
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or (state.peek and state.peek.active) then
+        warn("[gamesense] Disable fly, anti-aim, transform spoofers, fake lag, manipulation and peeking before TP kill")
+        Library.Flags.tpkill:Set(false); return
+    end
+    if os.clock() - tpKill.lastUsed < 5 or not root or not humanoid or humanoid.Health <= 0 or not camera then
+        warn("[gamesense] TP kill unavailable: cooldown, character or camera")
+        Library.Flags.tpkill:Set(false); return
+    end
+    local target = findAimTarget(camera)
+    if not target then warn("[gamesense] TP kill needs a target in aim FOV"); Library.Flags.tpkill:Set(false); return end
+    tpKill.active, tpKill.root, tpKill.original, tpKill.target, tpKill.start = true, root, root.CFrame, target, os.clock()
+    local platform = Instance.new("Part")
+    platform.Name, platform.Size, platform.Transparency = "GamesenseTPPlatform", Vector3.new(10, 1, 10), 1
+    platform.Anchored, platform.CanCollide, platform.CanTouch, platform.CanQuery = true, true, false, false
+    platform.Parent = Workspace
+    tpKill.platform = platform
+    local destination = target.Position + Vector3.new(0, tpKill.height, 0)
+    platform.CFrame = CFrame.new(destination - Vector3.new(0, 3.5, 0))
+    root.CFrame = CFrame.new(destination) * root.CFrame.Rotation
+end})
+tpSection:Slider({Name = "Height", Flag = "tpkill_height", Min = 5, Max = 300, Default = 200, Callback = function(v) tpKill.height = v end})
+tpSection:Toggle({Name = "Auto look", Flag = "tpkill_auto_look", Callback = function(v) tpKill.autoLook = v end})
+tpSection:Toggle({Name = "Auto trigger", Flag = "tpkill_auto_trigger", Callback = function(v)
+    if v and (type(mouse1press) ~= "function" or type(mouse1release) ~= "function") then
+        warn("[gamesense] Auto trigger requires mouse1press/mouse1release"); Library.Flags.tpkill_auto_trigger:Set(false); return
+    end
+    tpKill.autoTrigger = v
+    if not v then tpRequestFire = false; if not targeting.trigger then releaseTrigger() end end
+end})
+tpSection:Toggle({Name = "Show charge bar", Flag = "tpkill_bar", Default = true, Callback = function(v) tpKill.showBar = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if tpKill.active then
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        if os.clock() - tpKill.start >= 5 or root ~= tpKill.root or not humanoid or humanoid.Health <= 0 or not tpKill.target or not tpKill.target.Parent or state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled then
+            Library.Flags.tpkill:Set(false)
+            return
+        end
+        local destination = tpKill.target.Position + Vector3.new(0, tpKill.height, 0)
+        root.CFrame = CFrame.new(destination) * root.CFrame.Rotation
+        if tpKill.platform then tpKill.platform.CFrame = CFrame.new(destination - Vector3.new(0, 3.5, 0)) end
+    end
+    local age = os.clock() - tpKill.lastUsed
+    tpBar.Visible = tpKill.showBar and (tpKill.active or age < 5)
+    if tpBar.Visible then
+        local fraction = tpKill.active and math.clamp(1 - (os.clock() - tpKill.start) / 5, 0, 1) or math.clamp(age / 5, 0, 1)
+        tpBarFill.Size, tpBarFill.BackgroundColor3 = UDim2.new(fraction, -2 * fraction, 1, -2), Library.Theme.Default.Accent
+    end
+end, "timed target teleport")
+Library:Connection(RunService.RenderStepped, function()
+    tpRequestFire = tpKill.active and tpKill.autoTrigger and tpKill.target ~= nil and tpKill.target.Parent ~= nil
+    local camera = Workspace.CurrentCamera
+    if tpKill.active and tpKill.autoLook and camera and tpKill.target and tpKill.target.Parent then
+        camera.CFrame = CFrame.new(camera.CFrame.Position, tpKill.target.Position)
+    end
+end, "timed teleport aiming")
+
+local movement = Misc:Section({Name = "Movement", Fill = true})
+movement = state.organizeSection(Misc, movement, {
+    {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
+    {name = "Movement: resolver and peeks", side = "Left", patterns = {"ug_", "peek", "underground"}},
+    {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
+    {name = "Item actions", side = "Left", patterns = {"multi_use", "multi use", "pickup"}},
+})
+local originalWalkSpeeds = setmetatable({}, {__mode = "k"})
+local function restoreWalkSpeed()
+    for humanoid, speed in pairs(originalWalkSpeeds) do
+        if humanoid.Parent then humanoid.WalkSpeed = speed end
+        originalWalkSpeeds[humanoid] = nil
+    end
+end
+movement:Toggle({Name = "Speed", Flag = "move_speed", Callback = function(v)
+    state.speedEnabled = v
+    if not v then restoreWalkSpeed() end
+end})
+movement:Slider({Name = "Walk speed", Flag = "walk_speed", Min = 10, Max = 22, Decimal = 0.1, Default = 18.2, Ending = " sps", Callback = function(v) state.walkSpeed = v end})
+movement:Toggle({Name = "Bunnyhop (hold Space)", Flag = "bunnyhop", Callback = function(v) state.bunnyhop = v end})
+movement:Slider({Name = "Bunnyhop jump power", Flag = "bunnyhop_power", Min = 1, Max = 28, Default = 22, Callback = function(v) state.bunnyPower = v end})
+-- Backtrack movement properties: capture and restore the most recent outside value.
+do
+    local runtime = {jump = false, jumpHeight = 3, slope = false, slopeAngle = 89, gravity = false, gravityValue = Workspace.Gravity, saved = setmetatable({}, {__mode = "k"})}
+    state.extraMovement = runtime
+    function runtime.property(object, property, enabled, value)
+        if not object then return end
+        local bucket = runtime.saved[object]
+        local saved = bucket and bucket[property]
+        if enabled then
+            if not bucket then bucket = {}; runtime.saved[object] = bucket end
+            local current = object[property]
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            object[property] = value; saved.applied = value
+        elseif saved then
+            if object[property] == saved.applied then object[property] = saved.original end
+            bucket[property] = nil
+            if not next(bucket) then runtime.saved[object] = nil end
+        end
+    end
+    function runtime.update()
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        for object, bucket in pairs(runtime.saved) do
+            if object ~= Workspace and object ~= humanoid then
+                for property in pairs(bucket) do pcall(runtime.property, object, property, false) end
+            end
+        end
+        if humanoid then
+            runtime.property(humanoid, "JumpHeight", runtime.jump, runtime.jumpHeight)
+            runtime.property(humanoid, "MaxSlopeAngle", runtime.slope, runtime.slopeAngle)
+        end
+        runtime.property(Workspace, "Gravity", runtime.gravity, runtime.gravityValue)
+    end
+    function runtime.clear()
+        for object, bucket in pairs(runtime.saved) do
+            for property in pairs(bucket) do pcall(runtime.property, object, property, false) end
+        end
+    end
+    movement:Toggle({Name = "Jump height override", Flag = "move_jump_height", Callback = function(v) runtime.jump = v; runtime.update() end})
+    movement:Slider({Name = "Jump height", Flag = "move_jump_value", Min = 0.1, Max = 20, Decimal = 0.1, Default = 3, Callback = function(v) runtime.jumpHeight = v; runtime.update() end})
+    movement:Toggle({Name = "Gravity override", Flag = "move_gravity", Callback = function(v) runtime.gravity = v; runtime.update() end})
+    movement:Slider({Name = "Gravity", Flag = "move_gravity_value", Min = 1, Max = 300, Default = math.clamp(Workspace.Gravity, 1, 300), Callback = function(v) runtime.gravityValue = v; runtime.update() end})
+    movement:Toggle({Name = "Max slope override", Flag = "move_slope", Callback = function(v) runtime.slope = v; runtime.update() end})
+    movement:Slider({Name = "Max slope angle", Flag = "move_slope_value", Min = 1, Max = 89, Default = 89, Callback = function(v) runtime.slopeAngle = v; runtime.update() end})
+    Library:Connection(RunService.Heartbeat, function() runtime.update() end, "extra movement properties")
+end
+-- Backtrack long jump uses a mass-scaled impulse and an independent cooldown.
+do
+    local jump = {enabled = false, forward = 8, upward = 1.5, cooldown = 1, last = -math.huge, key = Enum.KeyCode.J}
+    state.longJump = jump
+    function jump.fire(now)
+        if not jump.enabled or now - jump.last < jump.cooldown then return false end
+        local character = Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or humanoid.Health <= 0 or not root then return false end
+        local direction = humanoid.MoveDirection
+        if direction.Magnitude == 0 then direction = root.CFrame.LookVector end
+        if direction.Magnitude == 0 then return false end
+        local ok = pcall(function()
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            root:ApplyImpulse(direction.Unit * jump.forward * root.AssemblyMass * 5 + Vector3.new(0, jump.upward * root.AssemblyMass, 0))
+        end)
+        if ok then jump.last = now end
+        return ok
+    end
+    movement:Toggle({Name = "Long jump", Flag = "long_jump", Callback = function(v) jump.enabled = v end})
+    movement:Slider({Name = "Long jump forward force", Flag = "long_jump_forward", Min = 1, Max = 15, Decimal = 0.1, Default = 8, Callback = function(v) jump.forward = v end})
+    movement:Slider({Name = "Long jump upward force", Flag = "long_jump_up", Min = 0, Max = 10, Decimal = 0.1, Default = 1.5, Callback = function(v) jump.upward = v end})
+    movement:Slider({Name = "Long jump cooldown", Flag = "long_jump_cooldown", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) jump.cooldown = v end})
+    movement:Label({Message = "Long jump key (press)"}):Keybind({Default = Enum.KeyCode.J, UseMode = false, Flag = "long_jump_key", Callback = function(key) jump.key = key end})
+    Library:Connection(UserInputService.InputBegan, function(input, processed)
+        if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == jump.key then jump.fire(os.clock()) end
+    end, "long jump input")
+end
+movement:Toggle({Name = "Fly", Flag = "fly", Callback = function(v) state.fly = v; if v then stopDesync() end end})
+movement:Slider({Name = "Fly speed", Flag = "fly_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flySpeed = v end})
+movement:Slider({Name = "Fly vertical speed", Flag = "fly_vertical_speed", Min = 1, Max = 50, Default = 10, Callback = function(v) state.flyVerticalSpeed = v end})
+-- Backtrack's fly speed multiplier and downward LeftShift option, while
+-- preserving Pin.Reta's default LeftControl input.
+movement:Slider({Name = "Fly speed multiplier", Flag = "fly_multiplier", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.flyMultiplier = v end})
+movement:Dropdown({Name = "Fly descend key", Flag = "fly_descend_key", Content = {"LeftControl", "LeftShift"}, Default = "LeftControl", Callback = function(v) state.flyDescendKey = v end})
+movement:Toggle({Name = "No fall damage (experimental)", Flag = "no_fall", Callback = function(v) state.noFall = v end})
+movement:Toggle({Name = "Walk on water", Flag = "walk_water", Callback = function(v) state.walkWater = v end})
+do
+    local water = {enabled = false, current = nil, original = nil}
+    state.waterPhysics = water
+    function water.restore()
+        if water.current and water.original ~= nil then pcall(function()
+            if not water.current:GetStateEnabled(Enum.HumanoidStateType.Swimming) then water.current:SetStateEnabled(Enum.HumanoidStateType.Swimming, water.original) end
+        end) end
+        water.current, water.original = nil, nil
+    end
+    function water.update()
+        local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+        if water.current ~= humanoid or not water.enabled then water.restore() end
+        if not water.enabled or not humanoid then return end
+        if not water.current then
+            local ok, prior = pcall(humanoid.GetStateEnabled, humanoid, Enum.HumanoidStateType.Swimming)
+            if not ok then return end
+            water.current, water.original = humanoid, prior
+        end
+        pcall(humanoid.SetStateEnabled, humanoid, Enum.HumanoidStateType.Swimming, false)
+    end
+    movement:Toggle({Name = "No water physics", Flag = "no_water_physics", Callback = function(v) water.enabled = v; water.update() end})
+    Library:Connection(RunService.Heartbeat, function() water.update() end, "water physics state")
+end
+-- Backtrack blocks the local Health/Drowning remote, not unrelated remotes.
+do
+    local function installDrownHook()
+        local env, key = getgenv(), "__gamesense_delta_drown_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" then return nil end
+        local manager, original = {enabled = false, remote = nil, installed = false}, nil
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if manager.enabled and object == manager.remote and not checkcaller() and getnamecallmethod() == "FireServer" then return end
+            return original(object, ...)
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    movement:Toggle({Name = "No drowning (experimental)", Flag = "no_drown", Callback = function(v)
+        if v then
+            local manager = installDrownHook()
+            if not manager then warn("[Overtonight] No drowning requires namecall hook APIs"); Library.Flags.no_drown:Set(false); return end
+            state.drownHook = manager
+        end
+        if state.drownHook then state.drownHook.enabled = v; if not v then state.drownHook.remote = nil end end
+    end})
+    Library:Connection(RunService.Heartbeat, function()
+        local manager = state.drownHook
+        if not manager or not manager.enabled then return end
+        local character = Client.Character
+        local health = character and character:FindFirstChild("Health")
+        local remote = health and health:FindFirstChild("Drowning")
+        manager.remote = remote and remote:IsA("RemoteEvent") and remote or nil
+    end, "drowning remote tracking")
+end
+-- Backtrack repeats Consume FireServer calls; defer copies until the original
+-- namecall has returned so observing it cannot corrupt another hook's method.
+do
+    local function installMultiUseHook()
+        local env, key = getgenv(), "__gamesense_delta_multiuse_v1"
+        if type(env[key]) == "table" and env[key].installed then return env[key] end
+        if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil end
+        local manager = {enabled = false, count = 3, generation = 0, installed = false, client = nil, storage = nil, last = -math.huge}
+        local original
+        local ok, old = pcall(function() return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if not manager.enabled or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(object) == "Instance" and object.Name == "Consume" then
+                local generation, count = manager.generation, manager.count
+                pcall(task.defer, function()
+                    if not manager.enabled or manager.generation ~= generation then return end
+                    local valid = false
+                    pcall(function()
+                        local character = manager.client and manager.client.Character
+                        local remotes = manager.storage and manager.storage:FindFirstChild("Remotes")
+                        valid = object:IsA("RemoteEvent") and ((character and object:IsDescendantOf(character)) or (remotes and object:IsDescendantOf(remotes)))
+                    end)
+                    local now = os.clock()
+                    if not valid or now - manager.last < 0.1 then return end
+                    manager.last = now
+                    for _ = 2, count do
+                        if not manager.enabled or manager.generation ~= generation then break end
+                        pcall(function() object:FireServer() end)
+                    end
+                end)
+                setnamecallmethod(method)
+            end
+            return original(object, ...)
+        end)) end)
+        if not ok or type(old) ~= "function" then return nil end
+        original, manager.installed, env[key] = old, true, manager
+        return manager
+    end
+    movement:Toggle({Name = "Multi use (experimental)", Flag = "multi_use", Callback = function(v)
+        if v then
+            local manager = installMultiUseHook()
+            if not manager then warn("[Overtonight] Multi use requires namecall hook APIs"); Library.Flags.multi_use:Set(false); return end
+            state.multiUse = manager
+            manager.client, manager.storage = Client, ReplicatedStorage
+            manager.count = state.multiUseCount or 3
+        end
+        if state.multiUse then
+            state.multiUse.generation += 1
+            state.multiUse.enabled = v
+        end
+    end})
+    movement:Slider({Name = "Multi use total attempts", Flag = "multi_use_count", Min = 2, Max = 4, Default = 3, Callback = function(v)
+        state.multiUseCount = math.clamp(math.floor(v), 2, 4)
+        if state.multiUse then state.multiUse.count = state.multiUseCount end
+    end})
+    movement:Label({Message = "Multi use sends extra Consume requests; server acceptance varies"})
+end
+-- Backtrack's DroppedItems/Remotes.Take pickup path, opt-in and rate-limited.
+do
+    local pickup = {enabled = false, interval = 1, range = 8, lastScan = 0, attempted = setmetatable({}, {__mode = "k"})}
+    state.pickupAura = pickup
+    function pickup.scan(now)
+        if not pickup.enabled or now - pickup.lastScan < pickup.interval then return end
+        pickup.lastScan = now
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local items = Workspace:FindFirstChild("DroppedItems")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local take = remotes and remotes:FindFirstChild("Take")
+        if not root or not humanoid or humanoid.Health <= 0 or not items or not take or not take:IsA("RemoteEvent") then return end
+        local sent, children = 0, items:GetChildren()
+        local count = #children
+        for offset = 0, count - 1 do
+            local index = ((pickup.cursor or 1) + offset - 1) % count + 1
+            local item = children[index]
+            if item:IsA("Model") and not item:FindFirstChildOfClass("Humanoid") and now - (pickup.attempted[item] or -math.huge) >= 1 then
+                local handle = item.PrimaryPart
+                if not handle then for _, child in ipairs(item:GetChildren()) do if child:IsA("BasePart") then handle = child; break end end end
+                if handle and (handle.Position - root.Position).Magnitude <= pickup.range then
+                    pickup.attempted[item] = now
+                    pcall(function() take:FireServer(item, handle.Position) end)
+                    sent += 1
+                    if sent >= 10 then pickup.cursor = index % count + 1; break end
+                end
+            end
+        end
+    end
+    movement:Toggle({Name = "Pickup aura (experimental)", Flag = "pickup_aura", Callback = function(v) pickup.enabled = v end})
+    movement:Slider({Name = "Pickup scan interval", Flag = "pickup_interval", Min = 0.1, Max = 1, Decimal = 0.01, Default = 1, Callback = function(v) pickup.interval = v end})
+    movement:Slider({Name = "Pickup range", Flag = "pickup_range", Min = 0.1, Max = 20, Decimal = 0.1, Default = 8, Callback = function(v) pickup.range = v end})
+    Library:Connection(RunService.Heartbeat, function() pickup.scan(os.clock()) end, "pickup aura")
+end
+-- Backtrack trader helpers: only local replicated models are modified. These
+-- do not unlock trades on the server and server replication may undo a move.
+do
+    local traders = {enabled = false, selected = {}, reveal = setmetatable({}, {__mode = "k"}), moved = setmetatable({}, {__mode = "k"}), hidden = setmetatable({}, {__mode = "k"})}
+    state.traders = traders
+    function traders.write(store, object, property, value)
+        local bucket = store[object]
+        if not bucket then bucket = {}; store[object] = bucket end
+        local saved = bucket[property]
+        local current = object[property]
+        if not saved then saved = {original = current}; bucket[property] = saved
+        elseif current ~= saved.applied then saved.original = current end
+        object[property] = value; saved.applied = value
+    end
+    function traders.restore(store)
+        for object, bucket in pairs(store) do
+            for property, saved in pairs(bucket) do
+                pcall(function() if object.Parent and object[property] == saved.applied then object[property] = saved.original end end)
+            end
+            store[object] = nil
+        end
+    end
+    function traders.clearReveal()
+        traders.restore(traders.reveal)
+        for model, saved in pairs(traders.hidden) do
+            pcall(function() if model.Parent and model:GetAttribute("Hidden") == false then model:SetAttribute("Hidden", saved.value) end end)
+            traders.hidden[model] = nil
+        end
+    end
+    function traders.update()
+        if not traders.enabled then traders.clearReveal(); return end
+        for _, name in ipairs({"Boss", "Jake"}) do
+            local model = Workspace:FindFirstChild(name)
+            if model and model:IsA("Model") then
+                if not traders.hidden[model] then traders.hidden[model] = {value = model:GetAttribute("Hidden")} end
+                model:SetAttribute("Hidden", false)
+                for _, object in ipairs(model:GetDescendants()) do
+                    if object:IsA("BasePart") and object.Name ~= "HumanoidRootPart" and object.Name ~= "FaceHitBox" and object.Name ~= "HeadTopHitBox" and (not object.Parent or object.Parent.Name ~= "Hint") then
+                        traders.write(traders.reveal, object, "Transparency", 0)
+                    elseif object:IsA("Decal") and object.Name == "face" then
+                        traders.write(traders.reveal, object, "Transparency", 0)
+                    elseif object:IsA("BillboardGui") and object.Parent and (object.Parent.Name == "Head" or object.Parent.Name == "TargetAttachment") then
+                        traders.write(traders.reveal, object, "Enabled", true)
+                    end
+                end
+            end
+        end
+    end
+    function traders.move()
+        traders.restore(traders.moved)
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return 0 end
+        local count, moved = #traders.selected, 0
+        if count == 0 then return 0 end
+        for i, name in ipairs(traders.selected) do
+            local model = Workspace:FindFirstChild(name)
+            local target = model and model:IsA("Model") and model:FindFirstChild("HumanoidRootPart")
+            if target and target:IsA("BasePart") then
+                local angle = i / count * math.pi * 2
+                local position = root.Position + Vector3.new(math.sin(angle) * 6, 0, math.cos(angle) * 6)
+                traders.write(traders.moved, target, "CFrame", CFrame.lookAt(position, root.Position))
+                for _, object in ipairs(model:GetDescendants()) do
+                    if object:IsA("BasePart") then traders.write(traders.moved, object, "CanCollide", false) end
+                end
+                moved += 1
+            end
+        end
+        return moved
+    end
+    local section = Misc:Section({Name = "Traders (local only)", Side = "Right", Fill = true})
+    section:Toggle({Name = "Reveal Boss and Jake locally", Flag = "trader_reveal", Callback = function(v) traders.enabled = v; traders.update() end})
+    section:MultiBox({Name = "Traders", Flag = "trader_selected", Content = {"Anna", "Blaze", "Boss", "Designer", "Jake", "Mihkel", "Nurse", "Seryozha"}, Default = {"Blaze", "Mihkel", "Nurse", "Seryozha"}, Callback = function(v) traders.selected = v end})
+    section:Button({Name = "Bring selected traders locally", Confirmation = true, Callback = function()
+        local count = traders.move()
+        Library:Notify({Message = string.format("Moved %d replicated trader(s) locally; server unchanged", count), Delay = 5})
+    end})
+    section:Button({Name = "Restore trader positions", Callback = function() traders.restore(traders.moved) end})
+    section:Label({Message = "Server access and trade unlocks are unchanged"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not traders.enabled or os.clock() - (traders.last or 0) < 1 then return end
+        traders.last = os.clock(); traders.update()
+    end, "local trader reveal")
+end
+
+-- Backtrack landmine touch utility. It is an explicit one-shot action, never
+-- config-activated, and reports touch attempts rather than server outcomes.
+do
+    local mines = {mode = "One", busy = false, generation = 0}
+    state.landmineUtility = mines
+    function mines.run()
+        if mines.busy then return end
+        if type(firetouchinterest) ~= "function" then Library:Notify({Message = "Landmine utility requires firetouchinterest", Delay = 5}); return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local zones = Workspace:FindFirstChild("AiZones")
+        local folder = zones and zones:FindFirstChild("OutpostLandmines")
+        if not root or not humanoid or humanoid.Health <= 0 or not folder then Library:Notify({Message = "Character or landmine folder unavailable", Delay = 5}); return end
+        mines.busy, mines.generation = true, mines.generation + 1
+        local generation, mode = mines.generation, mines.mode
+        task.spawn(function()
+            local attempted = 0
+            for _, mine in ipairs(folder:GetChildren()) do
+                if generation ~= mines.generation or not root.Parent or humanoid.Health <= 0 then break end
+                local trigger = mine:FindFirstChild("Trigger")
+                if trigger and trigger:IsA("BasePart") then
+                    local ok = pcall(firetouchinterest, root, trigger, 0)
+                    if ok then
+                        task.wait()
+                        -- Always send the matching touch end even if cancelled.
+                        pcall(firetouchinterest, root, trigger, 1)
+                        attempted += 1
+                        if mode == "One" then break end
+                    end
+                end
+            end
+            mines.busy = false
+            if generation == mines.generation then Library:Notify({Message = string.format("Landmine touch attempts: %d (server result unknown)", attempted), Delay = 5}) end
+        end)
+    end
+    local section = Misc:Section({Name = "Landmine utility", Side = "Right", Fill = true})
+    section:Dropdown({Name = "Detonation mode", Flag = "landmine_mode", Content = {"One", "All"}, Default = "One", Callback = function(v) mines.mode = v end})
+    section:Button({Name = "Attempt landmine touches", Confirmation = true, Callback = mines.run})
+    section:Button({Name = "Cancel landmine touches", Callback = function() if mines.busy then mines.generation += 1 end end})
+    section:Label({Message = "Can harm your character; server results are not guaranteed"})
+end
+
+-- Backtrack vehicle interaction sequence. Only unoccupied matching vehicles
+-- are considered; requests are explicit, server-side and not guaranteed.
+do
+    local utility = {mode = "Nearest", busy = false, generation = 0}
+    state.uazUtility = utility
+    function utility.select(root)
+        local vehicles = Workspace:FindFirstChild("Vehicles")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local interaction = remotes and remotes:FindFirstChild("VehicleInteractions")
+        if not vehicles or not interaction or not interaction:IsA("RemoteEvent") then return nil end
+        local options = {}
+        for _, model in ipairs(vehicles:GetChildren()) do
+            local body = model:FindFirstChild("Body")
+            local mesh = body and body:FindFirstChildOfClass("MeshPart")
+            local doorFolder = body and body:FindFirstChild("FRdoor")
+            local door = doorFolder and doorFolder:FindFirstChild("FR_Door")
+            local chassis = model:FindFirstChild("Chassis")
+            local seat = chassis and chassis:FindFirstChild("SeatFR")
+            local vehicleRemotes = model:FindFirstChild("Remotes")
+            local exit = vehicleRemotes and vehicleRemotes:FindFirstChild("ExitSeat")
+            local occupied = false
+            for _, object in ipairs(model:GetDescendants()) do
+                if (object:IsA("Seat") or object:IsA("VehicleSeat")) and object.Occupant then occupied = true; break end
+            end
+            if not occupied and mesh and door and seat and (seat:IsA("Seat") or seat:IsA("VehicleSeat")) and exit and exit:IsA("RemoteEvent") then
+                table.insert(options, {model = model, mesh = mesh, door = door, seat = seat, exit = exit, interaction = interaction, distance = (mesh.Position - root.Position).Magnitude})
+            end
+        end
+        if #options == 0 then return nil end
+        if utility.mode == "Random" then return options[math.random(1, #options)] end
+        table.sort(options, function(a, b) if utility.mode == "Farthest" then return a.distance > b.distance end; return a.distance < b.distance end)
+        return options[1]
+    end
+    function utility.run()
+        if utility.busy then return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local selected = root and humanoid and humanoid.Health > 0 and utility.select(root)
+        if not selected then Library:Notify({Message = "No eligible unoccupied UAZ or vehicle remotes found", Delay = 6}); return end
+        utility.busy, utility.generation = true, utility.generation + 1
+        local generation = utility.generation
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local function valid()
+                    return generation == utility.generation and Client.Character == character and humanoid.Health > 0 and selected.model.Parent and not selected.seat.Occupant
+                end
+                if not valid() then return end
+                selected.seat:Sit(humanoid)
+                local function enter() selected.interaction:FireServer({Vehicle = selected.model, Action = "Enter", Door = selected.door}) end
+                -- Once seated, the local humanoid is a valid occupant.
+                local function stillValid()
+                    if generation ~= utility.generation or Client.Character ~= character or humanoid.Health <= 0 or not selected.model.Parent then return false end
+                    for _, object in ipairs(selected.model:GetDescendants()) do
+                        if (object:IsA("Seat") or object:IsA("VehicleSeat")) and object.Occupant and object.Occupant ~= humanoid then return false end
+                    end
+                    return true
+                end
+                for _ = 1, 2 do if not stillValid() then return end; enter(); task.wait(0.2) end
+                if not stillValid() then return end
+                selected.exit:FireServer(); task.wait(0.1)
+                if not stillValid() then return end
+                selected.interaction:FireServer({Vehicle = selected.model, Action = "Exit", Door = selected.door})
+                selected.exit:FireServer()
+            end)
+            -- If interrupted while still seated, attempt a safe seat exit.
+            if (not ok or generation ~= utility.generation) and selected.seat.Occupant == humanoid then pcall(function() selected.exit:FireServer() end) end
+            utility.busy = false
+            if generation == utility.generation then
+                Library:Notify({Message = ok and "Vehicle interaction attempted; server result unknown" or ("Vehicle request failed: " .. tostring(err)), Delay = 6})
+            end
+        end)
+    end
+    local section = Misc:Section({Name = "Vehicle utility", Side = "Right", Fill = true})
+    section:Dropdown({Name = "UAZ selection", Flag = "uaz_selection", Content = {"Nearest", "Farthest", "Random"}, Default = "Nearest", Callback = function(v) utility.mode = v end})
+    section:Button({Name = "Attempt UAZ interaction", Confirmation = true, Callback = utility.run})
+    section:Button({Name = "Cancel UAZ interaction", Callback = function() if utility.busy then utility.generation += 1 end end})
+    section:Label({Message = "Skips occupied vehicles; this sends server requests"})
+end
+
+-- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
+-- Skip pulses while other options own the local character transform.
+local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
+local function restoreUnderground()
+    if underground.root and underground.root.Parent and underground.original then
+        local root = underground.root
+        pcall(function()
+            root.CFrame = underground.original
+            root.AssemblyLinearVelocity = Vector3.new(underground.velocity.X, 0, underground.velocity.Z)
+        end)
+    end
+    underground.root, underground.original, underground.velocity = nil, nil, nil
+end
+movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", Callback = function(v) underground.enabled = v; if not v then restoreUnderground() end end})
+movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
+Library:Connection(RunService.Heartbeat, function()
+    local now = os.clock()
+    local allowed = underground.enabled and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox() and UserInputService:IsKeyDown(Enum.KeyCode.X)
+    if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
+    if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
+    local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+    local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+    if not root or not humanoid or humanoid.Health <= 0 then return end
+    underground.root, underground.original, underground.velocity = root, root.CFrame, root.AssemblyLinearVelocity
+    underground.started, underground.lastPulse = now, now
+    root.CFrame = root.CFrame * CFrame.new(0, -underground.depth, 0)
+    root.AssemblyLinearVelocity = Vector3.zero
+end, "underground resolver")
+-- Backtrack peek pulses, with hold keys, a time limit and explicit transform
+-- ownership. These move the real local character and are server-dependent.
+do
+    local peek = {sky = false, target = false, skyHeight = 30, targetHeight = 50, timeout = 1, skyKey = Enum.KeyCode.Z, targetKey = Enum.KeyCode.V, active = false, armed = true, lastPulse = -math.huge}
+    state.peek = peek
+    function peek.restore()
+        local root, saved, applied = peek.root, peek.saved, peek.applied
+        pcall(function()
+            local current = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+            if root and current == root and root.Parent and saved and applied and (root.Position - applied.Position).Magnitude < 6 then root.CFrame = saved end
+        end)
+        peek.root, peek.saved, peek.applied = nil, nil, nil
+    end
+    function peek.stop()
+        peek.restore(); peek.active, peek.mode = false, nil
+    end
+    function peek.update(now, skyHeld, targetHeld, blocked)
+        if peek.root then peek.restore() end
+        if not skyHeld and not targetHeld then peek.armed = true; peek.stop(); return end
+        if blocked then peek.armed = false; peek.stop(); return end
+        if peek.active and ((peek.mode == "sky" and (not peek.sky or not skyHeld)) or (peek.mode == "target" and (not peek.target or not targetHeld)) or now - peek.started >= peek.timeout) then peek.armed = false; peek.stop(); return end
+        if not peek.active and peek.armed then
+            local mode = peek.sky and skyHeld and "sky" or (peek.target and targetHeld and "target" or nil)
+            if not mode then return end
+            peek.mode, peek.active, peek.started, peek.armed = mode, true, now, false
+        end
+        if not peek.active or now - peek.lastPulse < 0.12 then return end
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local target = peek.mode == "target" and targeting.currentTarget or nil
+        if not root or not humanoid or humanoid.Health <= 0 or (peek.mode == "target" and (not target or not target.Parent)) then peek.stop(); return end
+        local ok = pcall(function()
+            local saved = root.CFrame
+            local destination = peek.mode == "sky" and (saved + Vector3.new(0, peek.skyHeight, 0)) or (CFrame.new(target.Position + Vector3.new(0, peek.targetHeight, 0)) * saved.Rotation)
+            peek.root, peek.saved, peek.applied = root, saved, destination
+            root.CFrame = destination
+        end)
+        if not ok then peek.stop() else peek.lastPulse = now end
+    end
+    movement:Toggle({Name = "Sky peek (hold key, experimental)", Flag = "sky_peek", Callback = function(v) peek.sky = v; if not v and peek.mode == "sky" then peek.stop() end end})
+    movement:Slider({Name = "Sky peek height", Flag = "sky_peek_height", Min = 10, Max = 300, Default = 30, Callback = function(v) peek.skyHeight = v end})
+    movement:Label({Message = "Sky peek key"}):Keybind({Default = Enum.KeyCode.Z, UseMode = false, Flag = "sky_peek_key", Callback = function(v) peek.skyKey = v end})
+    movement:Toggle({Name = "Target peek (hold key, experimental)", Flag = "target_peek", Callback = function(v) peek.target = v; if not v and peek.mode == "target" then peek.stop() end end})
+    movement:Slider({Name = "Target peek height", Flag = "target_peek_height", Min = 1, Max = 300, Default = 50, Callback = function(v) peek.targetHeight = v end})
+    movement:Label({Message = "Target peek key"}):Keybind({Default = Enum.KeyCode.V, UseMode = false, Flag = "target_peek_key", Callback = function(v) peek.targetKey = v end})
+    movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
+    movement:Label({Message = "Moves your character; may be rejected or unsafe"})
+    Library:Connection(RunService.Heartbeat, function()
+        local blocked = state.fly or state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
+        peek.update(os.clock(), UserInputService:IsKeyDown(peek.skyKey), UserInputService:IsKeyDown(peek.targetKey), blocked)
+    end, "peek pulses")
+end
+-- Pin.Reta uses the normal Roblox zoom camera and aligns the root to the
+-- camera's horizontal look direction. Subject the camera to the live head so
+-- animated head movement and respawns are followed as well.
+local thirdPerson = {enabled = false, distance = 10, original = nil, cameraSaved = nil, mouseSaved = nil}
+function thirdPerson.releaseMouse()
+    if thirdPerson.mouseSaved ~= nil then
+        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then UserInputService.MouseBehavior = thirdPerson.mouseSaved end
+        thirdPerson.mouseSaved = nil
+    end
+end
+function thirdPerson.releaseCamera()
+    local saved = thirdPerson.cameraSaved
+    if not saved then return end
+    pcall(function()
+        local camera = saved.camera
+        local ownsSubject = camera.CameraSubject == saved.appliedSubject
+        if ownsSubject then
+            local subject = saved.subject
+            if saved.character ~= Client.Character and subject and subject:IsDescendantOf(saved.character) then subject = nil end
+            if not subject or not subject.Parent then
+                subject = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid") or nil
+            end
+            if subject then camera.CameraSubject = subject end
+        end
+        if ownsSubject and camera.CameraType == Enum.CameraType.Custom and saved.appliedType then camera.CameraType = saved.type end
+    end)
+    thirdPerson.cameraSaved = nil
+end
+local function restoreThirdPerson()
+    if not state.freecamOn then thirdPerson.releaseMouse(); thirdPerson.releaseCamera() end
+    local saved = thirdPerson.original
+    if not saved then return end
+    -- Set max before min to avoid invalid zoom ranges.
+    Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, saved.min, saved.max)
+    Client.CameraMinZoomDistance = saved.min
+    Client.CameraMaxZoomDistance = saved.max
+    Client.CameraMode = saved.mode
+    thirdPerson.original = nil
+end
+movement:Toggle({Name = "Third person", Flag = "third_person", Callback = function(v)
+    thirdPerson.enabled = v
+    if v and not thirdPerson.original then
+        thirdPerson.original = {min = Client.CameraMinZoomDistance, max = Client.CameraMaxZoomDistance, mode = Client.CameraMode}
+    elseif not v then restoreThirdPerson() end
+end})
+movement:Slider({Name = "Third person distance", Flag = "third_person_distance", Min = 0, Max = 50, Decimal = 0.1, Default = 10, Callback = function(v) thirdPerson.distance = v end})
+function thirdPerson.update()
+    if not thirdPerson.enabled then return end
+    -- Freecam owns camera type, subject and mouse until it is turned off.
+    if state.freecamOn then return end
+    Client.CameraMode = Enum.CameraMode.Classic
+    Client.CameraMaxZoomDistance = math.max(Client.CameraMaxZoomDistance, thirdPerson.distance)
+    Client.CameraMinZoomDistance = thirdPerson.distance
+    Client.CameraMaxZoomDistance = thirdPerson.distance
+    if state.spectating or Library.UI.Viewing then
+        thirdPerson.releaseMouse()
+        thirdPerson.releaseCamera()
+        return
+    end
+    local camera, character = Workspace.CurrentCamera, Client.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local head = character and character:FindFirstChild("Head")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not camera or not humanoid or humanoid.Health <= 0 then thirdPerson.releaseMouse(); return end
+    local subject = head and head:IsA("BasePart") and head or humanoid
+    if thirdPerson.cameraSaved and thirdPerson.cameraSaved.camera ~= camera then thirdPerson.releaseCamera() end
+    if not thirdPerson.cameraSaved then
+        thirdPerson.cameraSaved = {camera = camera, type = camera.CameraType, subject = camera.CameraSubject, character = character}
+    end
+    local saved = thirdPerson.cameraSaved
+    camera.CameraSubject = subject
+    saved.appliedSubject = subject
+    if camera.CameraType ~= Enum.CameraType.Custom then camera.CameraType = Enum.CameraType.Custom; saved.appliedType = true end
+    -- As in Pin.Reta, let the menu or text inputs use the mouse normally.
+    if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then thirdPerson.releaseMouse(); return end
+    if thirdPerson.mouseSaved == nil then thirdPerson.mouseSaved = UserInputService.MouseBehavior end
+    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+    -- Avoid fighting transform-owning options and skip vertical look vectors.
+    if root and not state.fly and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not underground.root and not (state.peek and state.peek.active) then
+        local look = camera.CFrame.LookVector
+        local horizontal = Vector3.new(look.X, 0, look.Z)
+        if horizontal.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + horizontal) end
+    end
+end
+Library:Connection(RunService.RenderStepped, thirdPerson.update, "third person")
+
+-- Local camera only; disabling restores the captured camera and mouse state.
+local freecam = {enabled = false, speed = 50, saved = nil, pitch = 0, yaw = 0, frame = nil, showDistance = true}
+local freecamDistance = drawingSupported and drawing("Text", {Center = true, Visible = false, Outline = true}) or nil
+-- Pin.Reta's optional real-character ghost and streaming focus. Focus is only
+-- restored if it is still ours, so another system's later change is preserved.
+function freecam.clearGhost()
+    if freecam.ghost then pcall(function() freecam.ghost:Destroy() end) end
+    freecam.ghost, freecam.ghostCharacter = nil, nil
+end
+function freecam.clearFocus()
+    if freecam.focus then
+        pcall(function() if Client.ReplicationFocus == freecam.focus then Client.ReplicationFocus = freecam.previousFocus end end)
+        pcall(function() freecam.focus:Destroy() end)
+    end
+    freecam.focus, freecam.previousFocus = nil, nil
+end
+function freecam.ensureGhost()
+    local char = Client.Character
+    if not freecam.showGhost or not char then freecam.clearGhost(); return end
+    if freecam.ghost and freecam.ghostCharacter == char and freecam.ghost.Parent then
+        pcall(function() freecam.ghost:PivotTo(char:GetPivot()) end)
+        return
+    end
+    freecam.clearGhost()
+    if os.clock() - (freecam.lastGhostAttempt or -math.huge) < 3 then return end
+    freecam.lastGhostAttempt = os.clock()
+    local wasArchivable = char.Archivable
+    local ok, ghost = pcall(function() char.Archivable = true; return char:Clone() end)
+    char.Archivable = wasArchivable
+    if not ok or not ghost then return end
+    local built = pcall(function()
+        ghost.Name = "FreecamGhost_ESP_IGNORE"
+        for _, object in ipairs(ghost:GetDescendants()) do
+            if object:IsA("BasePart") then
+                object.Anchored, object.CanCollide, object.CanTouch, object.CanQuery = true, false, false, false
+                object.Material, object.Color, object.Transparency = Enum.Material.ForceField, state.color, 0.45
+            elseif object:IsA("Humanoid") or object:IsA("Script") or object:IsA("LocalScript") or object:IsA("ModuleScript") or object:IsA("Tool") or object:IsA("Accessory") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SurfaceAppearance") then object:Destroy() end
+        end
+        ghost.Parent = Workspace.Terrain
+        ghost:PivotTo(char:GetPivot())
+    end)
+    if built then freecam.ghost, freecam.ghostCharacter = ghost, char else pcall(function() ghost:Destroy() end) end
+end
+function freecam.ensureFocus()
+    if not freecam.stream then freecam.clearFocus(); return end
+    if freecam.focus then
+        -- Don't overwrite a focus that another feature has since taken over.
+        local ok, current = pcall(function() return Client.ReplicationFocus end)
+        if not ok or current ~= freecam.focus or not freecam.focus.Parent then freecam.clearFocus(); freecam.stream = false; return end
+    else
+        local ok, previous = pcall(function() return Client.ReplicationFocus end)
+        if not ok then freecam.stream = false; warn("[Overtonight] ReplicationFocus is unavailable"); return end
+        local focus = Instance.new("Part")
+        focus.Name, focus.Size, focus.Transparency = "OvertonightFreecamFocus", Vector3.new(0.1, 0.1, 0.1), 1
+        focus.Anchored, focus.CanCollide, focus.CanTouch, focus.CanQuery = true, false, false, false
+        focus.CFrame, focus.Parent = freecam.frame, Workspace.Terrain
+        local changed = pcall(function() Client.ReplicationFocus = focus end)
+        if not changed then focus:Destroy(); freecam.stream = false; warn("[Overtonight] Cannot set ReplicationFocus"); return end
+        freecam.focus, freecam.previousFocus = focus, previous
+    end
+    freecam.focus.CFrame = freecam.frame
+    if not freecam.streamPending and os.clock() - (freecam.lastStream or -math.huge) >= 1 then
+        freecam.lastStream, freecam.streamPending = os.clock(), true
+        local position = freecam.frame.Position
+        task.spawn(function()
+            pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end)
+            freecam.streamPending = false
+        end)
+    end
+end
+
+local function stopFreecam()
+    local saved = freecam.saved
+    freecam.enabled, state.freecamOn = false, false
+    freecam.clearGhost(); freecam.clearFocus()
+    if freecamDistance then freecamDistance.Visible = false end
+    if saved then
+        pcall(function()
+            if saved.camera.Parent then
+                saved.camera.CameraType, saved.camera.CameraSubject, saved.camera.CFrame = saved.type, saved.subject, saved.frame
+            end
+            UserInputService.MouseBehavior = saved.mouse
+        end)
+    end
+    freecam.saved, freecam.frame = nil, nil
+    if not thirdPerson.enabled then thirdPerson.releaseMouse(); thirdPerson.releaseCamera() end
+end
+movement:Toggle({Name = "Free camera", Flag = "freecam", Callback = function(v)
+    if not v then stopFreecam(); return end
+    local camera = Workspace.CurrentCamera
+    if not camera then warn("[gamesense] No camera available for freecam"); Library.Flags.freecam:Set(false); return end
+    freecam.saved = {camera = camera, type = camera.CameraType, subject = camera.CameraSubject, frame = camera.CFrame, mouse = UserInputService.MouseBehavior}
+    local pitch, yaw = camera.CFrame:ToOrientation()
+    freecam.pitch, freecam.yaw, freecam.frame, freecam.enabled = pitch, yaw, camera.CFrame, true
+    state.freecamOn = true
+    camera.CameraType = Enum.CameraType.Scriptable
+end})
+movement:Toggle({Name = "Freecam distance to character", Flag = "freecam_distance", Default = true, Callback = function(v) freecam.showDistance = v end})
+movement:Toggle({Name = "Freecam visibility from character", Flag = "freecam_original_visibility", Callback = function(v) state.freecamVisOriginal = v end})
+movement:Toggle({Name = "Freecam character ghost", Flag = "freecam_ghost", Callback = function(v) freecam.showGhost = v; if not v then freecam.clearGhost() end end})
+movement:Toggle({Name = "Stream around freecam (experimental)", Flag = "freecam_stream", Callback = function(v) freecam.stream = v; if not v then freecam.clearFocus() end end})
+movement:Slider({Name = "Free camera speed", Flag = "freecam_speed", Min = 10, Max = 575, Default = 50, Callback = function(v) freecam.speed = v end})
+Library:Connection(RunService.RenderStepped, function(dt)
+    if not freecam.enabled then return end
+    local camera = Workspace.CurrentCamera
+    if not camera or camera ~= freecam.saved.camera then Library.Flags.freecam:Set(false); return end
+    local focused = UserInputService:GetFocusedTextBox() ~= nil
+    local rotating = not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    UserInputService.MouseBehavior = rotating and Enum.MouseBehavior.LockCurrentPosition or freecam.saved.mouse
+    if rotating then
+        local delta = UserInputService:GetMouseDelta()
+        freecam.yaw -= delta.X * 0.005
+        freecam.pitch = math.clamp(freecam.pitch - delta.Y * 0.005, -math.pi / 2 + 0.01, math.pi / 2 - 0.01)
+    end
+    local orientation = CFrame.fromOrientation(freecam.pitch, freecam.yaw, 0)
+    local move = Vector3.zero
+    if not focused then
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += orientation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= orientation.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += orientation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= orientation.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
+    end
+    if move.Magnitude > 0 then move = move.Unit end
+    freecam.frame = CFrame.new(freecam.frame.Position + move * freecam.speed * math.min(dt, 0.1)) * orientation
+    camera.CameraType, camera.CFrame = Enum.CameraType.Scriptable, freecam.frame
+    if freecamDistance then
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        freecamDistance.Visible = false
+        if root and freecam.showDistance then
+            local point, visible = camera:WorldToViewportPoint(root.Position)
+            if visible and point.Z > 0 then
+                freecamDistance.Text = string.format("%d studs", math.floor((root.Position - camera.CFrame.Position).Magnitude))
+                freecamDistance.Position = Vector2.new(point.X, point.Y)
+                freecamDistance.Size, freecamDistance.Font, freecamDistance.Color = state.fontSize, state.espFont, state.color
+                freecamDistance.Visible = true
+            end
+        end
+    end
+end, "free camera")
+Library:Connection(RunService.Heartbeat, function()
+    if not freecam.enabled or not freecam.frame then return end
+    freecam.ensureGhost()
+    freecam.ensureFocus()
+    if Library.Flags.freecam_stream and Library.Flags.freecam_stream:Get() and not freecam.stream then Library.Flags.freecam_stream:Set(false) end
+end, "free camera ghost and streaming")
+local lastBunnyHop = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not state.bunnyhop or UserInputService:GetFocusedTextBox() or not UserInputService:IsKeyDown(Enum.KeyCode.Space) or os.clock() - lastBunnyHop < 0.5 then return end
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if root and humanoid and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
+        root.AssemblyLinearVelocity = Vector3.new(0, state.bunnyPower, 0)
+        lastBunnyHop = os.clock()
+    end
+end, "Pin.Reta bunnyhop")
+local waterPlatform
+local waterRayParams = RaycastParams.new()
+waterRayParams.FilterType = Enum.RaycastFilterType.Include
+waterRayParams.FilterDescendantsInstances = {Workspace.Terrain}
+waterRayParams.IgnoreWater = false
+local function clearWaterPlatform()
+    if waterPlatform then waterPlatform:Destroy(); waterPlatform = nil end
+end
+Library:Connection(RunService.Heartbeat, function(dt)
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local camera = Workspace.CurrentCamera
+    if state.fly and root and humanoid and humanoid.Health > 0 and camera then
+        local look = camera.CFrame.LookVector
+        local forward = Vector3.new(look.X, 0, look.Z)
+        local direction = Vector3.zero
+        if not UserInputService:GetFocusedTextBox() then
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then direction += forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then direction -= forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction += Vector3.new(-forward.Z, 0, forward.X) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction += Vector3.new(forward.Z, 0, -forward.X) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then direction += Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode[state.flyDescendKey or "LeftControl"]) then direction -= Vector3.yAxis end
+        end
+        if direction.Magnitude > 0 then direction = direction.Unit end
+        root.CFrame += Vector3.new(direction.X * state.flySpeed, direction.Y * state.flyVerticalSpeed, direction.Z * state.flySpeed) * (state.flyMultiplier or 1) * dt
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then part.AssemblyLinearVelocity = Vector3.zero end
+        end
+    end
+    if state.noFall and root and humanoid and humanoid:GetState() == Enum.HumanoidStateType.Freefall and root.AssemblyLinearVelocity.Y < -12.5 then
+        humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+    end
+    if state.walkWater and root then
+        local result = Workspace:Raycast(root.Position, Vector3.new(0, -10, 0), waterRayParams)
+        if result and result.Material == Enum.Material.Water then
+            if not waterPlatform then
+                waterPlatform = Instance.new("Part")
+                waterPlatform.Name = "GamesenseWaterPlatform"
+                waterPlatform.Transparency, waterPlatform.Size = 1, Vector3.new(10, 1, 10)
+                waterPlatform.Anchored, waterPlatform.CanCollide = true, true
+                waterPlatform.CanTouch, waterPlatform.CanQuery = false, false
+                waterPlatform.Parent = Workspace:FindFirstChild("NoCollision") or Workspace
+            end
+            waterPlatform.Position = result.Position
+        else clearWaterPlatform() end
+    else clearWaterPlatform() end
+end, "Project Delta movement")
+
+-- Pin.Reta streaming and detector checks use replicated UAC/status data only.
+-- Signals are heuristics, not evidence that a player is staff or cheating.
+local detectors = {stream = false, mods = false, suspicious = false, lastScan = 0, lastStream = 0}
+local detectorAlerts, streamRequests, pendingDetectorAlerts = {}, {}, {}
+local detectorSection = Misc:Section({Name = "Streaming and detectors", Side = "Right", Fill = true})
+detectorSection:Toggle({Name = "Request streamed players", Flag = "force_render", Callback = function(v) detectors.stream = v end})
+detectorSection:Toggle({Name = "Staff signals (unverified)", Flag = "mod_detector", Callback = function(v) detectors.mods = v end})
+detectorSection:Toggle({Name = "Suspicious statistics", Flag = "cheat_detector", Callback = function(v) detectors.suspicious = v end})
+detectorSection:Label({Message = "Indicators are not proof"})
+local function detectorAlert(player, reason)
+    local key = tostring(player.UserId) .. ":" .. reason
+    if detectorAlerts[key] then return end
+    detectorAlerts[key] = true
+    table.insert(pendingDetectorAlerts, player.Name .. ": " .. reason)
+end
+Library:Connection(RunService.Heartbeat, function()
+    local now = os.clock()
+    local replicated = ReplicatedStorage:FindFirstChild("Players")
+    if not replicated then return end
+    if detectors.stream and now - detectors.lastStream >= 0.5 then
+        detectors.lastStream = now
+        local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            local count = 0
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= Client and (not player.Character or not player.Character:FindFirstChild("HumanoidRootPart")) and now - (streamRequests[player] or -math.huge) >= 1.5 then
+                    local data = replicated:FindFirstChild(player.Name)
+                    local status = data and data:FindFirstChild("Status")
+                    local uac = status and status:FindFirstChild("UAC")
+                    local position = uac and uac:GetAttribute("LastVerifiedPos")
+                    if typeof(position) == "Vector3" and (position - root.Position).Magnitude <= 12000 then
+                        streamRequests[player] = now
+                        task.spawn(function() pcall(function() Client:RequestStreamAroundAsync(position, 0.5) end) end)
+                        count += 1
+                        if count >= 3 then break end
+                    end
+                end
+            end
+        end
+    end
+    if (detectors.mods or detectors.suspicious) and now - detectors.lastScan >= 3 then
+        detectors.lastScan = now
+        local report = ReplicatedStorage:FindFirstChild("ReportList")
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then
+                local data = replicated:FindFirstChild(player.Name)
+                local status = data and data:FindFirstChild("Status")
+                if detectors.mods then
+                    local variables = status and status:FindFirstChild("GameplayVariables")
+                    local premium = variables and variables:GetAttribute("PremiumLevel")
+                    if type(premium) == "number" and premium >= 4 then detectorAlert(player, "high premium level") end
+                end
+                if detectors.suspicious then
+                    local journey = status and status:FindFirstChild("Journey")
+                    local wipe = journey and journey:FindFirstChild("WipeStatistics")
+                    local kills = wipe and tonumber(wipe:GetAttribute("Kills")) or 0
+                    local deaths = wipe and tonumber(wipe:GetAttribute("Deaths")) or 0
+                    if kills >= 15 and kills / math.max(deaths, 1) >= 5 then detectorAlert(player, "high K/D") end
+                    local mostWanted = report and report:FindFirstChild("MostWanted")
+                    local recent = report and report:FindFirstChild("Recent")
+                    local entry = (mostWanted and mostWanted:FindFirstChild(player.Name)) or (recent and recent:FindFirstChild(player.Name))
+                    if entry then
+                        local hsr = tonumber(entry:GetAttribute("HSR")) or 0
+                        local flags = tonumber(entry:GetAttribute("TotalFlags")) or 0
+                        local age = tonumber(entry:GetAttribute("Age")) or 0
+                        if kills >= 15 and hsr >= 95 then detectorAlert(player, "high headshot ratio") end
+                        if flags >= 75 and age <= 50 then detectorAlert(player, "report-list flags") end
+                    end
+                end
+            end
+        end
+        if #pendingDetectorAlerts > 0 then
+            local count = #pendingDetectorAlerts
+            local message = pendingDetectorAlerts[1]
+            if count > 1 then message ..= " (and " .. tostring(count - 1) .. " more)" end
+            Library:Notify({Message = message .. " — unverified", Delay = 6})
+            table.clear(pendingDetectorAlerts)
+        end
+    end
+end, "Project Delta streaming and detectors")
+Library:Connection(Players.PlayerRemoving, function(player) streamRequests[player] = nil end, "stream request cleanup")
+
+local visual = Visuals:Section({Name = "Player ESP", Fill = true})
+visual = state.organizeSection(Visuals, visual, {
+    {name = "NPC ESP", side = "Left", patterns = {"npc_", "npc "}},
+    {name = "ESP chams", side = "Left", patterns = {"chams", "cham", "esp_body_", "body glow", "body box"}},
+    {name = "ESP health", side = "Left", patterns = {"esp_health_", "health bar", "health gradient", "health glow"}},
+    {name = "ESP box and gradients", side = "Left", patterns = {"esp_box_", "esp_boxes", "esp_fill_", "esp_gradient_", "box ", "fill top", "fill bottom"}},
+    {name = "ESP flags", side = "Left", patterns = {"esp_flag_", "flag "}},
+})
+visual:Toggle({Name = "Enabled", Flag = "esp", Callback = function(v) state.esp = v end})
+visual:Toggle({Name = "NPCs (AiZones)", Flag = "npc_esp", Callback = function(v) state.npcs = v end})
+do
+    local bot = state.botEsp
+    bot.settings = {names = true, distance = true, health = true, weapon = true, outline = true, espBox = false, espBoxFill = false, espBoxOutline = false, espHealthBar = false, espSkeleton = false, espChams = false, espChamsVisible = false}
+    bot.color = Color3.fromRGB(255, 255, 255)
+    visual:Toggle({Name = "Separate NPC settings", Flag = "npc_separate", Callback = function(v) bot.separate = v end})
+    for _, spec in ipairs({{"Names", "names"}, {"Distance", "distance"}, {"Health number", "health"}, {"Weapon", "weapon"}, {"Text outline", "outline"}, {"Boxes", "espBox"}, {"Box fill", "espBoxFill"}, {"Box outline", "espBoxOutline"}, {"Health bar", "espHealthBar"}, {"Skeleton", "espSkeleton"}, {"Chams", "espChams"}, {"Chams visible only", "espChamsVisible"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Toggle({Name = "NPC " .. label, Flag = "npc_style_" .. key, Default = bot.settings[key], Callback = function(v) bot.settings[key] = v end})
+    end
+    visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
+end
+visual:Toggle({Name = "Corpses (DroppedItems)", Flag = "corpse_esp", Callback = function(v) state.corpses = v end})
+visual:Toggle({Name = "Infinite range", Flag = "esp_infinite", Callback = function(v) state.infiniteRange = v end})
+visual:Toggle({Name = "Boxes", Flag = "esp_boxes", Callback = function(v) state.espBox = v end})
+visual:Toggle({Name = "Filled boxes", Flag = "esp_box_fill", Callback = function(v) state.espBoxFill = v end})
+visual:Toggle({Name = "Box outline", Flag = "esp_box_outline", Callback = function(v) state.espBoxOutline = v end})
+visual:Slider({Name = "Box opacity", Flag = "esp_box_alpha", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espBoxAlpha = v / 100 end})
+visual:Slider({Name = "Box fill opacity", Flag = "esp_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) state.espFillAlpha = v / 100 end})
+do
+    state.espBoxGradientTop, state.espBoxGradientBottom = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+    state.espFillGradientTop, state.espFillGradientBottom = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+    visual:Toggle({Name = "Gradient box", Flag = "esp_box_gradient", Callback = function(v) state.espBoxGradient = v end})
+    visual:Toggle({Name = "Gradient box fill", Flag = "esp_fill_gradient", Callback = function(v) state.espFillGradient = v end})
+    state.espBoxGlowColor = Color3.new(1, 1, 1)
+    visual:Toggle({Name = "Box glow", Flag = "esp_box_glow", Callback = function(v) state.espBoxGlow = v end})
+    visual:Slider({Name = "Box glow size", Flag = "esp_box_glow_size", Min = 1, Max = 15, Default = 5, Callback = function(v) state.espBoxGlowSize = v end})
+    visual:Slider({Name = "Box glow opacity", Flag = "esp_box_glow_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) state.espBoxGlowOpacity = v / 100 end})
+    visual:Label({Message = "Box glow color"}):ColorPicker({Flag = "esp_box_glow_color", Default = state.espBoxGlowColor, Callback = function(v) state.espBoxGlowColor = v end})
+    for _, spec in ipairs({{"Box top", "espBoxGradientTop"}, {"Box bottom", "espBoxGradientBottom"}, {"Fill top", "espFillGradientTop"}, {"Fill bottom", "espFillGradientBottom"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Label({Message = label .. " gradient"}):ColorPicker({Flag = "esp_gradient_" .. key, Default = state[key], Callback = function(v) state[key] = v end})
+    end
+end
+state.createStreamRequests(visual)
+visual:Toggle({Name = "Health bar", Flag = "esp_health_bar", Callback = function(v) state.espHealthBar = v end})
+visual:Slider({Name = "Health bar thickness", Flag = "esp_health_thickness", Min = 1, Max = 10, Default = 2, Callback = function(v) state.espHealthThickness = v end})
+visual:Toggle({Name = "Skeleton", Flag = "esp_skeleton", Callback = function(v) state.espSkeleton = v end})
+visual:Toggle({Name = "Chams", Flag = "esp_chams", Callback = function(v) state.espChams = v end})
+visual:Toggle({Name = "Chams visible only", Flag = "esp_chams_visible", Callback = function(v) state.espChamsVisible = v end})
+visual:Slider({Name = "Chams transparency", Flag = "esp_chams_alpha", Min = 0, Max = 100, Default = 60, Ending = "%", Callback = function(v) state.espChamsAlpha = v / 100 end})
+-- Tomboy-inspired optional animated/health-reactive Highlight chams.
+do
+    local effects = {colorMode = "Static", pulse = false, outlinePulse = false, strobe = false, strobeOutline = false, rainbowOutline = false, intensity = 0.5, split = false, occludedColor = Color3.fromRGB(255, 50, 50), speed = 2, saturation = 1}
+    state.chamsEffects = effects
+    function effects.apply(highlight, health, maxHealth, now, visible, teamColor)
+        if effects.colorMode == "Rainbow" then highlight.FillColor = Color3.fromHSV((now * 0.15) % 1, effects.saturation, 1)
+        elseif effects.colorMode == "Health" then
+            local ratio = math.clamp(health / math.max(maxHealth, 1), 0, 1)
+            highlight.FillColor = Color3.fromHSV(ratio / 3, effects.saturation, 1)
+        elseif effects.split and not visible then highlight.FillColor = effects.occludedColor
+        elseif effects.colorMode == "Team" and teamColor then highlight.FillColor = teamColor end
+        local phase = (math.sin(now * effects.speed) + 1) / 2
+        local offset = (effects.intensity - 0.5) * 2
+        if effects.rainbowOutline then highlight.OutlineColor = Color3.fromHSV((now * 0.25) % 1, effects.saturation, 1) end
+        if effects.pulse then highlight.FillTransparency = math.clamp(state.espChamsAlpha + (1 - state.espChamsAlpha) * phase * 0.8 + offset, 0, 0.99) end
+        if effects.outlinePulse then highlight.OutlineTransparency = math.clamp(state.espChamsOutlineAlpha + (1 - state.espChamsOutlineAlpha) * phase * 0.8 + offset, 0, 0.99) end
+        if math.floor(now * effects.speed * 2) % 2 == 1 then
+            if effects.strobe then highlight.FillTransparency = 1 end
+            if effects.strobeOutline then highlight.OutlineTransparency = 1 end
+        end
+        if effects.split then highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end
+    end
+    visual:Dropdown({Name = "Chams color effect", Flag = "esp_chams_effect", Content = {"Static", "Rainbow", "Health", "Team"}, Default = "Static", Callback = function(v) effects.colorMode = v end})
+    visual:Toggle({Name = "Chams visibility split", Flag = "esp_chams_split", Callback = function(v) effects.split = v end})
+    visual:Label({Message = "Occluded chams color"}):ColorPicker({Flag = "esp_chams_occluded_color", Default = effects.occludedColor, Callback = function(v) effects.occludedColor = v end})
+    visual:Toggle({Name = "Strobe chams fill", Flag = "esp_chams_strobe", Callback = function(v) effects.strobe = v end})
+    visual:Toggle({Name = "Strobe chams outline", Flag = "esp_chams_strobe_outline", Callback = function(v) effects.strobeOutline = v end})
+    visual:Toggle({Name = "Rainbow chams outline", Flag = "esp_chams_rainbow_outline", Callback = function(v) effects.rainbowOutline = v end})
+    visual:Slider({Name = "Chams pulse intensity", Flag = "esp_chams_intensity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) effects.intensity = v / 100 end})
+    visual:Toggle({Name = "Pulse chams fill", Flag = "esp_chams_pulse", Callback = function(v) effects.pulse = v end})
+    visual:Toggle({Name = "Pulse chams outline", Flag = "esp_chams_outline_pulse", Callback = function(v) effects.outlinePulse = v end})
+    visual:Slider({Name = "Chams pulse speed", Flag = "esp_chams_pulse_speed", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) effects.speed = v end})
+    visual:Slider({Name = "Chams saturation", Flag = "esp_chams_saturation", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) effects.saturation = v / 100 end})
+end
+visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
+visual:Toggle({Name = "Second name (account/display)", Flag = "esp_both_names", Callback = function(v) state.espBothNames = v end})
+visual:Toggle({Name = "Gradient health bar", Flag = "esp_health_gradient", Callback = function(v) state.espHealthGradient = v end})
+visual:Toggle({Name = "Health bar glow", Flag = "esp_health_glow", Callback = function(v) state.espHealthGlow = v end})
+visual:Slider({Name = "Health glow size", Flag = "esp_health_glow_size", Min = 1, Max = 20, Default = 5, Callback = function(v) state.espGlowSize = v end})
+local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
+visual:Toggle({Name = "Highlight high K/D (unverified)", Flag = "esp_high_kd", Callback = function(v) highKd.enabled = v end})
+visual:Label({Message = "High K/D outline"}):ColorPicker({Flag = "esp_high_kd_color", Default = highKd.color, Callback = function(v) highKd.color = v end})
+local function playerHighKd(player, now)
+    if not highKd.enabled or (type(player) == "table" and player.isNpc) then return false end
+    local cached = highKd.cache[player]
+    if not cached or now - cached.time > 2 then
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(player.Name)
+        local stats = data and (data:FindFirstChild("WipeStatistics", true) or data:FindFirstChild("Statistics", true))
+        local kills = stats and tonumber(stats:GetAttribute("Kills")) or 0
+        local deaths = stats and tonumber(stats:GetAttribute("Deaths")) or 0
+        cached = {time = now, marked = kills / math.max(1, deaths) > 5}
+        highKd.cache[player] = cached
+    end
+    return cached.marked
+end
+Library:Connection(Players.PlayerRemoving, function(player) highKd.cache[player] = nil end, "K/D marker cleanup")
+visual:Toggle({Name = "Names", Flag = "esp_names", Default = true, Callback = function(v) state.names = v end})
+visual:Toggle({Name = "Distance", Flag = "esp_distance", Default = true, Callback = function(v) state.distance = v end})
+visual:Toggle({Name = "Health", Flag = "esp_health", Default = true, Callback = function(v) state.health = v end})
+visual:Toggle({Name = "Weapon", Flag = "esp_weapon", Default = true, Callback = function(v) state.weapon = v end})
+do
+    state.espWeaponIconColor, state.espWeaponIconSize, state.espWeaponIconOpacity = Color3.new(1, 1, 1), 22, 1
+    visual:Toggle({Name = "Weapon icon", Flag = "esp_weapon_icon", Callback = function(v) state.espWeaponIcon = v end})
+    visual:Slider({Name = "Weapon icon size", Flag = "esp_weapon_icon_size", Min = 10, Max = 50, Default = 22, Callback = function(v) state.espWeaponIconSize = v end})
+    visual:Slider({Name = "Weapon icon opacity", Flag = "esp_weapon_icon_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espWeaponIconOpacity = v / 100 end})
+    visual:Label({Message = "Weapon icon color"}):ColorPicker({Flag = "esp_weapon_icon_color", Default = state.espWeaponIconColor, Callback = function(v) state.espWeaponIconColor = v end})
+    visual:Toggle({Name = "Pixelated weapon icon", Flag = "esp_weapon_icon_pixelated", Callback = function(v) state.espWeaponIconPixelated = v end})
+    function state.updateWeaponIcon(shapes, weaponName, visible, x, y)
+        local icon
+        if state.espWeaponIcon and visible and weaponName then
+            local list = ReplicatedStorage:FindFirstChild("ItemsList")
+            local item = list and list:FindFirstChild(weaponName)
+            local props = item and item:FindFirstChild("ItemProperties")
+            local image = props and props:FindFirstChild("ItemIcon")
+            if image then pcall(function()
+                if image:IsA("ImageLabel") or image:IsA("ImageButton") then icon = image.Image
+                elseif image:IsA("StringValue") then icon = image.Value end
+            end) end
+        end
+        if not icon or icon == "" then if shapes.weaponIcon then shapes.weaponIcon.Visible = false end; return end
+        if not shapes.weaponIcon then
+            local image = Instance.new("ImageLabel")
+            image.Name, image.BackgroundTransparency, image.AnchorPoint = "OvertonightWeaponIcon", 1, Vector2.new(0.5, 0)
+            image.ZIndex, image.Parent = 30, Library.UI.ScreenGUI
+            shapes.weaponIcon = image
+        end
+        local image = shapes.weaponIcon
+        image.Image, image.ImageColor3, image.ImageTransparency = icon, state.espWeaponIconColor, 1 - state.espWeaponIconOpacity
+        image.Size, image.Position = UDim2.fromOffset(state.espWeaponIconSize, state.espWeaponIconSize), UDim2.fromOffset(x, y)
+        image.ResampleMode = state.espWeaponIconPixelated and Enum.ResamplerMode.Pixelated or Enum.ResamplerMode.Default
+        image.Visible = true
+    end
+end
+visual:Toggle({Name = "Text outline", Flag = "esp_outline", Default = true, Callback = function(v) state.outline = v end})
+visual:Label({Message = "ESP color"}):ColorPicker({Flag = "esp_color", Default = state.color, Callback = function(v) state.color = v end})
+visual:Dropdown({Name = "ESP font", Flag = "esp_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "UI", Callback = function(v)
+    state.espFont = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] or 0
+end})
+visual:Slider({Name = "Font size", Flag = "esp_size", Min = 10, Max = 30, Default = 14, Callback = function(v) state.fontSize = v end})
+visual:Slider({Name = "Render distance", Flag = "esp_range", Min = 50, Max = 3000, Default = 1000, Callback = function(v) state.maxDistance = v end})
+visual:Slider({Name = "Update interval (ms)", Flag = "esp_interval", Min = 20, Max = 500, Default = 50, Callback = function(v) state.refresh = v / 1000 end})
+visual:Dropdown({Name = "Box sizing", Flag = "esp_box_sizing", Content = {"Legacy", "Static", "Dynamic"}, Default = "Legacy", Callback = function(v) state.espBoxSizing = v end})
+visual:Slider({Name = "Static box width", Flag = "esp_static_width", Min = 2, Max = 4, Decimal = 0.1, Default = 3.6, Callback = function(v) state.espStaticWidth = v end})
+visual:Slider({Name = "Static box height", Flag = "esp_static_height", Min = 5, Max = 6, Decimal = 0.1, Default = 5, Callback = function(v) state.espStaticHeight = v end})
+visual:Slider({Name = "Dynamic box padding", Flag = "esp_dynamic_padding", Min = 0.7, Max = 2, Decimal = 0.01, Default = 1, Callback = function(v) state.espDynamicPadding = v end})
+-- Backtrack's static projection and dynamic projected extremities; legacy stays default.
+function state.espBoundingBox(camera, character, root)
+    if state.espBoxSizing == "Static" then
+        local sizeY = state.espStaticHeight or 5
+        local top, vt = camera:WorldToViewportPoint(root.Position + Vector3.new(0, sizeY / 2, 0))
+        local bottom, vb = camera:WorldToViewportPoint(root.Position - Vector3.new(0, sizeY / 2, 0))
+        if not vt or not vb or top.Z <= 0 or bottom.Z <= 0 then return nil end
+        local height = math.max(4, math.abs(top.Y - bottom.Y) * 1.2)
+        local width = math.max(1, height * (state.espStaticWidth or 3.6) / sizeY)
+        return Vector2.new((top.X + bottom.X - width) / 2, (top.Y + bottom.Y - height) / 2 + 2), Vector2.new(width, height)
+    elseif state.espBoxSizing == "Dynamic" then
+        local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+        for _, name in ipairs({"HeadTopHitBox", "Head", "LeftUpperArm", "RightUpperArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand"}) do
+            local part = character:FindFirstChild(name)
+            if part and part:IsA("BasePart") then
+                local half = part.Size * (0.5 * (state.espDynamicPadding or 1))
+                for _, x in ipairs({-1, 1}) do for _, y in ipairs({-1, 1}) do for _, z in ipairs({-1, 1}) do
+                    local point, visible = camera:WorldToViewportPoint(part.CFrame:PointToWorldSpace(Vector3.new(half.X*x, half.Y*y, half.Z*z)))
+                    if visible and point.Z > 0 then minX, minY, maxX, maxY = math.min(minX,point.X), math.min(minY,point.Y), math.max(maxX,point.X), math.max(maxY,point.Y) end
+                end end end
+            end
+        end
+        if minX == math.huge then return nil end
+        return Vector2.new(minX, minY), Vector2.new(math.max(1, maxX - minX), math.max(4, maxY - minY))
+    end
+    return nil
+end
+-- Backtrack text casing, optional so existing names remain unchanged by default.
+function state.formatEspCase(text)
+    if state.espTextCase == "Uppercase" then return string.upper(text) end
+    if state.espTextCase == "Lowercase" then return string.lower(text) end
+    if state.espTextCase == "Titlecase" then return (string.lower(text):gsub("(%a)([%w']*)", function(first, rest) return string.upper(first) .. rest end)) end
+    return text
+end
+visual:Dropdown({Name = "ESP text case", Flag = "esp_text_case", Content = {"Original", "Uppercase", "Lowercase", "Titlecase"}, Default = "Original", Callback = function(v) state.espTextCase = v end})
+visual:Dropdown({Name = "Distance unit", Flag = "esp_distance_unit", Content = {"Meters", "Studs"}, Default = "Meters", Callback = function(v) state.espDistanceUnit = v end})
+visual:Toggle({Name = "Show distance unit", Flag = "esp_distance_suffix", Default = true, Callback = function(v) state.espDistanceSuffix = v end})
+function state.formatEspDistance(distance)
+    local meters = state.espDistanceUnit ~= "Studs"
+    local value = math.floor(distance * (meters and 0.333 or 1))
+    local suffix = state.espDistanceSuffix == false and "" or (meters and "m" or "st")
+    return tostring(value) .. suffix
+end
+
+-- Pin.Reta exposes independent opacity and colors for ESP components. Keep
+-- the existing global color as the default; per-component colors are opt-in.
+do
+    state.espStyles = {
+        name = {opacity = 1}, secondaryName = {opacity = 1}, distance = {opacity = 1}, weapon = {opacity = 1}, health = {opacity = 1},
+        flagKd = {opacity = 1}, flagVisible = {opacity = 1}, flagDesync = {opacity = 1}, flagTransparent = {opacity = 1},
+        skeleton = {opacity = 1}, boxOutline = {opacity = 1, color = Color3.new(0, 0, 0)},
+        box = {}, boxFill = {}, chamsFill = {}, chamsOutline = {color = Color3.new(1, 1, 1)},
+        healthTop = {color = Color3.fromRGB(0, 255, 0)}, healthBottom = {color = Color3.fromRGB(255, 0, 0)},
+    }
+    state.espSeparateColors = false
+    visual:Toggle({Name = "Separate ESP colors", Flag = "esp_separate_colors", Callback = function(v) state.espSeparateColors = v end})
+    for _, spec in ipairs({
+        {"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Skeleton", "skeleton"}, {"Box outline", "boxOutline"},
+    }) do
+        local label, key = spec[1], spec[2]
+        visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.espStyles[key].opacity = v / 100 end})
+    end
+    for _, spec in ipairs({
+        {"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"},
+        {"Skeleton", "skeleton"}, {"Box", "box"}, {"Box fill", "boxFill"},
+        {"Chams fill", "chamsFill"}, {"Chams outline", "chamsOutline"},
+        {"Health high", "healthTop"}, {"Health low", "healthBottom"},
+    }) do
+        local label, key = spec[1], spec[2]
+        local default = state.espStyles[key].color or Color3.new(1, 1, 1)
+        state.espStyles[key].color = default
+        visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = default, Callback = function(v) state.espStyles[key].color = v end})
+    end
+    -- Backtrack allows an independent font for each text component.
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}}) do
+        local label, key = spec[1], spec[2]
+        local item = state.espStyles[key]
+        visual:Dropdown({Name = label .. " font", Flag = "esp_font_" .. key, Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v) item.font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
+    end
+    for _, spec in ipairs({{"K/D flag", "flagKd"}, {"Visible flag", "flagVisible"}, {"Position difference flag", "flagDesync"}, {"Transparent head flag", "flagTransparent"}}) do
+        local label, key = spec[1], spec[2]
+        local style = state.espStyles[key]
+        style.color, style.outline, style.outlineColor, style.visibleOutlineColor = Color3.new(1, 1, 1), true, Color3.new(0, 0, 0), Color3.new(0, 0, 0)
+        visual:Toggle({Name = label, Flag = "esp_" .. key, Callback = function(v) style.enabled = v end})
+        visual:Label({Message = label .. " color"}):ColorPicker({Flag = "esp_component_" .. key, Default = style.color, Callback = function(v) style.color = v end})
+        visual:Slider({Name = label .. " opacity", Flag = "esp_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+        visual:Toggle({Name = label .. " outline", Flag = "esp_flag_outline_" .. key, Default = true, Callback = function(v) style.outline = v end})
+        visual:Label({Message = label .. " outline color"}):ColorPicker({Flag = "esp_flag_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+    end
+    visual:Dropdown({Name = "Flag font", Flag = "esp_flag_font", Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v)
+        local font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v]
+        for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do state.espStyles[key].font = font end
+    end})
+    visual:Slider({Name = "Position difference threshold", Flag = "esp_desync_threshold", Min = 1, Max = 50, Default = 3, Callback = function(v) state.espDesyncThreshold = v end})
+    visual:Toggle({Name = "Health number when damaged only", Flag = "esp_health_damaged", Callback = function(v) state.espHealthDamagedOnly = v end})
+    visual:Toggle({Name = "Visible-target outline colors", Flag = "esp_visible_outline", Callback = function(v) state.espVisibleOutline = v end})
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}, {"Box", "boxOutline"}}) do
+        local label, key = spec[1], spec[2]
+        local style = state.espStyles[key]
+        style.outline, style.outlineColor, style.visibleOutlineColor = true, Color3.new(0, 0, 0), Color3.fromRGB(153, 196, 39)
+        if key ~= "boxOutline" then
+            visual:Toggle({Name = label .. " text outline", Flag = "esp_text_outline_" .. key, Default = true, Callback = function(v) style.outline = v end})
+        end
+        visual:Label({Message = label .. " outline color"}):ColorPicker({Flag = "esp_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+        visual:Label({Message = label .. " visible outline color"}):ColorPicker({Flag = "esp_outline_visible_color_" .. key, Default = style.visibleOutlineColor, Callback = function(v) style.visibleOutlineColor = v end})
+    end
+    visual:Slider({Name = "Chams outline transparency", Flag = "esp_chams_outline_transparency", Min = 0, Max = 100, Default = 0, Ending = "%", Callback = function(v) state.espChamsOutlineAlpha = v / 100 end})
+    state.espChamsOutlineAlpha = state.espChamsOutlineAlpha or 0
+    function state.espColor(key)
+        return state.espSeparateColors and state.espStyles[key].color or state.color
+    end
+end
+
+-- Backtrack-inspired health-bar presentation, opt-in except the existing background.
+do
+    local health = {animate = false, duration = 0.2, background = true, backgroundColor = Color3.new(0, 0, 0), outline = false,
+        outlineColor = Color3.fromRGB(100, 100, 100), middleEnabled = false, middleColor = Color3.fromRGB(255, 255, 0), position = "Left", glowColorEnabled = false, glowColor = Color3.new(1, 1, 1)}
+    state.healthOptions = health
+    function health.ratio(shapes, character, target, now)
+        local cache = shapes.healthAnimation
+        if not cache or cache.character ~= character or (not health.animate and not cache.preview) then
+            shapes.healthAnimation = {character = character, from = target, target = target, start = now}
+            return target
+        end
+        local progress = math.clamp((now - cache.start) / math.max(health.duration, 0.01), 0, 1)
+        local current = cache.from + (cache.target - cache.from) * progress
+        if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now
+        elseif progress >= 1 then cache.preview = false end
+        return current
+    end
+    function health.testAnimation(now)
+        for player, shapes in pairs(playerShapes) do
+            pcall(function()
+                local character = player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 then
+                    local target = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                    shapes.healthAnimation = {character = character, from = 0, target = target, start = now, preview = true}
+                end
+            end)
+        end
+    end
+    function health.color(low, high, fraction)
+        if not health.middleEnabled then return low:Lerp(high, fraction) end
+        if fraction <= 0.5 then return low:Lerp(health.middleColor, fraction * 2) end
+        return health.middleColor:Lerp(high, (fraction - 0.5) * 2)
+    end
+    function health.updateOutline(shapes, visible)
+        if health.outline and visible and not shapes.healthOutline then shapes.healthOutline = drawing("Line", {Visible = false, ZIndex = 1}) end
+        local line = shapes.healthOutline
+        if not line then return end
+        line.Visible = not not (visible and health.outline)
+        if line.Visible then
+            line.From, line.To = shapes.healthBack.From, shapes.healthBack.To
+            line.Thickness, line.Color = state.espHealthThickness + 4, health.outlineColor
+        end
+    end
+    visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
+    visual:Button({Name = "Test health bar animation", Callback = function() health.testAnimation(os.clock()) end})
+    visual:Slider({Name = "Health animation duration", Flag = "esp_health_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) health.duration = v end})
+    visual:Toggle({Name = "Health bar background", Flag = "esp_health_background", Default = true, Callback = function(v) health.background = v end})
+    visual:Label({Message = "Health background color"}):ColorPicker({Flag = "esp_health_background_color", Default = health.backgroundColor, Callback = function(v) health.backgroundColor = v end})
+    visual:Toggle({Name = "Health bar outline", Flag = "esp_health_bar_outline", Callback = function(v) health.outline = v end})
+    visual:Label({Message = "Health bar outline color"}):ColorPicker({Flag = "esp_health_bar_outline_color", Default = health.outlineColor, Callback = function(v) health.outlineColor = v end})
+    visual:Toggle({Name = "Three-color health gradient", Flag = "esp_health_middle", Callback = function(v) health.middleEnabled = v end})
+    visual:Label({Message = "Health middle color"}):ColorPicker({Flag = "esp_health_middle_color", Default = health.middleColor, Callback = function(v) health.middleColor = v end})
+    visual:Dropdown({Name = "Health number position", Flag = "esp_health_position", Content = {"Left", "Center"}, Default = "Left", Callback = function(v) health.position = v end})
+    visual:Toggle({Name = "Custom health glow color", Flag = "esp_health_glow_custom", Callback = function(v) health.glowColorEnabled = v end})
+    visual:Label({Message = "Health glow color"}):ColorPicker({Flag = "esp_health_glow_color", Default = health.glowColor, Callback = function(v) health.glowColor = v end})
+end
+
+-- Backtrack's separate box-adornment chams and glow, scoped to body parts.
+do
+    local config = {player = false, npc = false, glowPlayer = false, glowNpc = false, color = Color3.new(1, 1, 1), glowColor = Color3.new(1, 1, 1), transparency = 0.5, glowTransparency = 0.7, intensity = 1, shading = "Default", npcSeparate = false, npcColor = Color3.new(1, 1, 1), npcGlowColor = Color3.new(1, 1, 1), npcTransparency = 0.5, npcGlowTransparency = 0.7, npcIntensity = 1, npcShading = "Default"}
+    state.boxChams = config
+    local parts = {Head=true, Torso=true, UpperTorso=true, LowerTorso=true, LeftUpperArm=true, LeftLowerArm=true, LeftHand=true, RightUpperArm=true, RightLowerArm=true, RightHand=true, LeftUpperLeg=true, LeftLowerLeg=true, LeftFoot=true, RightUpperLeg=true, RightLowerLeg=true, RightFoot=true, ["Left Arm"]=true, ["Right Arm"]=true, ["Left Leg"]=true, ["Right Leg"]=true}
+    function config.clear(shapes)
+        for _, entry in pairs(shapes.boxChamParts or {}) do
+            for _, item in pairs(entry) do pcall(function() item:Destroy() end) end
+        end
+        shapes.boxChamParts, shapes.boxChamCharacter = nil, nil
+    end
+    function config.update(shapes, character, shown, isNpc)
+        local main = isNpc and config.npc or not isNpc and config.player
+        local glow = isNpc and config.glowNpc or not isNpc and config.glowPlayer
+        local separate = isNpc and config.npcSeparate
+        local mainColor = separate and config.npcColor or config.color
+        local glowColor = separate and config.npcGlowColor or config.glowColor
+        local mainTransparency = separate and config.npcTransparency or config.transparency
+        local glowTransparency = separate and config.npcGlowTransparency or config.glowTransparency
+        local intensity = separate and config.npcIntensity or config.intensity
+        local shading = separate and config.npcShading or config.shading
+        if not shown or not character or not (main or glow) then config.clear(shapes); return end
+        if shapes.boxChamCharacter ~= character then config.clear(shapes); shapes.boxChamCharacter = character end
+        shapes.boxChamParts = shapes.boxChamParts or {}
+        local seen = {}
+        for _, part in ipairs(character:GetChildren()) do
+            if part:IsA("BasePart") and parts[part.Name] then
+                seen[part] = true
+                local entry = shapes.boxChamParts[part] or {}
+                shapes.boxChamParts[part] = entry
+                for _, kind in ipairs({"main", "glow"}) do
+                    local enabled = kind == "main" and main or kind == "glow" and glow
+                    local adornment = entry[kind]
+                    if enabled and not adornment then
+                        adornment = Instance.new("BoxHandleAdornment")
+                        adornment.Name, adornment.Adornee, adornment.AlwaysOnTop = "OvertonightBodyCham", part, true
+                        adornment.Parent = Library.UI.ScreenGUI
+                        entry[kind] = adornment
+                    end
+                    if adornment then
+                        adornment.Visible = not not enabled
+                        if enabled then
+                            local margin = kind == "glow" and 0.15 or 0.17
+                            adornment.Size = part.Name == "Head" and (kind == "glow" and Vector3.new(1.251, 1.42, 1.251) or Vector3.new(1.252, 1.43, 1.252)) or part.Size + Vector3.new(margin, margin, margin)
+                            local color = kind == "glow" and glowColor or mainColor
+                            adornment.Color3 = kind == "glow" and Color3.new(color.R * intensity, color.G * intensity, color.B * intensity) or color
+                            adornment.Transparency = kind == "glow" and glowTransparency or mainTransparency
+                            adornment.ZIndex = kind == "glow" and -1 or 0
+                            adornment.Shading = kind == "glow" and ({Default = Enum.AdornShading.XRay, Occluded = Enum.AdornShading.Default, Shaded = Enum.AdornShading.XRayShaded})[shading] or Enum.AdornShading.XRay
+                        end
+                    end
+                end
+            end
+        end
+        for part, entry in pairs(shapes.boxChamParts) do
+            if not seen[part] then for _, item in pairs(entry) do pcall(function() item:Destroy() end) end; shapes.boxChamParts[part] = nil end
+        end
+    end
+    for _, spec in ipairs({{"Player box chams", "player"}, {"NPC box chams", "npc"}, {"Player glow chams", "glowPlayer"}, {"NPC glow chams", "glowNpc"}}) do
+        local key = spec[2]
+        visual:Toggle({Name = spec[1], Flag = "esp_body_chams_" .. key, Callback = function(v) config[key] = v end})
+    end
+    visual:Slider({Name = "Body glow intensity", Flag = "esp_body_glow_intensity", Min = 1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) config.intensity = v end})
+    visual:Dropdown({Name = "Body glow shading", Flag = "esp_body_glow_shading", Content = {"Default", "Occluded", "Shaded"}, Default = "Default", Callback = function(v) config.shading = v end})
+    visual:Label({Message = "Body cham color"}):ColorPicker({Flag = "esp_body_color", Default = config.color, Callback = function(v) config.color = v end})
+    visual:Label({Message = "Body glow color"}):ColorPicker({Flag = "esp_body_glow_color", Default = config.glowColor, Callback = function(v) config.glowColor = v end})
+    visual:Slider({Name = "Body cham opacity", Flag = "esp_body_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) config.transparency = 1 - v / 100 end})
+    visual:Slider({Name = "Body glow opacity", Flag = "esp_body_glow_opacity", Min = 0, Max = 100, Default = 30, Ending = "%", Callback = function(v) config.glowTransparency = 1 - v / 100 end})
+    visual:Toggle({Name = "Separate NPC body chams style", Flag = "esp_body_npc_separate", Callback = function(v) config.npcSeparate = v end})
+    visual:Label({Message = "NPC body cham color"}):ColorPicker({Flag = "esp_body_npc_color", Default = config.npcColor, Callback = function(v) config.npcColor = v end})
+    visual:Label({Message = "NPC body glow color"}):ColorPicker({Flag = "esp_body_npc_glow_color", Default = config.npcGlowColor, Callback = function(v) config.npcGlowColor = v end})
+    visual:Slider({Name = "NPC body cham opacity", Flag = "esp_body_npc_opacity", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) config.npcTransparency = 1 - v / 100 end})
+    visual:Slider({Name = "NPC body glow opacity", Flag = "esp_body_npc_glow_opacity", Min = 0, Max = 100, Default = 30, Ending = "%", Callback = function(v) config.npcGlowTransparency = 1 - v / 100 end})
+    visual:Slider({Name = "NPC body glow intensity", Flag = "esp_body_npc_glow_intensity", Min = 1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) config.npcIntensity = v end})
+    visual:Dropdown({Name = "NPC body glow shading", Flag = "esp_body_npc_glow_shading", Content = {"Default", "Occluded", "Shaded"}, Default = "Default", Callback = function(v) config.npcShading = v end})
+end
+
+-- Player material chams, independent of the Highlight and local viewmodel.
+-- SurfaceAppearance is deliberately left intact rather than destroyed.
+do
+    local runtime = {enabled = false, material = "Neon", players = {}, lastScan = 0}
+    state.playerMaterial = runtime
+    function runtime.restore(player)
+        local entry = runtime.players[player]
+        if not entry then return end
+        for part, saved in pairs(entry.parts) do
+            pcall(function()
+                if part.Parent then
+                    if part.Material == saved.appliedMaterial then part.Material = saved.material end
+                    if part.Color == saved.appliedColor then part.Color = saved.color end
+                end
+            end)
+        end
+        runtime.players[player] = nil
+    end
+    function runtime.clear()
+        for player in pairs(runtime.players) do runtime.restore(player) end
+    end
+    function runtime.apply(player, character)
+        local entry = runtime.players[player]
+        if entry and entry.character ~= character then runtime.restore(player); entry = nil end
+        if not character or not character.Parent then runtime.restore(player); return end
+        if not entry then entry = {character = character, parts = {}}; runtime.players[player] = entry end
+        local material = Enum.Material[runtime.material] or Enum.Material.Neon
+        local color = state.espColor("chamsFill")
+        local eligible = {}
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" and not part:FindFirstAncestorOfClass("Tool") then
+                eligible[part] = true
+                pcall(function()
+                    local saved = entry.parts[part]
+                    if not saved and part.Transparency < 1 then
+                        saved = {material = part.Material, color = part.Color}
+                        entry.parts[part] = saved
+                    end
+                    if saved then
+                        -- Keep external changes as the new restore baseline.
+                        if saved.appliedMaterial and part.Material ~= saved.appliedMaterial then saved.material = part.Material end
+                        if saved.appliedColor and part.Color ~= saved.appliedColor then saved.color = part.Color end
+                        part.Material, part.Color = material, color
+                        saved.appliedMaterial, saved.appliedColor = material, color
+                    end
+                end)
+            end
+        end
+        for part, saved in pairs(entry.parts) do
+            if not part.Parent or not eligible[part] then
+                pcall(function()
+                    if part.Parent then
+                        if part.Material == saved.appliedMaterial then part.Material = saved.material end
+                        if part.Color == saved.appliedColor then part.Color = saved.color end
+                    end
+                end)
+                entry.parts[part] = nil
+            end
+        end
+    end
+    visual:Toggle({Name = "Player material chams (local)", Flag = "esp_material_chams", Callback = function(v) runtime.enabled = v; if not v then runtime.clear() end end})
+    visual:Dropdown({Name = "Player chams material", Flag = "esp_material_type", Content = {"Neon", "ForceField", "Glass", "SmoothPlastic"}, Default = "Neon", Callback = function(v) runtime.material = v end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not runtime.enabled or os.clock() - runtime.lastScan < 0.5 then return end
+        runtime.lastScan = os.clock()
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then runtime.apply(player, player.Character) end
+        end
+    end, "player material chams")
+    Library:Connection(Players.PlayerRemoving, runtime.restore, "player material chams cleanup")
+end
+
+-- Backtrack world categories and Pin.Reta corpse-specific settings.
+do
+    local section = Visuals:Section({Name = "World ESP", Side = "Right", Fill = true})
+    section = state.organizeSection(Visuals, section, {
+        {name = "Corpse ESP", side = "Right", patterns = {"corpse"}},
+        {name = "Dropped item ESP", side = "Right", patterns = {"world_esp_item", "_item", "dropped item"}},
+        {name = "Vehicle ESP", side = "Right", patterns = {"vehicle"}},
+        {name = "Exit ESP", side = "Right", patterns = {"exit"}},
+        {name = "Helicopter ESP", side = "Right", patterns = {"heli"}},
+    })
+    local styles = {
+        corpse = {enabled = false, name = true, distance = false, outline = false, color = Color3.fromRGB(0, 255, 0), opacity = 1},
+        item = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        vehicle = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        exit = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+        heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
+    }
+    state.worldEsp = {enabled = true, styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), selfOpacity = 1, selfIconColor = Color3.fromRGB(255, 98, 127), selfIconOpacity = 1, highlightSelf = false, icons = {}}
+    function state.worldEsp.textStyle(style, fallbackFont, fallbackSize)
+        return style.font ~= nil and style.font or fallbackFont, style.fontSize or fallbackSize
+    end
+    section:Toggle({Name = "World ESP master", Flag = "world_esp_master", Default = true, Callback = function(v) state.worldEsp.enabled = v end})
+    section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
+    for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
+        local label, key = spec[1], spec[2]
+        local style = styles[key]
+        if key ~= "corpse" then section:Toggle({Name = label .. " ESP", Flag = "world_esp_" .. key, Callback = function(v) style.enabled = v end}) end
+        style.icon, style.iconAsset, style.iconColor, style.iconSize, style.iconOpacity = false, "", Color3.new(1, 1, 1), 18, 1
+        section:Dropdown({Name = label .. " font", Flag = "world_font_" .. key, Content = {"Global", "UI", "System", "Plex", "Monospace"}, Default = "Global", Callback = function(v) style.font = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] end})
+        section:Toggle({Name = label .. " custom text size", Flag = "world_custom_size_" .. key, Callback = function(v) style.fontSize = v and (style.chosenSize or 14) or nil end})
+        section:Slider({Name = label .. " text size", Flag = "world_size_" .. key, Min = 10, Max = 30, Default = 14, Callback = function(v) style.chosenSize = v; if style.fontSize then style.fontSize = v end end})
+        section:Toggle({Name = label .. " icon", Flag = "world_icon_" .. key, Callback = function(v) style.icon = v end})
+        section:TextBox({Name = label .. " icon asset ID", Flag = "world_icon_asset_" .. key, Default = "", Callback = function(v)
+            local id = tostring(v):match("^%s*(%d+)%s*$") or tostring(v):match("^%s*rbxassetid://(%d+)%s*$")
+            style.iconAsset = id and ("rbxassetid://" .. id) or ""
+        end})
+        section:Label({Message = label .. " icon color"}):ColorPicker({Flag = "world_icon_color_" .. key, Default = style.iconColor, Callback = function(v) style.iconColor = v end})
+        section:Slider({Name = label .. " icon size", Flag = "world_icon_size_" .. key, Min = 10, Max = 50, Default = 18, Callback = function(v) style.iconSize = v end})
+        section:Slider({Name = label .. " icon opacity", Flag = "world_icon_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.iconOpacity = v / 100 end})
+        section:Toggle({Name = label .. " name", Flag = "world_name_" .. key, Default = true, Callback = function(v) style.name = v end})
+        section:Toggle({Name = label .. " distance", Flag = "world_distance_" .. key, Callback = function(v) style.distance = v end})
+        section:Toggle({Name = label .. " outline", Flag = "world_outline_" .. key, Default = style.outline, Callback = function(v) style.outline = v end})
+        section:Label({Message = label .. " color"}):ColorPicker({Flag = "world_color_" .. key, Default = style.color, Callback = function(v) style.color = v end})
+        style.outlineColor = Color3.new(0, 0, 0)
+        section:Label({Message = label .. " outline color"}):ColorPicker({Flag = "world_outline_color_" .. key, Default = style.outlineColor, Callback = function(v) style.outlineColor = v end})
+        section:Slider({Name = label .. " opacity", Flag = "world_opacity_" .. key, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) style.opacity = v / 100 end})
+    end
+    section:Toggle({Name = "Highlight own corpse", Flag = "world_corpse_self", Callback = function(v) state.worldEsp.highlightSelf = v end})
+    section:Label({Message = "Own corpse color"}):ColorPicker({Flag = "world_corpse_self_color", Default = state.worldEsp.selfColor, Callback = function(v) state.worldEsp.selfColor = v end})
+    section:Slider({Name = "Own corpse text opacity", Flag = "world_corpse_self_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.worldEsp.selfOpacity = v / 100 end})
+    section:Label({Message = "Own corpse icon color"}):ColorPicker({Flag = "world_corpse_self_icon_color", Default = state.worldEsp.selfIconColor, Callback = function(v) state.worldEsp.selfIconColor = v end})
+    section:Slider({Name = "Own corpse icon opacity", Flag = "world_corpse_self_icon_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) state.worldEsp.selfIconOpacity = v / 100 end})
+    section:Label({Message = "Icons require asset IDs; dropped items can use replicated item icons"})
+    function state.worldEsp.clearIcon(object)
+        local icon = state.worldEsp.icons[object]
+        if icon then pcall(function() icon:Destroy() end); state.worldEsp.icons[object] = nil end
+    end
+    function state.worldEsp.hideIcons()
+        for _, icon in pairs(state.worldEsp.icons) do icon.Visible = false end
+    end
+    function state.worldEsp.updateIcon(object, kind, point, visible, own)
+        local style = styles[kind]
+        local image = style.iconAsset
+        if style.icon and image == "" and kind == "item" then
+            local items = ReplicatedStorage:FindFirstChild("ItemsList")
+            local item = items and items:FindFirstChild(object.Name)
+            local props = item and item:FindFirstChild("ItemProperties")
+            local value = props and props:FindFirstChild("ItemIcon")
+            if value then pcall(function()
+                if value:IsA("ImageLabel") or value:IsA("ImageButton") then image = value.Image
+                elseif value:IsA("StringValue") then image = value.Value end
+            end) end
+        end
+        local shown = visible and style.icon and type(image) == "string" and image ~= ""
+        local icon = state.worldEsp.icons[object]
+        if shown and not icon then
+            icon = Instance.new("ImageLabel")
+            icon.Name, icon.BackgroundTransparency, icon.AnchorPoint = "OvertonightWorldIcon", 1, Vector2.new(0.5, 0)
+            icon.ZIndex, icon.Parent = 30, Library.UI.ScreenGUI
+            state.worldEsp.icons[object] = icon
+        end
+        if not icon then return end
+        icon.Visible = not not shown
+        if shown then
+            icon.Image, icon.ImageColor3, icon.ImageTransparency = image, own and state.worldEsp.selfIconColor or style.iconColor, 1 - (own and state.worldEsp.selfIconOpacity or style.iconOpacity)
+            icon.Size = UDim2.fromOffset(style.iconSize, style.iconSize)
+            icon.Position = UDim2.fromOffset(point.X, point.Y + ((style.name or style.distance) and ((style.fontSize or state.fontSize) + 3) or 0))
+        end
+    end
+    function state.worldEsp.mark(object, kind, camera, seen)
+        local style = styles[kind]
+        if not style or not object.Parent then return end
+        local position
+        if object:IsA("BasePart") then position = object.Position
+        elseif object:IsA("Model") then
+            local ok, pivot = pcall(function() return object:GetPivot() end)
+            if ok and pivot then position = pivot.Position end
+        end
+        if not position then return end
+        seen[object] = true
+        local text = worldOverlay[object]
+        if not text then text = drawing("Text", {Center = true, Visible = false}); worldOverlay[object] = text end
+        local point, onScreen = camera:WorldToViewportPoint(position)
+        local distance = (camera.CFrame.Position - position).Magnitude
+        local shown = onScreen and point.Z > 0 and distance <= state.worldEsp.range
+        local own = kind == "corpse" and state.worldEsp.highlightSelf and object.Name == Client.Name
+        state.worldEsp.updateIcon(object, kind, point, shown, own)
+        text.Visible = (style.name or style.distance) and shown
+        if not text.Visible then return end
+        local name = kind == "corpse" and (object.Name .. "'s corpse") or kind == "exit" and "Exit" or kind == "heli" and "MI24V" or object.Name
+        local label = style.name and name or ""
+        if style.distance then label ..= (label ~= "" and " [" or "") .. state.formatEspDistance(distance) .. (label ~= "" and "]" or "") end
+        if state.espTextCase and state.espTextCase ~= "Original" then label = state.formatEspCase(label) end
+        text.Text, text.Position = label, Vector2.new(point.X, point.Y)
+        text.Color, text.Transparency = own and state.worldEsp.selfColor or style.color, own and state.worldEsp.selfOpacity or style.opacity
+        text.Font, text.Size = state.worldEsp.textStyle(style, state.espFont, state.fontSize)
+        text.Outline = style.outline
+        pcall(function() text.OutlineColor = style.outlineColor end)
+    end
+end
+
+local display = Visuals:Section({Name = "Crosshair and camera", Side = "Right", Fill = true})
+display = state.organizeSection(Visuals, display, {
+    {name = "Camera and FOV", side = "Right", patterns = {"fov_enabled", "zoom", "camera fov", "override fov", "camera_aspect", "aspect"}},
+})
+state.createAspect(display)
+display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
+display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
+display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse", "Target"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
+-- Backtrack target positioning is visual only and does not change aim selection.
+function state.crosshairCenter(camera)
+    local center = camera.ViewportSize / 2
+    if state.crosshairPosition == "Mouse" then return UserInputService:GetMouseLocation() end
+    if state.crosshairPosition == "Target" then
+        local part = targeting.currentTarget
+        if not part or not part.Parent then
+            local ok, candidate = pcall(findAimTarget, camera, true)
+            part = ok and candidate or nil
+        end
+        if part and part.Parent then
+            local point, visible = camera:WorldToViewportPoint(part.Position)
+            if visible and point.Z > 0 then return Vector2.new(point.X, point.Y) end
+        end
+    end
+    return center
+end
+-- Source formulas with a zero-gap guard. The legacy geometry stays default.
+function state.pinCrosshairDistances(radius, gap, angle, divide, animated)
+    if animated then
+        local base = radius - 20
+        local c = math.cos(angle)
+        local inner = base - (divide and (base * c / 4) or (base * c - 4))
+        return inner, radius + radius * math.sin(angle) / 9
+    end
+    local base = radius - 20
+    return base - (divide and (base / math.max(gap, 0.1)) or (base - gap)), radius
+end
+display:Label({Message = "Crosshair color"}):ColorPicker({Flag = "crosshair_color", Default = state.crosshairColor, Callback = function(v) state.crosshairColor = v end})
+-- Backtrack's spoke gradients, approximated by reusable Drawing segments.
+do
+    local gradient = {enabled = false, inner = Color3.new(1, 1, 1), outer = Color3.fromRGB(153, 196, 39), innerOpacity = 1, outerOpacity = 1, outline = Color3.new(0, 0, 0), outlineOpacity = 1, segments = {}}
+    state.crosshairGradient = gradient
+    function gradient.hide()
+        for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do line.Visible = false end end
+    end
+    function gradient.clear()
+        for _, lines in pairs(gradient.segments) do for _, line in ipairs(lines) do pcall(function() line:Remove() end) end end
+        gradient.segments = {}
+    end
+    function gradient.update(index, from, to, thickness, visible)
+        local lines = gradient.segments[index]
+        if not lines and visible then
+            lines = {}; gradient.segments[index] = lines
+            for i = 1, 8 do lines[i] = drawing("Line", {Visible = false, ZIndex = 2}) end
+        end
+        if not lines then return end
+        for i, line in ipairs(lines) do
+            line.Visible = visible
+            if visible then
+                local a, b = (i - 1) / #lines, i / #lines
+                local t = (a + b) / 2
+                line.From, line.To = from + (to - from) * a, from + (to - from) * b
+                line.Color = gradient.inner:Lerp(gradient.outer, t)
+                line.Transparency = gradient.innerOpacity + (gradient.outerOpacity - gradient.innerOpacity) * t
+                line.Thickness = thickness
+            end
+        end
+    end
+    display:Toggle({Name = "Crosshair gradient", Flag = "crosshair_gradient", Callback = function(v) gradient.enabled = v; if not v then gradient.hide() end end})
+    display:Label({Message = "Crosshair gradient inner"}):ColorPicker({Flag = "crosshair_gradient_inner", Default = gradient.inner, Callback = function(v) gradient.inner = v end})
+    display:Label({Message = "Crosshair gradient outer"}):ColorPicker({Flag = "crosshair_gradient_outer", Default = gradient.outer, Callback = function(v) gradient.outer = v end})
+    display:Slider({Name = "Gradient inner opacity", Flag = "crosshair_gradient_inner_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.innerOpacity = v / 100 end})
+    display:Slider({Name = "Gradient outer opacity", Flag = "crosshair_gradient_outer_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outerOpacity = v / 100 end})
+    display:Label({Message = "Crosshair outline color"}):ColorPicker({Flag = "crosshair_outline_color", Default = gradient.outline, Callback = function(v) gradient.outline = v end})
+    display:Slider({Name = "Crosshair outline opacity", Flag = "crosshair_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gradient.outlineOpacity = v / 100 end})
+end
+display:Toggle({Name = "Outline", Flag = "crosshair_outline", Default = true, Callback = function(v) state.crosshairOutline = v end})
+display:Toggle({Name = "Center dot", Flag = "crosshair_dot", Callback = function(v) state.dot = v end})
+display:Toggle({Name = "Divide crosshair gap", Flag = "crosshair_divide_gap", Callback = function(v) state.crosshairDivideGap = v end})
+display:Dropdown({Name = "Crosshair text font", Flag = "crosshair_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "Plex", Callback = function(v) state.crosshairFont = ({UI = 0, System = 1, Plex = 2, Monospace = 3})[v] or 2 end})
+display:Toggle({Name = "Rainbow", Flag = "crosshair_rainbow", Callback = function(v) state.crosshairRainbow = v end})
+display:Toggle({Name = "Pulse radius", Flag = "crosshair_pulse", Callback = function(v) state.crosshairPulse = v end})
+display:Toggle({Name = "Crosshair text", Flag = "crosshair_text", Callback = function(v) state.crosshairText = v end})
+state.crosshairLogoColor, state.crosshairLabelColor = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+display:Toggle({Name = "Crosshair logo", Flag = "crosshair_logo", Callback = function(v) state.crosshairLogo = v end})
+display:Label({Message = "Crosshair logo color"}):ColorPicker({Flag = "crosshair_logo_color", Default = state.crosshairLogoColor, Callback = function(v) state.crosshairLogoColor = v end})
+display:Slider({Name = "Logo fade offset", Flag = "crosshair_logo_fade", Min = 0, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.crosshairLogoFade = v end})
+display:Toggle({Name = "Separate crosshair text color", Flag = "crosshair_text_separate_color", Callback = function(v) state.crosshairTextSeparate = v end})
+display:Label({Message = "Crosshair text color"}):ColorPicker({Flag = "crosshair_text_color", Default = state.crosshairLabelColor, Callback = function(v) state.crosshairLabelColor = v end})
+display:TextBox({Name = "Crosshair label", Flag = "crosshair_text_value", Default = "gamesense", Callback = function(v) state.crosshairTextValue = v end})
+display:Slider({Name = "Text offset", Flag = "crosshair_text_offset", Min = 0, Max = 100, Default = 20, Callback = function(v) state.crosshairTextOffset = v end})
+display:Slider({Name = "Gap", Flag = "crosshair_gap", Min = 0, Max = 50, Default = 5, Callback = function(v) state.gap = v end})
+display:Slider({Name = "Radius", Flag = "crosshair_radius", Min = 1, Max = 100, Default = 10, Callback = function(v) state.radius = v end})
+display:Slider({Name = "Rotation angle", Flag = "crosshair_rotation", Min = -180, Max = 180, Default = 0, Callback = function(v) state.crosshairRotation = v end})
+display:Toggle({Name = "Animate length (Gamesense geometry)", Flag = "crosshair_animate_length", Callback = function(v) state.crosshairAnimateLength = v end})
+display:Slider({Name = "Animated length", Flag = "crosshair_length_value", Min = 1, Max = 100, Default = 19, Callback = function(v) state.crosshairLengthValue = v end})
+display:Toggle({Name = "Animate gap (Gamesense geometry)", Flag = "crosshair_animate_gap", Callback = function(v) state.crosshairAnimateGap = v end})
+display:Slider({Name = "Animated gap", Flag = "crosshair_gap_value", Min = 0, Max = 100, Default = 36, Callback = function(v) state.crosshairGapValue = v end})
+display:Slider({Name = "Crosshair animation speed", Flag = "crosshair_animation_speed", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) state.crosshairAnimationSpeed = v end})
+display:Slider({Name = "Rotation speed", Flag = "crosshair_speed", Min = 0, Max = 360, Default = 0, Callback = function(v) state.crosshairSpeed = v end})
+display:Slider({Name = "Thickness", Flag = "crosshair_thickness", Min = 0.1, Max = 10, Decimal = 0.1, Default = 1, Callback = function(v) state.thickness = v end})
+display:Toggle({Name = "Override FOV", Flag = "fov_enabled", Callback = function(v)
+    state.fovEnabled = v
+    if not v and not state.zoom and initialFov and Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView = initialFov end
+end})
+display:Slider({Name = "Camera FOV", Flag = "camera_fov", Min = 40, Max = 120, Default = 70, Callback = function(v) state.fov = v end})
+display:Toggle({Name = "Zoom", Flag = "zoom", Callback = function(v)
+    state.zoom = v
+    if not v and not state.fovEnabled and initialFov and Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView = initialFov end
+end})
+display:Label({Message = "Zoom hotkey (toggle)"}):Keybind({Default = Enum.KeyCode.Z, UseMode = false, Callback = function(key) state.zoomKey = key end})
+display:Slider({Name = "Zoom FOV", Flag = "zoom_fov", Min = 10, Max = 70, Default = 30, Callback = function(v) state.zoomSize = v end})
+
+local deltaVisuals = Misc:Section({Name = "Project Delta visuals", Side = "Right", Fill = true})
+deltaVisuals = state.organizeSection(Misc, deltaVisuals, {
+    {name = "Viewmodel appearance", side = "Right", patterns = {"vm_", "viewmodel", "arm chams", "gun chams", "muzzle"}},
+    {name = "Self chams and pitch", side = "Right", patterns = {"self_", "self cham", "visual_pitch", "visualize_pitch", "pitch"}},
+    {name = "Interface removals", side = "Right", patterns = {"ui_removals", "hide_game_ui", "interface removal", "hide game ui", "whiz"}},
+})
+deltaVisuals:Toggle({Name = "Remove screen effects", Flag = "remove_screen_fx", Callback = function(v) state.screenEffects = v end})
+deltaVisuals:Toggle({Name = "Viewmodel offset", Flag = "vm_enabled", Callback = function(v) state.viewmodelEnabled = v end})
+deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelX = v end})
+deltaVisuals:Slider({Name = "Viewmodel Y", Flag = "vm_y", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelY = v end})
+deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelZ = v end})
+
+-- Backtrack-style third-person pitch visualization, local joint only.
+-- This never changes the UpdateTilt remote or outgoing projectile calls.
+do
+    local pitch = {enabled = false, custom = false, value = 0, joint = nil, base = nil, applied = nil}
+    state.pitchVisual = pitch
+    function pitch.restore()
+        pcall(function() if pitch.joint and pitch.joint.Parent and pitch.base and pitch.joint.C0 == pitch.applied then pitch.joint.C0 = pitch.base end end)
+        pitch.joint, pitch.base, pitch.applied = nil, nil, nil
+    end
+    function pitch.update(character, thirdEnabled)
+        local torso = character and character:FindFirstChild("UpperTorso")
+        local joint = torso and torso:FindFirstChild("Waist")
+        if not pitch.enabled or not thirdEnabled or not joint or not joint:IsA("Motor6D") then pitch.restore(); return end
+        if pitch.joint ~= joint then pitch.restore(); pitch.joint, pitch.base = joint, joint.C0 end
+        pcall(function()
+            if pitch.applied and joint.C0 ~= pitch.applied then pitch.base = joint.C0 end
+            local value = pitch.custom and pitch.value or character:GetAttribute("UpAngle")
+            value = type(value) == "number" and math.clamp(value, -0.7, 0.7) or 0
+            local applied = pitch.base * CFrame.Angles(value, 0, 0)
+            joint.C0, pitch.applied = applied, applied
+        end)
+    end
+    deltaVisuals:Toggle({Name = "Visualize pitch (third person)", Flag = "visualize_pitch", Callback = function(v) pitch.enabled = v; if not v then pitch.restore() end end})
+    deltaVisuals:Toggle({Name = "Custom visual pitch", Flag = "visual_pitch_custom", Callback = function(v) pitch.custom = v end})
+    deltaVisuals:Slider({Name = "Visual pitch (radians)", Flag = "visual_pitch_value", Min = -0.7, Max = 0.7, Decimal = 0.1, Default = 0, Callback = function(v) pitch.value = v end})
+    deltaVisuals:Label({Message = "Local appearance only; does not spoof server pitch"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not pitch.enabled then return end
+        pitch.update(Client.Character, thirdPerson.enabled and not state.freecamOn)
+    end, "local third person pitch")
+end
+
+-- Project Delta viewmodels use textured meshes and SurfaceAppearance. Suppress
+-- those assets locally while chams are active, and restore them on disable.
+local vmStyle = {arms = false, gun = false, hideArms = false, removeClothing = false, armTransparency = 0, gunTransparency = 0, armColor = Color3.new(1, 1, 1), gunColor = Color3.new(1, 1, 1), armMaterial = "SmoothPlastic", gunMaterial = "SmoothPlastic"}
+local vmParts, vmSurfaces = {}, {}
+local function restoreVmPart(part, saved)
+    pcall(function()
+        if part.Parent then
+            part.Color, part.Material, part.LocalTransparencyModifier = saved.color, saved.material, saved.transparency
+            if saved.texture ~= nil and part:IsA("MeshPart") then part.TextureID = saved.texture end
+        end
+    end)
+    vmParts[part] = nil
+end
+local function restoreVmParts()
+    for part, saved in pairs(vmParts) do restoreVmPart(part, saved) end
+    for surface, parent in pairs(vmSurfaces) do
+        pcall(function() if parent.Parent then surface.Parent = parent end end)
+        vmSurfaces[surface] = nil
+    end
+end
+-- Backtrack viewmodel highlight, independent of texture-altering chams.
+do
+    local glow = {enabled = false, fill = Color3.fromRGB(255, 98, 127), outline = Color3.fromRGB(255, 98, 127), fillAlpha = 0.5, outlineAlpha = 0.5}
+    state.viewmodelHighlight = glow
+    function glow.clear()
+        if glow.object then pcall(function() glow.object:Destroy() end) end
+        glow.object, glow.model = nil, nil
+    end
+    function glow.update()
+        local camera = Workspace.CurrentCamera
+        local model = camera and camera:FindFirstChild("ViewModel")
+        if not glow.enabled or not model then glow.clear(); return end
+        if glow.model ~= model or not glow.object then
+            glow.clear()
+            local object = Instance.new("Highlight")
+            object.Name, object.Parent = "OvertonightViewmodelHighlight", Library.UI.ScreenGUI
+            glow.object, glow.model = object, model
+        end
+        local object = glow.object
+        object.Adornee, object.Enabled = model, true
+        object.DepthMode = Enum.HighlightDepthMode.Occluded
+        object.FillColor, object.OutlineColor = glow.fill, glow.outline
+        object.FillTransparency, object.OutlineTransparency = glow.fillAlpha, glow.outlineAlpha
+    end
+    deltaVisuals:Toggle({Name = "Viewmodel highlight", Flag = "vm_highlight", Callback = function(v) glow.enabled = v; glow.update() end})
+    deltaVisuals:Label({Message = "Viewmodel highlight fill"}):ColorPicker({Flag = "vm_highlight_fill", Default = glow.fill, Callback = function(v) glow.fill = v end})
+    deltaVisuals:Label({Message = "Viewmodel highlight outline"}):ColorPicker({Flag = "vm_highlight_outline", Default = glow.outline, Callback = function(v) glow.outline = v end})
+    deltaVisuals:Slider({Name = "Highlight fill transparency", Flag = "vm_highlight_fill_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.fillAlpha = v / 100 end})
+    deltaVisuals:Slider({Name = "Highlight outline transparency", Flag = "vm_highlight_outline_alpha", Min = 0, Max = 100, Default = 50, Ending = "%", Callback = function(v) glow.outlineAlpha = v / 100 end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not glow.enabled or os.clock() - (glow.last or 0) < 0.2 then return end
+        glow.last = os.clock(); glow.update()
+    end, "viewmodel highlight")
+end
+deltaVisuals:Toggle({Name = "Arm chams", Flag = "vm_arm_chams", Callback = function(v) vmStyle.arms = v end})
+deltaVisuals:Toggle({Name = "Gun chams", Flag = "vm_gun_chams", Callback = function(v) vmStyle.gun = v end})
+deltaVisuals:Toggle({Name = "Remove viewmodel clothing", Flag = "vm_remove_clothing", Callback = function(v) vmStyle.removeClothing = v end})
+deltaVisuals:Toggle({Name = "Hide arms", Flag = "vm_hide_arms", Callback = function(v) vmStyle.hideArms = v end})
+deltaVisuals:Label({Message = "Arm color"}):ColorPicker({Flag = "vm_arm_color", Default = vmStyle.armColor, Callback = function(v) vmStyle.armColor = v end})
+deltaVisuals:Label({Message = "Gun color"}):ColorPicker({Flag = "vm_gun_color", Default = vmStyle.gunColor, Callback = function(v) vmStyle.gunColor = v end})
+deltaVisuals:Slider({Name = "Arm chams transparency", Flag = "vm_arm_transparency", Min = 0, Max = 100, Default = 0, Ending = "%", Callback = function(v) vmStyle.armTransparency = v / 100 end})
+deltaVisuals:Slider({Name = "Gun chams transparency", Flag = "vm_gun_transparency", Min = 0, Max = 99, Default = 0, Ending = "%", Callback = function(v) vmStyle.gunTransparency = v / 100 end})
+local vmMaterials = {"SmoothPlastic", "ForceField", "Neon", "Plastic", "Glass"}
+deltaVisuals:Dropdown({Name = "Arm material", Flag = "vm_arm_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.armMaterial = v end})
+deltaVisuals:Dropdown({Name = "Gun material", Flag = "vm_gun_material", Content = vmMaterials, Default = "SmoothPlastic", Callback = function(v) vmStyle.gunMaterial = v end})
+local lastVmStyle = 0
+Library:Connection(RunService.Heartbeat, function()
+    if os.clock() - lastVmStyle < 0.1 then return end
+    lastVmStyle = os.clock()
+    local camera = Workspace.CurrentCamera
+    local vm = camera and (camera:FindFirstChild("ViewModel") or camera:FindFirstChildOfClass("Model"))
+    local active = vm and (vmStyle.arms or vmStyle.gun or vmStyle.hideArms or vmStyle.removeClothing)
+    if not active then restoreVmParts(); return end
+    local item = vm:FindFirstChild("Item")
+    local excluded = {Muzzle=true, SightMark=true, AimPart=true, SmokePart=true, FirePoint=true, Flash=true, Flame=true}
+    local desiredParts, desiredSurfaces, clothing = {}, {}, {}
+    if vmStyle.removeClothing then
+        for _, model in ipairs(vm:GetChildren()) do
+            if model:IsA("Model") then
+                local itemType = model:GetAttribute("ItemType")
+                if itemType == "Shirt" or itemType == "Gloves" then clothing[model] = true end
+            end
+        end
+    end
+    for _, part in ipairs(vm:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local gun = item and (part == item or part:IsDescendantOf(item)) and not excluded[part.Name] and part.Transparency < 1
+            local name = part.Name:lower()
+            local container = part.Parent
+            local shirt = container and container:IsA("Model") and (container:FindFirstChild("LL") or container:FindFirstChild("LH"))
+            local arm = not gun and (name:find("arm", 1, true) or name:find("hand", 1, true) or shirt)
+            local clothingPart = false
+            for model in pairs(clothing) do if part:IsDescendantOf(model) then clothingPart = true; break end end
+            local hide = (arm and vmStyle.hideArms) or clothingPart
+            local tint = not hide and (gun and vmStyle.gun or arm and vmStyle.arms)
+            if tint or hide then
+                desiredParts[part] = true
+                if not vmParts[part] then vmParts[part] = {color = part.Color, material = part.Material, transparency = part.LocalTransparencyModifier, texture = part:IsA("MeshPart") and part.TextureID or nil} end
+                local saved = vmParts[part]
+                if tint then
+                    part.Color = gun and vmStyle.gunColor or vmStyle.armColor
+                    part.Material = Enum.Material[gun and vmStyle.gunMaterial or vmStyle.armMaterial]
+                    if part:IsA("MeshPart") then pcall(function() part.TextureID = "" end) end
+                    local surface = part:FindFirstChildOfClass("SurfaceAppearance")
+                    if surface then vmSurfaces[surface] = part; pcall(function() surface.Parent = nil end) end
+                    for detached, parent in pairs(vmSurfaces) do if parent == part then desiredSurfaces[detached] = true end end
+                else
+                    part.Color, part.Material = saved.color, saved.material
+                    if saved.texture ~= nil and part:IsA("MeshPart") then pcall(function() part.TextureID = saved.texture end) end
+                end
+                local tintTransparency = gun and vmStyle.gunTransparency or vmStyle.armTransparency
+                part.LocalTransparencyModifier = hide and 1 or (1 - (1 - saved.transparency) * (1 - tintTransparency))
+            end
+        end
+    end
+    for part, saved in pairs(vmParts) do if not desiredParts[part] then restoreVmPart(part, saved) end end
+    for surface, parent in pairs(vmSurfaces) do
+        if not desiredSurfaces[surface] then
+            pcall(function() if parent.Parent then surface.Parent = parent end end)
+            vmSurfaces[surface] = nil
+        end
+    end
+end, "viewmodel appearance")
+
+-- Backtrack local-character chams: direct body meshes and ItemType clothing
+-- meshes only. Saved values are restored independently on respawn/disable.
+do
+    local selfChams = {enabled = false, removeClothing = false, material = "ForceField", color = Color3.fromRGB(255, 98, 127), transparency = 0.5, parts = {}, surfaces = {}}
+    state.selfChams = selfChams
+    function selfChams.restorePart(part, saved)
+        pcall(function()
+            if part.Parent then
+                for property, value in pairs(saved.original) do
+                    if part[property] == saved.applied[property] then part[property] = value end
+                end
+            end
+        end)
+        selfChams.parts[part] = nil
+    end
+    function selfChams.restoreSurface(surface, parent)
+        pcall(function() if surface.Parent == nil and parent.Parent then surface.Parent = parent end end)
+        selfChams.surfaces[surface] = nil
+    end
+    function selfChams.clear()
+        for part, saved in pairs(selfChams.parts) do selfChams.restorePart(part, saved) end
+        for surface, parent in pairs(selfChams.surfaces) do selfChams.restoreSurface(surface, parent) end
+    end
+    function selfChams.update(character)
+        if not selfChams.enabled or not character or not character.Parent then selfChams.clear(); return end
+        local eligible, desiredSurfaces = {}, {}
+        local function apply(part, clothing)
+            if not part:IsA("MeshPart") or part.Name == "FaceHitBox" or part.Name == "HeadTopHitBox" then return end
+            eligible[part] = true
+            pcall(function()
+                local saved = selfChams.parts[part]
+                if not saved then saved = {original = {}, applied = {}}; selfChams.parts[part] = saved end
+                local values = {Material = Enum.Material[selfChams.material] or Enum.Material.ForceField, Color = selfChams.color, LocalTransparencyModifier = clothing and selfChams.removeClothing and 1 or selfChams.transparency}
+                for property, value in pairs(values) do
+                    local current = part[property]
+                    if saved.applied[property] == nil or current ~= saved.applied[property] then saved.original[property] = current end
+                    part[property], saved.applied[property] = value, value
+                end
+                local surface = part:FindFirstChildOfClass("SurfaceAppearance")
+                if surface then selfChams.surfaces[surface] = part; surface.Parent = nil end
+                for detached, parent in pairs(selfChams.surfaces) do if parent == part then desiredSurfaces[detached] = true end end
+            end)
+        end
+        for _, child in ipairs(character:GetChildren()) do
+            if child:IsA("MeshPart") then apply(child, false)
+            elseif child:IsA("Model") and child:GetAttribute("ItemType") then
+                for _, part in ipairs(child:GetChildren()) do apply(part, true) end
+            end
+        end
+        for part, saved in pairs(selfChams.parts) do if not eligible[part] then selfChams.restorePart(part, saved) end end
+        for surface, parent in pairs(selfChams.surfaces) do if not desiredSurfaces[surface] then selfChams.restoreSurface(surface, parent) end end
+    end
+    deltaVisuals:Toggle({Name = "Self chams (local)", Flag = "self_chams", Callback = function(v) selfChams.enabled = v; if not v then selfChams.clear() end end})
+    deltaVisuals:Toggle({Name = "Self chams hide equipped clothing", Flag = "self_remove_clothing", Callback = function(v) selfChams.removeClothing = v end})
+    deltaVisuals:Dropdown({Name = "Self chams material", Flag = "self_chams_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "ForceField", Callback = function(v) selfChams.material = v end})
+    deltaVisuals:Label({Message = "Self chams color"}):ColorPicker({Flag = "self_chams_color", Default = selfChams.color, Callback = function(v) selfChams.color = v end})
+    deltaVisuals:Slider({Name = "Self chams transparency", Flag = "self_chams_transparency", Min = 0, Max = 99, Default = 50, Ending = "%", Callback = function(v) selfChams.transparency = v / 100 end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not selfChams.enabled or os.clock() - (selfChams.last or 0) < 0.2 then return end
+        selfChams.last = os.clock(); selfChams.update(Client.Character)
+    end, "self material chams")
+end
+
+-- Suppress matching viewmodel muzzle effects without destroying instances.
+local muzzleHidden = false
+local muzzleOriginal = setmetatable({}, {__mode = "k"})
+local function restoreMuzzle()
+    for effect, enabled in pairs(muzzleOriginal) do
+        pcall(function() if effect.Parent then effect.Enabled = enabled end end)
+        muzzleOriginal[effect] = nil
+    end
+end
+deltaVisuals:Toggle({Name = "Remove muzzle flash", Flag = "vm_no_muzzle", Callback = function(v)
+    muzzleHidden = v
+    if not v then restoreMuzzle() end
+end})
+local lastMuzzleScan = 0
+Library:Connection(RunService.Heartbeat, function()
+    if not muzzleHidden or os.clock() - lastMuzzleScan < 0.1 then return end
+    lastMuzzleScan = os.clock()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    for _, effect in ipairs(camera:GetDescendants()) do
+        if effect:IsA("ParticleEmitter") or effect:IsA("Light") or effect:IsA("Beam") then
+            local name = effect.Name:lower()
+            local parent = effect.Parent and effect.Parent.Name:lower() or ""
+            if name:find("flash", 1, true) or name:find("muzzle", 1, true) or name:find("smoke", 1, true) or name:find("spark", 1, true) or parent:find("muzzle", 1, true) or parent:find("aimpart", 1, true) then
+                if muzzleOriginal[effect] == nil then muzzleOriginal[effect] = effect.Enabled end
+                effect.Enabled = false
+                if effect:IsA("ParticleEmitter") then effect:Clear() end
+            end
+        end
+    end
+end, "muzzle flash suppression")
+
+-- Pin.Reta custom muzzle tint. Only muzzle-associated objects are changed;
+-- their properties are restored independently of the no-flash option.
+local muzzleTint = {enabled = false, color = Color3.fromRGB(255, 100, 0), saved = setmetatable({}, {__mode = "k"}), lastScan = 0}
+local function restoreMuzzleTint()
+    for object, saved in pairs(muzzleTint.saved) do
+        pcall(function()
+            if object.Parent then
+                object.Color = saved.color
+                if saved.light then object.Brightness, object.Range = saved.brightness, saved.range end
+            end
+        end)
+        muzzleTint.saved[object] = nil
+    end
+end
+deltaVisuals:Toggle({Name = "Custom muzzle color", Flag = "vm_muzzle_color_enabled", Callback = function(v) muzzleTint.enabled = v; if not v then restoreMuzzleTint() end end})
+deltaVisuals:Label({Message = "Muzzle color"}):ColorPicker({Flag = "vm_muzzle_color", Default = muzzleTint.color, Callback = function(v) muzzleTint.color = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if not muzzleTint.enabled or os.clock() - muzzleTint.lastScan < 0.1 then return end
+    muzzleTint.lastScan = os.clock()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    for _, object in ipairs(camera:GetDescendants()) do
+        local name = object.Name:lower()
+        local parentName = object.Parent and object.Parent.Name:lower() or ""
+        local muzzle = name:find("flash", 1, true) or name:find("muzzle", 1, true) or name:find("smoke", 1, true) or parentName:find("muzzle", 1, true) or parentName:find("aimpart", 1, true)
+        if muzzle and (object:IsA("Light") or object:IsA("ParticleEmitter") or object:IsA("BasePart")) then
+            if not muzzleTint.saved[object] then
+                muzzleTint.saved[object] = {color = object.Color, light = object:IsA("Light"), brightness = object:IsA("Light") and object.Brightness or nil, range = object:IsA("Light") and object.Range or nil}
+            end
+            if object:IsA("ParticleEmitter") then object.Color = ColorSequence.new(muzzleTint.color)
+            else
+                object.Color = muzzleTint.color
+                if object:IsA("Light") then object.Brightness, object.Range = 25, 25 end
+            end
+        end
+    end
+end, "custom muzzle tint")
+
+-- Backtrack's local GUI removals, restricted to the original named paths.
+-- Capture baselines and restore only properties still owned by this feature.
+do
+    local Lighting = game:GetService("Lighting")
+    local removals = {enabled = false, selected = {}, hideUi = false, hideElements = {}, saved = setmetatable({}, {__mode = "k"})}
+    state.uiRemovals = removals
+    function removals.update()
+        local wanted = {}
+        local function set(object, property, value)
+            if not object then return end
+            local bucket = removals.saved[object]
+            if not bucket then bucket = {}; removals.saved[object] = bucket end
+            local saved = bucket[property]
+            local ok, current = pcall(function() return object[property] end)
+            if not ok then return end
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            local applied = pcall(function() object[property] = value end)
+            if applied then saved.applied = value; wanted[object] = wanted[object] or {}; wanted[object][property] = true end
+        end
+        local function child(parent, name) return parent and parent:FindFirstChild(name) end
+        local function chosen(name) return removals.enabled and table.find(removals.selected, name) ~= nil end
+        local gui = Client:FindFirstChildOfClass("PlayerGui")
+        local main = child(gui, "MainGui")
+        local noInset = child(gui, "NoInsetGui")
+        local effects = child(child(noInset, "MainFrame"), "ScreenEffects")
+        local backpack = child(child(main, "MainFrame"), "BackpackFrame")
+        if chosen("Visor") then for _, name in ipairs({"HelmetMask", "Visor", "Mask"}) do set(child(effects, name), "Visible", false) end end
+        if chosen("Parallax") then set(child(child(effects, "Parallax"), "Parallax"), "Visible", false) end
+        if chosen("Flashbang") then set(child(child(effects, "Flashbang"), "ImageLabel"), "Visible", false) end
+        if chosen("Gas Mask") then set(child(child(child(effects, "Mask"), "GP5"), "GasMask"), "Volume", 0) end
+        if chosen("Inventory Blur") then set(child(Lighting, "InventoryBlur"), "Enabled", false) end
+        if backpack then for _, frame in ipairs(backpack:GetChildren()) do
+            if frame:IsA("Frame") then
+                if chosen("Inventory Background") then set(frame, "BackgroundTransparency", 1) end
+                if chosen("Inventory Decoration") then set(child(frame, "Decor"), "Visible", false) end
+            end
+        end end
+        if removals.hideUi then
+            if table.find(removals.hideElements, "MainGui") then set(main, "Enabled", false) end
+            if table.find(removals.hideElements, "ServerInfo") then set(child(gui, "ServerInfo"), "Enabled", false) end
+        end
+        for object, bucket in pairs(removals.saved) do
+            for property, saved in pairs(bucket) do
+                if not (wanted[object] and wanted[object][property]) then
+                    pcall(function() if object.Parent and object[property] == saved.applied then object[property] = saved.original end end)
+                    bucket[property] = nil
+                end
+            end
+            if not next(bucket) then removals.saved[object] = nil end
+        end
+    end
+    function removals.clear() removals.enabled, removals.hideUi = false, false; removals.update() end
+    deltaVisuals:Toggle({Name = "Enable interface removals", Flag = "ui_removals_enabled", Callback = function(v) removals.enabled = v; removals.update() end})
+    deltaVisuals:MultiBox({Name = "Remove UI effects", Flag = "ui_removals", Content = {"Flashbang", "Gas Mask", "Parallax", "Visor", "Inventory Background", "Inventory Blur", "Inventory Decoration"}, Default = {"Visor"}, Callback = function(v) removals.selected = v; removals.update() end})
+    deltaVisuals:Toggle({Name = "Hide game UI", Flag = "hide_game_ui", Callback = function(v) removals.hideUi = v; removals.update() end})
+    deltaVisuals:MultiBox({Name = "Game UI elements", Flag = "hide_game_elements", Content = {"MainGui", "ServerInfo"}, Default = {}, Callback = function(v) removals.hideElements = v; removals.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not removals.enabled and not removals.hideUi then return end
+        if os.clock() - (removals.last or 0) < 0.3 then return end
+        removals.last = os.clock(); removals.update()
+    end, "game UI removals")
+end
+
+-- Backtrack whiz volume override on the replicated SFX/Whiz templates.
+do
+    local whiz = {enabled = false, volume = 0.5, saved = setmetatable({}, {__mode = "k"})}
+    state.whiz = whiz
+    function whiz.clear()
+        for sound, saved in pairs(whiz.saved) do
+            pcall(function() if sound.Parent and sound.Volume == saved.applied then sound.Volume = saved.original end end)
+            whiz.saved[sound] = nil
+        end
+    end
+    function whiz.update()
+        if not whiz.enabled then whiz.clear(); return end
+        local sfx = ReplicatedStorage:FindFirstChild("SFX")
+        local folder = sfx and sfx:FindFirstChild("Whiz")
+        local seen = {}
+        if folder then for _, sound in ipairs(folder:GetChildren()) do
+            if sound:IsA("Sound") then
+                seen[sound] = true
+                local saved = whiz.saved[sound]
+                if not saved then saved = {original = sound.Volume}; whiz.saved[sound] = saved
+                elseif sound.Volume ~= saved.applied then saved.original = sound.Volume end
+                sound.Volume, saved.applied = whiz.volume, whiz.volume
+            end
+        end end
+        for sound, saved in pairs(whiz.saved) do
+            if not seen[sound] then
+                pcall(function() if sound.Parent and sound.Volume == saved.applied then sound.Volume = saved.original end end)
+                whiz.saved[sound] = nil
+            end
+        end
+    end
+    deltaVisuals:Toggle({Name = "Override bullet whiz volume", Flag = "whiz_override", Callback = function(v) whiz.enabled = v; whiz.update() end})
+    deltaVisuals:Slider({Name = "Bullet whiz volume", Flag = "whiz_volume", Min = 0, Max = 2, Decimal = 0.1, Default = 0.5, Callback = function(v) whiz.volume = v; whiz.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not whiz.enabled or os.clock() - (whiz.last or 0) < 0.5 then return end
+        whiz.last = os.clock(); whiz.update()
+    end, "bullet whiz volume")
+end
+
+-- Reversible world settings. Only capture values when an option first takes
+-- control, so changing a slider does not corrupt the original snapshot.
+local Lighting = game:GetService("Lighting")
+local worldState = {time = false, hour = Lighting.ClockTime, ambient = false,
+    indoor = Color3.fromRGB(90, 90, 90), outdoor = Color3.fromRGB(150, 150, 150),
+    fog = false, shadows = false, foliage = false, grass = false, potato = false}
+local worldOriginal = {}
+local foliageOriginal = setmetatable({}, {__mode = "k"})
+local grassOriginal
+local function setLightingOverride(property, enabled, value)
+    if enabled then
+        if worldOriginal[property] == nil then worldOriginal[property] = Lighting[property] end
+        Lighting[property] = value
+    elseif worldOriginal[property] ~= nil then
+        Lighting[property] = worldOriginal[property]
+        worldOriginal[property] = nil
+    end
+end
+local function restoreFoliage()
+    for part, original in pairs(foliageOriginal) do
+        pcall(function() if part.Parent then part.LocalTransparencyModifier = original end end)
+        foliageOriginal[part] = nil
+    end
+end
+local function applyWorldSettings()
+    setLightingOverride("ClockTime", worldState.time, worldState.hour)
+    setLightingOverride("Ambient", worldState.ambient, worldState.indoor)
+    setLightingOverride("OutdoorAmbient", worldState.ambient, worldState.outdoor)
+    setLightingOverride("FogEnd", worldState.fog or worldState.potato, 1000000)
+    setLightingOverride("GlobalShadows", worldState.shadows or worldState.potato, false)
+end
+local world = Visuals:Section({Name = "World", Side = "Right", Fill = true})
+world = state.organizeSection(Visuals, world, {
+    {name = "Terrain and foliage", side = "Right", patterns = {"terrain_", "terrain ", "foliage", "world_trees", "trees", "world_grass"}},
+    {name = "Atmosphere and bloom", side = "Right", patterns = {"lighting_extra_", "atmosphere", "bloom", "glare", "haze", "fog density", "fog offset"}},
+})
+world:Toggle({Name = "Override time", Flag = "world_time", Callback = function(v) worldState.time = v; applyWorldSettings() end})
+world:Slider({Name = "Time of day", Flag = "world_hour", Min = 0, Max = 24, Decimal = 0.1, Default = Lighting.ClockTime, Callback = function(v) worldState.hour = v end})
+world:Toggle({Name = "Override ambient", Flag = "world_ambient", Callback = function(v) worldState.ambient = v; applyWorldSettings() end})
+world:Label({Message = "Indoor ambient"}):ColorPicker({Flag = "world_indoor", Default = worldState.indoor, Callback = function(v) worldState.indoor = v end})
+world:Label({Message = "Outdoor ambient"}):ColorPicker({Flag = "world_outdoor", Default = worldState.outdoor, Callback = function(v) worldState.outdoor = v end})
+-- Tomboy sky presets. Restore only properties that still match our last write.
+do
+    local presets = {
+        ["Default"] = {
+            SkyboxLf = "rbxassetid://148943339", SkyboxBk = "rbxassetid://148943390",
+            SkyboxDn = "rbxassetid://148943362", SkyboxFt = "rbxassetid://148943404",
+            SkyboxRt = "rbxassetid://148943379", SkyboxUp = "rbxassetid://148943410"
+        },
+        ["Nebula"] = {
+            SkyboxLf = "rbxassetid://159454286", SkyboxBk = "rbxassetid://159454299",
+            SkyboxDn = "rbxassetid://159454296", SkyboxFt = "rbxassetid://159454293",
+            SkyboxRt = "rbxassetid://159454300", SkyboxUp = "rbxassetid://159454288"
+        },
+        ["Blue Nebula"] = {
+            SkyboxBk = "rbxassetid://79187608916257",  SkyboxDn = "rbxassetid://79187608916257",
+            SkyboxFt = "rbxassetid://135345543970829", SkyboxLf = "rbxassetid://130684897818024",
+            SkyboxRt = "rbxassetid://134117814265945", SkyboxUp = "rbxassetid://128019898265074"
+        },
+        ["Setting Hills"] = {
+            SkyboxLf = "rbxassetid://264909758", SkyboxBk = "rbxassetid://264908339",
+            SkyboxDn = "rbxassetid://264907909", SkyboxFt = "rbxassetid://264909420",
+            SkyboxRt = "rbxassetid://264908886", SkyboxUp = "rbxassetid://264907379"
+        },
+        ["Blue Aurora"] = {
+            SkyboxBk = "rbxassetid://12064107", SkyboxDn = "rbxassetid://12064152",
+            SkyboxFt = "rbxassetid://12064121", SkyboxLf = "rbxassetid://12063984",
+            SkyboxRt = "rbxassetid://12064115", SkyboxUp = "rbxassetid://12064131"
+        },
+        ["Red Aurora"] = {
+            SkyboxBk = "rbxassetid://401664839", SkyboxDn = "rbxassetid://401664862",
+            SkyboxFt = "rbxassetid://401664960", SkyboxLf = "rbxassetid://401664881",
+            SkyboxRt = "rbxassetid://401664901", SkyboxUp = "rbxassetid://401664936"
+        },
+        ["Pink Vision"] = {
+            SkyboxBk = "rbxassetid://6593929026", SkyboxDn = "rbxassetid://6593930140",
+            SkyboxFt = "rbxassetid://6593931249", SkyboxLf = "rbxassetid://6593932587",
+            SkyboxRt = "rbxassetid://6593933789", SkyboxUp = "rbxassetid://6593935319"
+        },
+        ["Twilight"] = {
+            SkyboxBk = "rbxassetid://570557514", SkyboxDn = "rbxassetid://570557775",
+            SkyboxFt = "rbxassetid://570557559", SkyboxLf = "rbxassetid://570557620",
+            SkyboxRt = "rbxassetid://570557672", SkyboxUp = "rbxassetid://570557727"
+        },
+        ["Distopia"] = {
+            SkyboxBk = "rbxassetid://2240134413", SkyboxDn = "rbxassetid://2240136039",
+            SkyboxFt = "rbxassetid://2240130790", SkyboxLf = "rbxassetid://2240133550",
+            SkyboxRt = "rbxassetid://2240132643", SkyboxUp = "rbxassetid://2240135222"
+        },
+        ["Peaceful"] = {
+            SkyboxBk = "rbxassetid://73252679982122",  SkyboxDn = "rbxassetid://101074061181553",
+            SkyboxFt = "rbxassetid://112572775732134", SkyboxLf = "rbxassetid://126931573973019",
+            SkyboxRt = "rbxassetid://135908172504233", SkyboxUp = "rbxassetid://124514468649717"
+        },
+    }
+    local skybox = {selected = "None", current = nil, lastScan = 0}
+    state.skybox = skybox
+    function skybox.release()
+        local entry = skybox.current
+        if not entry then return end
+        local sky = entry.object
+        pcall(function()
+            if entry.created then
+                local owned = true
+                for key, value in pairs(entry.applied) do if sky[key] ~= value then owned = false; break end end
+                if owned and sky.Parent then sky:Destroy()
+                elseif sky.Parent then
+                    for key, value in pairs(entry.original) do
+                        if sky[key] == entry.applied[key] then sky[key] = value end
+                    end
+                end
+            elseif sky.Parent then
+                for key, value in pairs(entry.original) do
+                    if sky[key] == entry.applied[key] then sky[key] = value end
+                end
+            end
+        end)
+        skybox.current = nil
+    end
+    function skybox.update()
+        local preset = presets[skybox.selected]
+        if not preset then skybox.release(); return end
+        local sky = Lighting:FindFirstChildOfClass("Sky")
+        if skybox.current and skybox.current.object ~= sky then skybox.release() end
+        if not sky then
+            sky = Instance.new("Sky")
+            sky.Name, sky.Parent = "OvertonightSky", Lighting
+            skybox.current = {object = sky, created = true, original = {}, applied = {}}
+        end
+        if not skybox.current then skybox.current = {object = sky, created = false, original = {}, applied = {}} end
+        local entry = skybox.current
+        for key, value in pairs(preset) do
+            local ok, current = pcall(function() return sky[key] end)
+            if ok then
+                if entry.original[key] == nil or (entry.applied[key] and current ~= entry.applied[key]) then entry.original[key] = current end
+                local changed = pcall(function() sky[key] = value end)
+                if changed then entry.applied[key] = value end
+            end
+        end
+    end
+    world:Dropdown({Name = "Skybox preset", Flag = "world_skybox", Content = {"None", "Default", "Nebula", "Blue Nebula", "Setting Hills", "Blue Aurora", "Red Aurora", "Pink Vision", "Twilight", "Distopia", "Peaceful"}, Default = "None", Callback = function(v) skybox.selected = v; skybox.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if skybox.selected == "None" or os.clock() - skybox.lastScan < 1 then return end
+        skybox.lastScan = os.clock(); skybox.update()
+    end, "skybox preset")
+end
+-- Tomboy cloud visibility, applied only to the terrain's Clouds instance.
+do
+    local clouds = {enabled = false, current = nil, lastScan = 0}
+    state.clouds = clouds
+    function clouds.release()
+        local entry = clouds.current
+        if entry then
+            pcall(function() if entry.object.Parent and entry.object.Enabled == false then entry.object.Enabled = entry.original end end)
+            clouds.current = nil
+        end
+    end
+    function clouds.update()
+        local terrain = Workspace.Terrain
+        local object = terrain and terrain:FindFirstChildOfClass("Clouds")
+        if clouds.current and clouds.current.object ~= object then clouds.release() end
+        if not clouds.enabled or not object then clouds.release(); return end
+        pcall(function()
+            if not clouds.current then clouds.current = {object = object, original = object.Enabled}
+            elseif object.Enabled ~= false then clouds.current.original = object.Enabled end
+            object.Enabled = false
+        end)
+    end
+    world:Toggle({Name = "Hide clouds", Flag = "world_clouds", Callback = function(v) clouds.enabled = v; clouds.update() end})
+    Library:Connection(RunService.Heartbeat, function()
+        if not clouds.enabled or os.clock() - clouds.lastScan < 1 then return end
+        clouds.lastScan = os.clock(); clouds.update()
+    end, "cloud visibility")
+end
+-- Backtrack lighting options, scoped to existing Lighting effects and restored
+-- independently of the simpler no-fog and potato-map controls.
+do
+    local extra = {saved = setmetatable({}, {__mode = "k"}), brightness = false, brightnessValue = 2,
+        fog = false, density = 0, offset = 0, fogColors = false, color = Color3.new(1, 1, 1), decay = Color3.new(1, 1, 1),
+        glare = false, glareValue = 0, haze = false, hazeValue = 0,
+        bloom = false, intensity = 0.5, size = 56, threshold = 0.8}
+    state.extraLighting = extra
+    function extra.property(object, property, enabled, value)
+        if not object then return end
+        local bucket = extra.saved[object]
+        local saved = bucket and bucket[property]
+        if enabled then
+            if not bucket then bucket = {}; extra.saved[object] = bucket end
+            local current = object[property]
+            if not saved then saved = {original = current}; bucket[property] = saved
+            elseif current ~= saved.applied then saved.original = current end
+            object[property] = value; saved.applied = value
+        elseif saved then
+            if object[property] == saved.applied then object[property] = saved.original end
+            bucket[property] = nil
+            if not next(bucket) then extra.saved[object] = nil end
+        end
+    end
+    function extra.update()
+        local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+        local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+        for object, bucket in pairs(extra.saved) do
+            if object ~= Lighting and object ~= atmosphere and object ~= bloom then
+                for property in pairs(bucket) do pcall(extra.property, object, property, false) end
+            end
+        end
+        extra.property(Lighting, "Brightness", extra.brightness, extra.brightnessValue)
+        extra.property(atmosphere, "Density", extra.fog, extra.density)
+        extra.property(atmosphere, "Offset", extra.fog, extra.offset)
+        extra.property(atmosphere, "Color", extra.fogColors, extra.color)
+        extra.property(atmosphere, "Decay", extra.fogColors, extra.decay)
+        extra.property(atmosphere, "Glare", extra.glare, extra.glareValue)
+        extra.property(atmosphere, "Haze", extra.haze, extra.hazeValue)
+        extra.property(bloom, "Intensity", extra.bloom, extra.intensity)
+        extra.property(bloom, "Size", extra.bloom, extra.size)
+        extra.property(bloom, "Threshold", extra.bloom, extra.threshold)
+    end
+    function extra.clear()
+        for object, bucket in pairs(extra.saved) do for property in pairs(bucket) do pcall(extra.property, object, property, false) end end
+    end
+    for _, spec in ipairs({{"Brightness", "brightness"}, {"Atmosphere density and offset", "fog"}, {"Atmosphere colors", "fogColors"}, {"Atmosphere glare", "glare"}, {"Atmosphere haze", "haze"}, {"Bloom", "bloom"}}) do
+        local label, key = spec[1], spec[2]
+        world:Toggle({Name = "Override " .. label, Flag = "lighting_extra_" .. key, Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    for _, spec in ipairs({{"Brightness", "brightnessValue", 0, 75, 2, 1}, {"Fog density", "density", 0, 1, 0, 0.01}, {"Fog offset", "offset", 0, 1, 0, 0.01}, {"Glare", "glareValue", 0, 10, 0, 0.1}, {"Haze", "hazeValue", 0, 10, 0, 0.1}, {"Bloom intensity", "intensity", 0, 10, 0.5, 0.1}, {"Bloom size", "size", 0, 100, 56, 0.1}, {"Bloom threshold", "threshold", -1, 1, 0.8, 0.1}}) do
+        local label, key = spec[1], spec[2]
+        world:Slider({Name = label, Flag = "lighting_extra_" .. key, Min = spec[3], Max = spec[4], Default = spec[5], Decimal = spec[6], Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    for _, spec in ipairs({{"Atmosphere color", "color"}, {"Atmosphere decay", "decay"}}) do
+        local label, key = spec[1], spec[2]
+        world:Label({Message = label}):ColorPicker({Flag = "lighting_extra_" .. key, Default = extra[key], Callback = function(v) extra[key] = v; extra.update() end})
+    end
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - (extra.lastUpdate or 0) < 0.25 then return end
+        extra.lastUpdate = os.clock(); extra.update()
+    end, "extra lighting overrides")
+end
+world:Toggle({Name = "No fog", Flag = "world_fog", Callback = function(v) worldState.fog = v; applyWorldSettings() end})
+world:Toggle({Name = "No shadows", Flag = "world_shadows", Callback = function(v) worldState.shadows = v; applyWorldSettings() end})
+world:Toggle({Name = "Hide foliage", Flag = "world_foliage", Callback = function(v) worldState.foliage = v; if not v and not worldState.trees then restoreFoliage() end end})
+world:Toggle({Name = "Hide trees", Flag = "world_trees", Callback = function(v) worldState.trees = v; if not v and not worldState.foliage then restoreFoliage() end end})
+-- Backtrack terrain material palette, scoped per material and reversible.
+do
+    local palette = {items = {}, saved = {}}
+    state.terrainPalette = palette
+    function palette.apply(name)
+        local item, material = palette.items[name], Enum.Material[name]
+        local terrain = Workspace.Terrain
+        if not item or not material or not terrain then return end
+        local ok, current = pcall(terrain.GetMaterialColor, terrain, material)
+        if not ok then return end
+        local saved = palette.saved[name]
+        if item.enabled then
+            if not saved then saved = {original = current}; palette.saved[name] = saved
+            elseif saved.applied and current ~= saved.applied then saved.original = current end
+            local changed = pcall(terrain.SetMaterialColor, terrain, material, item.color)
+            if changed then saved.applied = item.color end
+        elseif saved then
+            if current == saved.applied then pcall(terrain.SetMaterialColor, terrain, material, saved.original) end
+            palette.saved[name] = nil
+        end
+    end
+    function palette.clear()
+        for name in pairs(palette.saved) do palette.items[name].enabled = false; palette.apply(name) end
+    end
+    for _, name in ipairs({"Grass", "Ground", "LeafyGrass", "Rock", "Sand"}) do
+        local material = Enum.Material[name]
+        local ok, color = pcall(function() return Workspace.Terrain:GetMaterialColor(material) end)
+        local item = {enabled = false, color = ok and color or Color3.new(1, 1, 1)}
+        palette.items[name] = item
+        world:Toggle({Name = name .. " terrain color", Flag = "terrain_override_" .. name, Callback = function(v) item.enabled = v; palette.apply(name) end})
+        world:Label({Message = name .. " terrain"}):ColorPicker({Flag = "terrain_color_" .. name, Default = item.color, Callback = function(v) item.color = v; palette.apply(name) end})
+    end
+end
+world:Toggle({Name = "Hide terrain grass", Flag = "world_grass", Callback = function(v)
+    if v then
+        if type(gethiddenproperty) ~= "function" or type(sethiddenproperty) ~= "function" then
+            warn("[gamesense] Terrain grass requires gethiddenproperty and sethiddenproperty")
+            Library.Flags.world_grass:Set(false); return
+        end
+        local ok, original = pcall(gethiddenproperty, Workspace.Terrain, "Decoration")
+        if not ok then warn("[gamesense] Could not read terrain Decoration"); Library.Flags.world_grass:Set(false); return end
+        grassOriginal = original
+        local changed = pcall(sethiddenproperty, Workspace.Terrain, "Decoration", false)
+        if not changed then grassOriginal = nil; warn("[gamesense] Could not set terrain Decoration"); Library.Flags.world_grass:Set(false); return end
+    elseif grassOriginal ~= nil then
+        pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil
+    end
+    worldState.grass = v
+end})
+-- Pin.Reta potato mode with bounded processing and reversible local properties.
+-- Character/viewmodel parts are excluded so this does not fight chams.
+local potato = {generation = 0, saved = {}, cleanupRunning = false, terrain = nil, effects = {}}
+local function potatoRestore()
+    worldState.potato = false
+    potato.generation += 1
+    applyWorldSettings()
+    if potato.terrain then
+        for key, value in pairs(potato.terrain) do pcall(function() Workspace.Terrain[key] = value end) end
+        potato.terrain = nil
+    end
+    for effect, enabled in pairs(potato.effects) do pcall(function() if effect.Parent then effect.Enabled = enabled end end) end
+    table.clear(potato.effects)
+    local saved = potato.saved
+    potato.saved = {}
+    if next(saved) then
+        potato.cleanupRunning = true
+        task.spawn(function()
+            local count = 0
+            for object, previous in pairs(saved) do
+                pcall(function()
+                    if object.Parent then
+                        if previous.part then object.Material, object.Reflectance, object.CastShadow = previous.material, previous.reflectance, previous.shadow
+                        else object.Transparency = previous.transparency end
+                    end
+                end)
+                count += 1
+                if count % 50 == 0 then task.wait() end
+            end
+            potato.cleanupRunning = false
+        end)
+    end
+end
+local function applyPotatoObject(object)
+    if not worldState.potato or potato.saved[object] then return end
+    local camera = Workspace.CurrentCamera
+    if camera and object:IsDescendantOf(camera) then return end
+    for _, name in ipairs({"FakeLagGhost_ESP_IGNORE", "GamesenseTracer", "GamesenseHitEffect", "GamesenseTPPlatform", "FreecamGhost_ESP_IGNORE", "OvertonightFreecamFocus", "AiZones", "DroppedItems"}) do
+        if object.Name == name or object:FindFirstAncestor(name) then return end
+    end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character and object:IsDescendantOf(player.Character) then return end
+    end
+    if object:IsA("BasePart") then
+        potato.saved[object] = {part=true, material=object.Material, reflectance=object.Reflectance, shadow=object.CastShadow}
+        object.Material, object.Reflectance, object.CastShadow = Enum.Material.SmoothPlastic, 0, false
+    elseif object:IsA("Decal") or object:IsA("Texture") then
+        potato.saved[object] = {transparency=object.Transparency}
+        object.Transparency = 1
+    end
+end
+world:Toggle({Name = "Potato map (experimental)", Flag = "world_potato", Callback = function(v)
+    if not v then potatoRestore(); return end
+    potato.generation += 1
+    local generation = potato.generation
+    worldState.potato = true
+    task.spawn(function()
+        while potato.cleanupRunning and worldState.potato and potato.generation == generation do task.wait(0.05) end
+        if not worldState.potato or potato.generation ~= generation then return end
+        applyWorldSettings()
+        local terrain = Workspace.Terrain
+        potato.terrain = {WaterWaveSize = terrain.WaterWaveSize, WaterWaveSpeed = terrain.WaterWaveSpeed, WaterReflectance = terrain.WaterReflectance, WaterTransparency = terrain.WaterTransparency}
+        terrain.WaterWaveSize, terrain.WaterWaveSpeed, terrain.WaterReflectance, terrain.WaterTransparency = 0, 0, 0, 0
+        for _, effect in ipairs(Lighting:GetChildren()) do
+            if effect:IsA("PostEffect") then potato.effects[effect] = effect.Enabled; effect.Enabled = false end
+        end
+        local count = 0
+        for _, object in ipairs(Workspace:GetDescendants()) do
+            if not worldState.potato or potato.generation ~= generation then return end
+            pcall(applyPotatoObject, object)
+            count += 1
+            if count % 50 == 0 then task.wait() end
+        end
+    end)
+end})
+Library:Connection(Workspace.DescendantAdded, function(object)
+    if worldState.potato and not potato.cleanupRunning then pcall(applyPotatoObject, object) end
+end, "potato map additions")
+local foliageTick = 0
+Library:Connection(RunService.Heartbeat, function()
+    applyWorldSettings()
+    if (worldState.foliage or worldState.trees) and os.clock() - foliageTick >= 3 then
+        foliageTick = os.clock()
+        local zones = Workspace:FindFirstChild("SpawnerZones")
+        local foliage = zones and zones:FindFirstChild("Foliage")
+        local seen = {}
+        if foliage then for _, item in ipairs(foliage:GetDescendants()) do
+            if item:IsA("MeshPart") then
+                seen[item] = true
+                local isTree = item.Color == Color3.fromRGB(108, 88, 75)
+                local hide = (isTree and worldState.trees) or (not isTree and worldState.foliage)
+                if hide then
+                    if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
+                    item.LocalTransparencyModifier = 1
+                elseif foliageOriginal[item] ~= nil then
+                    item.LocalTransparencyModifier = foliageOriginal[item]
+                    foliageOriginal[item] = nil
+                end
+            end
+        end end
+        for item, value in pairs(foliageOriginal) do
+            if not seen[item] then pcall(function() if item.Parent then item.LocalTransparencyModifier = value end end); foliageOriginal[item] = nil end
+        end
+    end
+end, "world settings")
+local function restoreWorldSettings()
+    potatoRestore()
+    if state.skybox then state.skybox.selected = "None"; state.skybox.release() end
+    if state.clouds then state.clouds.enabled = false; state.clouds.release() end
+    worldState.time, worldState.ambient, worldState.fog, worldState.shadows = false, false, false, false
+    applyWorldSettings(); restoreFoliage()
+    if grassOriginal ~= nil and type(sethiddenproperty) == "function" then pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil end
+end
+
+-- Project Delta impact-sound replacement, based on Pin.Reta's MainGui listener.
+local hitSounds = {
+    ["never lose"] = "rbxassetid://6607204501", ["rust"] = "rbxassetid://4764109000",
+    ["gamesense"] = "rbxassetid://4817809188", ["fatalety"] = "rbxassetid://94204395881101",
+    ["fahhhh"] = "rbxassetid://134512042804789", ["csgo kill"] = "rbxassetid://7269900245",
+    ["csgo headshot"] = "rbxassetid://6937353691", ["minecraft bow"] = "rbxassetid://1053296915",
+    ["fortnite headshot"] = "rbxassetid://2513174484", ["arsenal headshot"] = "rbxassetid://8522515167",
+    ["fallen headshot"] = "rbxassetid://988593556", ["mogged"] = "rbxassetid://130607335183129",
+    ["moan"] = "rbxassetid://7606020137", ["mommy asmr"] = "rbxassetid://111500468013640",
+}
+local hitSoundNames = {"never lose", "rust", "gamesense", "fatalety", "fahhhh", "csgo kill", "csgo headshot", "minecraft bow", "fortnite headshot", "arsenal headshot", "fallen headshot", "mogged", "moan", "mommy asmr"}
+local modifiedSounds = setmetatable({}, {__mode = "k"})
+local function restoreHitSounds(category)
+    for sound, original in pairs(modifiedSounds) do
+        if not category or original.category == category then
+            pcall(function()
+                if sound.Parent then
+                    if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+                    if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+                    if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+                end
+            end)
+            modifiedSounds[sound] = nil
+        end
+    end
+end
+local hitFeedback = Combat:Section({Name = "Hit sounds", Side = "Right", Fill = true})
+hitFeedback = state.organizeSection(Combat, hitFeedback, {
+    {name = "Hit feedback", side = "Right", patterns = {"hitlogs", "hitmarker", "hit_marker", "hit_stars", "hit_vfx", "hit_impact", "hit particle", "hit impact", "hit stars"}},
+    {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume"}},
+})
+hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
+hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
+hitFeedback:Slider({Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) state.hitsoundVolume = v / 100 end})
+hitFeedback:Button({Name = "Test sound", Callback = function()
+    local sound = Instance.new("Sound")
+    sound.SoundId, sound.Volume = hitSounds[state.hitsoundName] or hitSounds["never lose"], state.hitsoundVolume
+    sound.Parent = game:GetService("SoundService")
+    sound:Play()
+    Debris:AddItem(sound, 5)
+end})
+-- Gun replacement and volume adjustments are local and reversible. Match only
+-- the sound names used by Project Delta rather than modifying unrelated audio.
+local gunAudio = {enabled = false, name = "oof", replacementVolume = 1, replacementPitch = 1, gunVolume = 100, hitVolume = 100}
+local gunAudioIds = { ["minecraft bow"] = "rbxassetid://3442683707", ["oof"] = "rbxassetid://3060494212", ["fart"] = "rbxassetid://3068648094", ["hee hee"] = "rbxassetid://3048623108", ["this is sparta"] = "rbxassetid://130781067", ["godzilla"] = "rbxassetid://130783046", ["roger that"] = "rbxassetid://135308704", ["fallen pkm"] = "rbxassetid://4803858563" }
+local gunAudioNames = {"minecraft bow", "oof", "fart", "hee hee", "this is sparta", "godzilla", "roger that", "fallen pkm"}
+local gunSoundNames = {FireSound=true, FireFarSound=true, FireSoundSupressed=true}
+local markerAudioIds = { ["rbxassetid://4585382589"]=true, ["rbxassetid://4585351098"]=true, ["rbxassetid://4585382046"]=true, ["rbxassetid://4585364605"]=true, ["rbxassetid://9120454415"]=true, ["rbxassetid://4504226333"]=true, ["rbxassetid://6668102812"]=true, ["rbxassetid://9119166195"]=true, ["rbxassetid://4581728529"]=true }
+local audioOriginal = setmetatable({}, {__mode = "k"})
+state.audioScan = {generation = 0, running = false, pending = false}
+local function restoreAudio()
+    state.audioScan.generation += 1
+    state.audioScan.running, state.audioScan.pending = false, false
+    for sound, original in pairs(audioOriginal) do
+        pcall(function() if sound.Parent then
+            if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+            if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+            if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+        end end)
+        audioOriginal[sound] = nil
+    end
+end
+local function applyAudio(sound)
+    if not sound:IsA("Sound") or modifiedSounds[sound] then return end
+    local original = audioOriginal[sound]
+    local id = original and original.id or sound.SoundId
+    local isGun, isHit = gunSoundNames[sound.Name], markerAudioIds[id]
+    if not isGun and not isHit then return end
+    local shouldModify = (isGun and (gunAudio.enabled or gunAudio.gunVolume ~= 100)) or (isHit and gunAudio.hitVolume ~= 100 and not state.customHitsound)
+    if not shouldModify then
+        if original then
+            pcall(function()
+                if sound.SoundId == original.appliedId then sound.SoundId = original.id end
+                if sound.Volume == original.appliedVolume then sound.Volume = original.volume end
+                if sound.PlaybackSpeed == original.appliedSpeed then sound.PlaybackSpeed = original.speed end
+            end)
+            audioOriginal[sound] = nil
+        end
+        return
+    end
+    if not original then original = {id = sound.SoundId, volume = sound.Volume, speed = sound.PlaybackSpeed}; audioOriginal[sound] = original end
+    local idOut = isGun and gunAudio.enabled and (gunAudioIds[gunAudio.name] or gunAudioIds.oof) or original.id
+    local volumeOut = isGun and gunAudio.enabled and gunAudio.replacementVolume or original.volume * (isGun and gunAudio.gunVolume or gunAudio.hitVolume) / 100
+    local speedOut = isGun and gunAudio.enabled and gunAudio.replacementPitch or original.speed
+    sound.SoundId, sound.Volume, sound.PlaybackSpeed = idOut, volumeOut, speedOut
+    original.appliedId, original.appliedVolume, original.appliedSpeed = idOut, volumeOut, speedOut
+end
+local function refreshAudio(scan)
+    for sound in pairs(audioOriginal) do if sound.Parent then applyAudio(sound) else audioOriginal[sound] = nil end end
+    local active = gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100
+    local manager = state.audioScan
+    if not active then manager.generation += 1; manager.running, manager.pending = false, false; return end
+    if not scan then return end
+    if manager.running then manager.pending = true; return end
+    manager.running = true
+    local generation = manager.generation
+    task.spawn(function()
+        repeat
+            manager.pending = false
+            local ok, objects = pcall(function() return game:GetDescendants() end)
+            if ok then
+                for index, sound in ipairs(objects) do
+                    if generation ~= manager.generation then return end
+                    pcall(function() if sound.Parent and sound:IsA("Sound") then applyAudio(sound) end end)
+                    if index % 100 == 0 then task.wait() end
+                end
+            else warn("[Overtonight] Audio scan unavailable: " .. tostring(objects)); break end
+        until generation ~= manager.generation or not manager.pending
+        if generation == manager.generation then manager.running = false end
+    end)
+end
+hitFeedback:Toggle({Name = "Custom gun sound", Flag = "gunsound_enabled", Callback = function(v) gunAudio.enabled = v; refreshAudio(v) end})
+hitFeedback:Dropdown({Name = "Gun sound", Flag = "gunsound_name", Content = gunAudioNames, Default = "oof", Callback = function(v) gunAudio.name = v; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Custom gun volume", Flag = "gunsound_custom_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) gunAudio.replacementVolume = v / 100; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Custom gun pitch", Flag = "gunsound_custom_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) gunAudio.replacementPitch = v; refreshAudio(false) end})
+hitFeedback:Slider({Name = "Gun volume", Flag = "gunsound_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.gunVolume = v; refreshAudio(v ~= 100) end})
+hitFeedback:Slider({Name = "Hitmarker volume", Flag = "hitmarker_volume", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) gunAudio.hitVolume = v; refreshAudio(v ~= 100) end})
+hitFeedback:Button({Name = "Test gun sound", Callback = function()
+    local sound = Instance.new("Sound")
+    sound.SoundId, sound.Volume, sound.PlaybackSpeed, sound.Parent = gunAudioIds[gunAudio.name] or gunAudioIds.oof, gunAudio.replacementVolume, gunAudio.replacementPitch, game:GetService("SoundService")
+    sound:Play(); Debris:AddItem(sound, 5)
+end})
+Library:Connection(game.DescendantAdded, function(sound) if gunAudio.enabled or gunAudio.gunVolume ~= 100 or gunAudio.hitVolume ~= 100 then applyAudio(sound) end end, "local sound options")
+
+-- Pin.Reta client-only skin inventory. These local folders do not grant
+-- ownership on the server and are removed on disable if still empty.
+local skinState = {enabled = false, method = "Source (nil)", created = {}, modified = {}, active = {}, painted = {}, wrapper = nil, library = nil, original = nil, lastPaint = 0, generation = 0, cleanupRunning = false}
+local skinHook
+-- Older revisions could leave observers active on a re-execution. Retire the
+-- old managers even when the corresponding new toggles remain off.
+do
+    local env = getgenv()
+    local oldHit, oldSkin = env.__gamesense_delta_hitlog_hook_v1, env.__gamesense_delta_skin_hook_v3
+    if type(oldHit) == "table" then oldHit.enabled, oldHit.onProjectile = false, nil end
+    if type(oldSkin) == "table" then oldSkin.enabled, oldSkin.change = false, nil end
+end
+-- Keep a reversible snapshot: UpdateSkin implementations can fail after
+-- removing textures. Never leave a failed application as a flat white model.
+local function snapshotSkinModel(model)
+    local snapshot = {parts = {}, assets = {}, textured = false}
+    for _, object in ipairs(model:GetDescendants()) do
+        if object:IsA("BasePart") then
+            local saved = {color = object.Color, material = object.Material, reflectance = object.Reflectance}
+            if object:IsA("MeshPart") then saved.texture = object.TextureID; if saved.texture ~= "" then snapshot.textured = true end end
+            snapshot.parts[object] = saved
+        elseif object:IsA("SurfaceAppearance") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SpecialMesh") then
+            local ok, copy = pcall(function() return object:Clone() end)
+            if ok and copy then table.insert(snapshot.assets, {original = object, parent = object.Parent, copy = copy}) end
+            if object:IsA("SurfaceAppearance") then
+                if object.ColorMap ~= "" then snapshot.textured = true end
+            elseif object:IsA("SpecialMesh") then
+                if object.TextureId ~= "" then snapshot.textured = true end
+            elseif object.Texture ~= "" then snapshot.textured = true end
+        end
+    end
+    return snapshot
+end
+local function discardSkinSnapshot(snapshot)
+    for _, asset in ipairs(snapshot.assets) do pcall(function() asset.copy:Destroy() end) end
+end
+-- A successful UpdateSkin return does not establish that any appearance
+-- changed. Compare captured visual properties before accepting the result.
+local function skinSnapshotChanged(before, after)
+    for part, old in pairs(before.parts) do
+        local new = after.parts[part]
+        if not new or old.color ~= new.color or old.material ~= new.material or old.reflectance ~= new.reflectance or old.texture ~= new.texture then return true end
+    end
+    for part in pairs(after.parts) do if not before.parts[part] then return true end end
+    local indexed = {}
+    for _, asset in ipairs(after.assets) do indexed[asset.original] = asset.copy end
+    for _, asset in ipairs(before.assets) do
+        local newer = indexed[asset.original]
+        if not newer then return true end
+        local old = asset.copy
+        local ok, changed = pcall(function()
+            if old:IsA("SurfaceAppearance") then return old.ColorMap ~= newer.ColorMap or old.NormalMap ~= newer.NormalMap or old.MetalnessMap ~= newer.MetalnessMap or old.RoughnessMap ~= newer.RoughnessMap end
+            if old:IsA("SpecialMesh") then return old.TextureId ~= newer.TextureId end
+            return old.Texture ~= newer.Texture or old.Color3 ~= newer.Color3 or old.Transparency ~= newer.Transparency
+        end)
+        if ok and changed then return true end
+        indexed[asset.original] = nil
+    end
+    return next(indexed) ~= nil
+end
+local function restoreSkinSnapshot(model, snapshot)
+    local originals = {}
+    for _, asset in ipairs(snapshot.assets) do originals[asset.original] = true end
+    if model.Parent then
+        for _, object in ipairs(model:GetDescendants()) do
+            if (object:IsA("SurfaceAppearance") or object:IsA("Decal") or object:IsA("Texture") or object:IsA("SpecialMesh")) and not originals[object] then
+                -- Only remove added visual assets on parts captured in the snapshot.
+                if snapshot.parts[object.Parent] then pcall(function() object:Destroy() end) end
+            end
+        end
+        for part, saved in pairs(snapshot.parts) do
+            pcall(function()
+                if part.Parent then
+                    part.Color, part.Material, part.Reflectance = saved.color, saved.material, saved.reflectance
+                    if saved.texture ~= nil then part.TextureID = saved.texture end
+                end
+            end)
+        end
+        for _, asset in ipairs(snapshot.assets) do
+            pcall(function()
+                if asset.parent and asset.parent.Parent then
+                    if asset.original.Parent == asset.parent then
+                        if asset.original:IsA("SurfaceAppearance") then
+                            asset.original.ColorMap, asset.original.NormalMap = asset.copy.ColorMap, asset.copy.NormalMap
+                            asset.original.MetalnessMap, asset.original.RoughnessMap = asset.copy.MetalnessMap, asset.copy.RoughnessMap
+                        elseif asset.original:IsA("SpecialMesh") then asset.original.TextureId = asset.copy.TextureId
+                        else
+                            asset.original.Texture = asset.copy.Texture
+                            asset.original.Color3, asset.original.Transparency = asset.copy.Color3, asset.copy.Transparency
+                        end
+                    else asset.copy:Clone().Parent = asset.parent end
+                end
+            end)
+        end
+    end
+end
+local function cleanupSkins()
+    -- Release chams' cached texture first, so it cannot reapply an old skin
+    -- after the skin snapshot has been restored.
+    restoreVmParts()
+    skinState.enabled = false
+    skinState.generation += 1
+    if skinHook then skinHook.enabled = false; skinHook.change = nil end
+    for model, previous in pairs(skinState.painted) do
+        pcall(restoreSkinSnapshot, model, previous.snapshot)
+        discardSkinSnapshot(previous.snapshot)
+        skinState.painted[model] = nil
+    end
+    for active, saved in pairs(skinState.active) do
+        pcall(function() if active.Parent then active:SetAttribute("Skin", saved.value) end end)
+        skinState.active[active] = nil
+    end
+    if skinState.library and skinState.wrapper then
+        pcall(function() if skinState.library.UpdateSkin == skinState.wrapper then skinState.library.UpdateSkin = skinState.original end end)
+    end
+    skinState.library, skinState.wrapper, skinState.original = nil, nil, nil
+    for object, previous in pairs(skinState.modified) do
+        pcall(function() if object.Parent then object:SetAttribute("SpoofedSkin", previous.has and previous.value or nil) end end)
+        skinState.modified[object] = nil
+    end
+    local created = skinState.created
+    skinState.created = {}
+    if #created > 0 then
+        skinState.cleanupRunning = true
+        task.spawn(function()
+            for i = #created, 1, -1 do
+                local object = created[i]
+                pcall(function() if object.Parent and #object:GetChildren() == 0 then object:Destroy() end end)
+                if i % 8 == 0 then task.wait() end
+            end
+            skinState.cleanupRunning = false
+        end)
+    end
+end
+local function installSkinHook()
+    local env, key = getgenv(), "__gamesense_delta_skin_hook_v4"
+    local legacy = env.__gamesense_delta_skin_hook_v3
+    if type(legacy) == "table" then legacy.enabled, legacy.change = false, nil end
+    if type(env[key]) == "table" and env[key].installed then return env[key] end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then
+        return nil, "Client skin selection requires namecall hook APIs"
+    end
+    local manager = {enabled = false, change = nil, installed = false, remote = nil}
+    local original
+    local ok, old = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(remote, ...)
+            -- Never call a Roblox namecall here before the checkcaller guard:
+            -- FindFirstChild inside __namecall recursively re-enters this hook.
+            if not manager.enabled or not manager.change or checkcaller() then return original(remote, ...) end
+            local method = getnamecallmethod()
+            if (method == "InvokeServer" or method == "FireServer") and remote == manager.remote and manager.remote ~= nil then
+                local handled, result = pcall(manager.change, ...)
+                if handled and result then return true end
+                -- The callback may perform nested namecalls before declining.
+                setnamecallmethod(method)
+            end
+            return original(remote, ...)
+        end))
+    end)
+    if not ok or type(old) ~= "function" then return nil, "Could not install skin hook: " .. tostring(old) end
+    original, manager.installed = old, true
+    env[key] = manager
+    return manager
+end
+local function skinFolder(parent, name)
+    local child = parent:FindFirstChild(name)
+    if child then return child end
+    child = Instance.new("Folder"); child.Name, child.Parent = name, parent
+    table.insert(skinState.created, child)
+    return child
+end
+local function getSkinInventory()
+    local players = ReplicatedStorage:FindFirstChild("Players")
+    local data = players and players:FindFirstChild(Client.Name)
+    local status = data and data:FindFirstChild("Status")
+    return data and data:FindFirstChild("Inventory"), status and status:FindFirstChild("Purchases"), data
+end
+-- A scan is deliberately spread across frames. Creating every folder inside
+-- the toggle callback causes large UI rebuild spikes and can freeze the game.
+local function populateSkins(generation)
+    local function running() return skinState.enabled and skinState.generation == generation end
+    local budget = 0
+    local function yieldBudget()
+        budget += 1
+        if budget >= 4 then budget = 0; task.wait(0.03) end
+        return running()
+    end
+    local _, purchases = getSkinInventory()
+    if not purchases or not running() then return end
+    local skins = skinFolder(purchases, "Skins")
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins", "SkinPacks"}) do
+        if not running() then return end
+        local definitions = ReplicatedStorage:FindFirstChild(folderName)
+        if definitions then for _, weapon in ipairs(definitions:GetChildren()) do
+            if not running() then return end
+            local weaponFolder = skinFolder(skins, weapon.Name)
+            if not yieldBudget() then return end
+            for _, skin in ipairs(weapon:GetChildren()) do
+                if not running() then return end
+                skinFolder(weaponFolder, skin.Name)
+                if not yieldBudget() then return end
+            end
+        end end
+    end
+end
+local function wrapSkinLibrary(generation)
+    if skinState.library or not skinState.enabled or skinState.generation ~= generation then return end
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local module = modules and modules:FindFirstChild("FunctionLibraryExtension")
+    if not module then return end
+    local ok, lib = pcall(require, module)
+    if ok and skinState.enabled and skinState.generation == generation and type(lib) == "table" and type(lib.UpdateSkin) == "function" then
+        skinState.library, skinState.original = lib, lib.UpdateSkin
+    end
+end
+local function findSkinDefinition(weaponName, skinName)
+    for _, folderName in ipairs({"skins", "skin packs", "Skin Packs", "Skins", "SkinPacks"}) do
+        local folder = ReplicatedStorage:FindFirstChild(folderName)
+        local weapon = folder and folder:FindFirstChild(weaponName)
+        local skin = weapon and weapon:FindFirstChild(skinName)
+        if skin then return skin end
+    end
+end
+local function applySelectedSkin(model, reference, wanted)
+    local previous = skinState.painted[model]
+    if previous and previous.wanted == wanted then return true end
+    if previous then
+        restoreSkinSnapshot(model, previous.snapshot)
+        discardSkinSnapshot(previous.snapshot)
+        skinState.painted[model] = nil
+    end
+    if not wanted then return true end
+    local snapshot = snapshotSkinModel(model)
+    local skinReference = skinState.method == "Reference" and reference or nil
+    local ok, err = pcall(skinState.original, skinState.library, skinReference, model, wanted)
+    local after = snapshotSkinModel(model)
+    local stripped = snapshot.textured and not after.textured
+    local changed = skinSnapshotChanged(snapshot, after)
+    discardSkinSnapshot(after)
+    if not ok or stripped or not changed then
+        restoreSkinSnapshot(model, snapshot)
+        discardSkinSnapshot(snapshot)
+        return false, not ok and tostring(err) or (stripped and "skin update removed model textures" or "skin update made no detectable appearance change")
+    end
+    skinState.painted[model] = {snapshot = snapshot, wanted = wanted}
+    return true
+end
+hitFeedback:Dropdown({Name = "Skin update method", Flag = "skin_update_method", Content = {"Source (nil)", "Reference"}, Default = "Source (nil)", Callback = function(v)
+    if skinState.method ~= v then
+        -- Revert locally painted models before retrying with the new contract.
+        for model, previous in pairs(skinState.painted) do
+            pcall(restoreSkinSnapshot, model, previous.snapshot)
+            discardSkinSnapshot(previous.snapshot)
+            skinState.painted[model] = nil
+        end
+        skinState.method = v
+    end
+end})
+hitFeedback:Toggle({Name = "Unlock skins (client only)", Flag = "unlock_skins", Callback = function(v)
+    if not v then cleanupSkins(); return end
+    local manager, err = installSkinHook()
+    if not manager then warn("[gamesense] " .. err); Library.Flags.unlock_skins:Set(false); return end
+    skinHook, skinState.enabled = manager, true
+    skinState.generation += 1
+    local generation = skinState.generation
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    manager.remote = remotes and remotes:FindFirstChild("ChangeSkin", true)
+    manager.change = function(item, skin)
+        if typeof(item) ~= "Instance" or type(skin) ~= "string" or skin == "" then return false end
+        if not skinState.modified[item] then
+            local before = item:GetAttribute("SpoofedSkin")
+            skinState.modified[item] = {has = before ~= nil, value = before}
+        end
+        item:SetAttribute("SpoofedSkin", tostring(skin) == "Default" and "" or tostring(skin))
+        return true
+    end
+    manager.enabled = true
+    task.spawn(function()
+        while skinState.cleanupRunning and skinState.enabled and skinState.generation == generation do task.wait(0.05) end
+        if not skinState.enabled or skinState.generation ~= generation then return end
+        local ok, err = pcall(wrapSkinLibrary, generation)
+        if not ok then warn("[gamesense] skin library: " .. tostring(err)) end
+        local firstScan = true
+        while skinState.enabled and skinState.generation == generation do
+            local scanOk, scanErr = pcall(populateSkins, generation)
+            if not scanOk then warn("[gamesense] skin scan: " .. tostring(scanErr))
+            elseif firstScan and skinState.enabled and skinState.generation == generation then
+                local _, purchases = getSkinInventory()
+                local text = not purchases and "Skin purchases data not replicated yet; retrying." or (#skinState.created > 0 and "Client skin scan complete. Reopen the skin menu." or "No new skin entries found. Check replicated skin data.")
+                Library:Notify({Message = text, Delay = 5})
+                if purchases then firstScan = false end
+            end
+            task.wait(10)
+        end
+    end)
+end})
+local lastSkinError
+local skinRetryAfter = setmetatable({}, {__mode = "k"})
+Library:Connection(RunService.Heartbeat, function()
+    if not skinState.enabled then return end
+    local now = os.clock()
+    if now - skinState.lastPaint < 0.25 then return end
+    skinState.lastPaint = now
+    if skinHook then
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        skinHook.remote = remotes and remotes:FindFirstChild("ChangeSkin", true)
+    end
+    for model, previous in pairs(skinState.painted) do
+        if not model.Parent then
+            discardSkinSnapshot(previous.snapshot)
+            skinState.painted[model] = nil
+        end
+    end
+    local inventory, _, data = getSkinInventory()
+    local holding = data and data:FindFirstChild("Holding")
+    local active = holding and holding.Value
+    if not (inventory and active and active:IsA("ObjectValue") and active.Value) then return end
+    local item = active:GetAttribute("SpoofedSkin") ~= nil and active or nil
+    if not item then
+        for _, candidate in ipairs(inventory:GetChildren()) do
+            if candidate:IsA("ObjectValue") and candidate.Value == active.Value and candidate:GetAttribute("SpoofedSkin") ~= nil then item = candidate; break end
+        end
+    end
+    if not item then return end
+    local forced = item:GetAttribute("SpoofedSkin")
+    if forced == nil then return end
+    local wanted = forced ~= "" and forced or nil
+    local weaponName = active.Value.Name
+    if not skinState.library then wrapSkinLibrary(skinState.generation) end
+    local issue
+    if wanted and not findSkinDefinition(weaponName, wanted) then
+        issue = "Skin definition not replicated for " .. weaponName .. "/" .. wanted
+    elseif wanted and not skinState.original then
+        issue = "Project Delta UpdateSkin is unavailable"
+    else
+        -- Do not hand the live character weapon to UpdateSkin: it can mutate
+        -- gameplay geometry used by bullet creation. Only paint the viewmodel.
+        local containers = {}
+        local camera = Workspace.CurrentCamera
+        if camera then
+            for _, child in ipairs(camera:GetChildren()) do
+                if child.Name == "ViewModel" or child.Name == Client.Name or child:GetAttribute("Temp") then table.insert(containers, child) end
+            end
+        end
+        local found = false
+        for _, container in ipairs(containers) do
+            local model = container:FindFirstChild(weaponName, true)
+            if model and model:IsA("Model") then
+                found = true
+                if vmStyle.gun then
+                    issue = "Disable gun chams to see weapon skins"
+                elseif not skinRetryAfter[model] or skinRetryAfter[model].wanted ~= wanted or now >= skinRetryAfter[model].time then
+                    local ok, err = applySelectedSkin(model, active, wanted)
+                    if not ok then
+                        skinRetryAfter[model] = {wanted = wanted, time = now + 5}
+                        issue = "Skin not applied: " .. tostring(err)
+                    else skinRetryAfter[model] = nil end
+                else
+                    issue = "Skin application failed; retrying slowly"
+                end
+            end
+        end
+        if not found then issue = "Equipped weapon model not found yet" end
+    end
+    if issue and issue ~= lastSkinError then
+        lastSkinError = issue
+        warn("[gamesense] " .. issue)
+        Library:Notify({Message = issue, Delay = 6})
+    elseif not issue then lastSkinError = nil end
+end, "client skin display")
+
+-- Backtrack uses distinct MainGui sound IDs for head, body and kills.
+-- Replacement happens on the existing client sound; it never intercepts a hit remote.
+do
+    local styles = {head = {enabled = false, name = "never lose", volume = 1, pitch = 1}, body = {enabled = false, name = "never lose", volume = 1, pitch = 1}, kill = {enabled = false, name = "csgo kill", volume = 1, pitch = 1}}
+    state.hitSoundStyles = styles
+    local categories = { ["rbxassetid://4585351098"] = "head", ["rbxassetid://4585382589"] = "head", ["rbxassetid://4585382046"] = "body", ["rbxassetid://4585364605"] = "body", ["rbxassetid://9120454415"] = "kill" }
+    function styles.apply(sound)
+        if not sound:IsA("Sound") then return end
+        local priorAudio = audioOriginal[sound]
+        local id = priorAudio and priorAudio.id or sound.SoundId
+        local category = categories[id]
+        local style = category and styles[category]
+        if not style then return end
+        local useStyle = style.enabled
+        if not useStyle and not (category ~= "kill" and state.customHitsound) then return end
+        if priorAudio then
+            sound.SoundId, sound.Volume, sound.PlaybackSpeed = priorAudio.id, priorAudio.volume, priorAudio.speed
+            audioOriginal[sound] = nil
+        end
+        local name = useStyle and style.name or state.hitsoundName
+        local volume = useStyle and style.volume or state.hitsoundVolume
+        local speed = useStyle and style.pitch or sound.PlaybackSpeed
+        local original = {id = id, volume = sound.Volume, speed = sound.PlaybackSpeed, category = useStyle and category or "legacy"}
+        original.appliedId, original.appliedVolume, original.appliedSpeed = hitSounds[name] or hitSounds["never lose"], volume, speed
+        modifiedSounds[sound] = original
+        sound.SoundId, sound.Volume, sound.PlaybackSpeed = original.appliedId, volume, speed
+        if name == "moan" then sound.TimePosition = 2 end
+    end
+    function styles.clearPreview()
+        if styles.previewSound then pcall(function() styles.previewSound:Destroy() end); styles.previewSound = nil end
+    end
+    function styles.preview(category)
+        local item = styles[category]
+        if not item then return end
+        styles.clearPreview()
+        local ok, err = pcall(function()
+            local sound = Instance.new("Sound")
+            styles.previewSound = sound
+            sound.Name, sound.SoundId, sound.Volume, sound.PlaybackSpeed = "OvertonightSoundPreview", hitSounds[item.name] or hitSounds["never lose"], item.volume, item.pitch
+            sound.Parent = game:GetService("SoundService")
+            sound:Play()
+            if item.name == "moan" then sound.TimePosition = 2 end
+            Debris:AddItem(sound, 15)
+        end)
+        if not ok then styles.clearPreview(); warn("[gamesense] sound preview: " .. tostring(err)) end
+    end
+    for _, spec in ipairs({{"Headshot", "head"}, {"Body", "body"}, {"Kill", "kill"}}) do
+        local label, key = spec[1], spec[2]
+        local item = styles[key]
+        hitFeedback:Toggle({Name = label .. " sound override", Flag = "hitsound_" .. key .. "_enabled", Callback = function(v) item.enabled = v; if not v then restoreHitSounds(key) end end})
+        hitFeedback:Dropdown({Name = label .. " sound", Flag = "hitsound_" .. key .. "_name", Content = hitSoundNames, Default = item.name, Callback = function(v) item.name = v end})
+        hitFeedback:Slider({Name = label .. " sound volume", Flag = "hitsound_" .. key .. "_volume", Min = 0, Max = 500, Default = 100, Ending = "%", Callback = function(v) item.volume = v / 100 end})
+        hitFeedback:Slider({Name = label .. " sound pitch", Flag = "hitsound_" .. key .. "_pitch", Min = 0.1, Max = 5, Decimal = 0.1, Default = 1, Callback = function(v) item.pitch = v end})
+        hitFeedback:Button({Name = "Preview " .. label .. " sound", Callback = function() styles.preview(key) end})
+    end
+end
+
+-- ProjectileInflict observations and recognized confirmation sounds, following
+-- Pin.Reta. A timeout is "unconfirmed", not proof that the server rejected it.
+local feedback = {logs = false, marker = false, font = 2, size = 14, y = 500,
+    valid = Color3.fromRGB(150, 255, 150), invalid = Color3.fromRGB(255, 150, 150),
+    pending = {}, active = {}, lastMarker = 0, stars = false, starCount = 100,
+    vfxTextures = {"Classic"}, vfxColor = Color3.fromRGB(150, 255, 150), vfxLifetime = 1, vfxActive = {},
+    impacts = false, impactColor = Color3.new(1, 1, 1), impactMaterial = "Neon", impactLifetime = 2, impactOpacity = 1, impactActive = {},
+    markerStyle = "Cross", markerPosition = "Screen center", markerSize = 1, markerDuration = 0.25, markerColor = Color3.new(1, 1, 1), markerOutline = true, markerOutlineColor = Color3.new(0, 0, 0), markerOutlineOpacity = 1}
+local hitLogHook
+local hitLogHookKey = "__gamesense_delta_hitlog_hook_v2"
+local confirmedSoundIds = { ["rbxassetid://9120454415"] = true, ["rbxassetid://4504226333"] = true, ["rbxassetid://6668102812"] = true, ["rbxassetid://9119166195"] = true, ["rbxassetid://4581728529"] = true }
+local markerLines, markerOutline = {}, {}
+if drawingSupported then for i = 1, 8 do
+    markerOutline[i] = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), Thickness = 4, ZIndex = 99})
+    markerLines[i] = drawing("Line", {Visible = false, Color = Color3.new(1, 1, 1), Thickness = 2, ZIndex = 100})
+end end
+local function removeLog(log)
+    for _, object in ipairs({log.object, log.bg, log.line}) do pcall(function() object:Remove() end) end
+end
+local function clearFeedback()
+    for _, log in ipairs(feedback.active) do removeLog(log) end
+    table.clear(feedback.active); table.clear(feedback.pending)
+    for _, object in ipairs(feedback.impactActive) do pcall(function() object:Destroy() end) end
+    table.clear(feedback.impactActive)
+    for _, object in ipairs(feedback.vfxActive) do pcall(function() object:Destroy() end) end
+    table.clear(feedback.vfxActive)
+    for _, line in ipairs(markerLines) do line.Visible = false end
+    for _, line in ipairs(markerOutline) do line.Visible = false end
+    feedback.lastMarker, feedback.markerWorldPosition = 0, nil
+end
+local function addFeedback(entry, confirmed)
+    if not drawingSupported or not feedback.logs then return end
+    local object = drawing("Text", {Visible = true, Outline = true, Center = false, ZIndex = 102, Color = Color3.new(1, 1, 1)})
+    local bg = drawing("Square", {Visible = true, Filled = true, Color = Color3.fromRGB(20, 20, 20), ZIndex = 100})
+    local line = drawing("Square", {Visible = true, Filled = true, ZIndex = 101})
+    object.Text = string.format("%s hit %s  |  %dm%s", entry.name, entry.part, entry.distance, confirmed and "" or "  (unconfirmed)")
+    table.insert(feedback.active, 1, {object = object, bg = bg, line = line, time = os.clock(), confirmed = confirmed})
+    if #feedback.active > 8 then removeLog(table.remove(feedback.active)) end
+end
+local function installHitLogHook()
+    local env = getgenv()
+    local legacy = env.__gamesense_delta_hitlog_hook_v1
+    if type(legacy) == "table" then legacy.enabled, legacy.onProjectile = false, nil end
+    local existing = env[hitLogHookKey]
+    if type(existing) == "table" and existing.installed then return existing end
+    if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then return nil, "Hit feedback requires namecall hook APIs including setnamecallmethod" end
+    local manager = {enabled = false, onProjectile = nil, installed = false, remotes = nil}
+    local original
+    local ok, old = pcall(function()
+        return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
+            if not manager.enabled or not manager.onProjectile or checkcaller() then return original(object, ...) end
+            local method = getnamecallmethod()
+            if method == "FireServer" and typeof(object) == "Instance" and object.Name == "ProjectileInflict" and manager.remotes and object.Parent == manager.remotes then
+                local part, observer = select(1, ...), manager.onProjectile
+                -- Never call Instance methods from the intercepted namecall stack.
+                -- Keep observation best-effort and do not change the original args.
+                pcall(task.defer, function()
+                    if manager.enabled and manager.onProjectile == observer then pcall(observer, part) end
+                end)
+                setnamecallmethod(method)
+            end
+            return original(object, ...)
+        end))
+    end)
+    if not ok or type(old) ~= "function" then return nil, "Could not install hit-log hook: " .. tostring(old) end
+    original, manager.installed = old, true
+    env[hitLogHookKey] = manager
+    return manager
+end
+local function updateHitHook(flag, field, value)
+    if value then
+        local manager, err = installHitLogHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags[flag]:Set(false); return end
+        hitLogHook = manager
+        manager.remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        manager.onProjectile = function(part)
+            local camera = Workspace.CurrentCamera
+            if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part.Parent or not camera then return end
+            table.insert(feedback.pending, {name = part.Parent.Name, part = part.Name, distance = math.floor((part.Position - camera.CFrame.Position).Magnitude / 2.8), position = part.Position, time = os.clock()})
+            if #feedback.pending > 30 then table.remove(feedback.pending, 1) end
+        end
+    end
+    feedback[field] = value
+    if hitLogHook then hitLogHook.enabled = feedback.logs or feedback.marker or feedback.stars or feedback.impacts end
+    if not feedback.logs and not feedback.marker and not feedback.stars and not feedback.impacts then clearFeedback() end
+end
+Library:Connection(RunService.Heartbeat, function()
+    if hitLogHook and hitLogHook.enabled then hitLogHook.remotes = ReplicatedStorage:FindFirstChild("Remotes") end
+end, "hit feedback remote tracking")
+hitFeedback:Toggle({Name = "Hit logs (experimental)", Flag = "hitlogs", Callback = function(v) updateHitHook("hitlogs", "logs", v) end})
+hitFeedback:Toggle({Name = "Hitmarker (experimental)", Flag = "hitmarker", Callback = function(v) updateHitHook("hitmarker", "marker", v) end})
+hitFeedback:Toggle({Name = "Hit stars (experimental)", Flag = "hit_stars", Callback = function(v) updateHitHook("hit_stars", "stars", v) end})
+-- Unlike Backtrack's target-position effect, this marker only represents an
+-- observed hit with a matching client confirmation sound; it is not server proof.
+hitFeedback:Toggle({Name = "Confirmed hit impact (experimental)", Flag = "hit_impact", Callback = function(v) updateHitHook("hit_impact", "impacts", v) end})
+hitFeedback:Dropdown({Name = "Hit impact material", Flag = "hit_impact_material", Content = {"ForceField", "Glass", "Neon", "SmoothPlastic"}, Default = "Neon", Callback = function(v) feedback.impactMaterial = v end})
+hitFeedback:Label({Message = "Hit impact color"}):ColorPicker({Flag = "hit_impact_color", Default = feedback.impactColor, Callback = function(v) feedback.impactColor = v end})
+hitFeedback:Slider({Name = "Hit impact lifetime", Flag = "hit_impact_lifetime", Min = 0.1, Max = 10, Decimal = 0.1, Default = 2, Callback = function(v) feedback.impactLifetime = v end})
+hitFeedback:Slider({Name = "Hit impact opacity", Flag = "hit_impact_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.impactOpacity = v / 100 end})
+hitFeedback:Dropdown({Name = "Hitmarker shape", Flag = "hitmarker_shape", Content = {"Cross", "Plus", "Box", "Diamond", "Arrow", "Heart"}, Default = "Cross", Callback = function(v) feedback.markerStyle = v end})
+hitFeedback:Dropdown({Name = "Hitmarker position", Flag = "hitmarker_position", Content = {"Screen center", "Hit location"}, Default = "Screen center", Callback = function(v) feedback.markerPosition = v end})
+hitFeedback:Slider({Name = "Hitmarker size", Flag = "hitmarker_size", Min = 0.5, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.markerSize = v end})
+hitFeedback:Slider({Name = "Hitmarker lifetime", Flag = "hitmarker_lifetime", Min = 0.1, Max = 2, Decimal = 0.1, Default = 0.25, Callback = function(v) feedback.markerDuration = v end})
+hitFeedback:Label({Message = "Hitmarker color"}):ColorPicker({Flag = "hitmarker_color", Default = feedback.markerColor, Callback = function(v) feedback.markerColor = v end})
+function feedback.markerSegments(style, scale)
+    if style == "Arrow" then return {{-1,-1,0,0}, {1,-1,0,0}, {-1,0,0,1}, {1,0,0,1}}, 11 * scale end
+    if style == "Heart" then return {{0,-0.5,-0.5,-1}, {-0.5,-1,-1,-0.5}, {-1,-0.5,-1,0}, {-1,0,0,1}, {0,1,1,0}, {1,0,1,-0.5}, {1,-0.5,0.5,-1}, {0.5,-1,0,-0.5}}, 11 * scale end
+    if style == "Box" then return {{-1,-1,1,-1}, {1,-1,1,1}, {1,1,-1,1}, {-1,1,-1,-1}}, 9 * scale end
+    if style == "Diamond" then return {{0,-1,1,0}, {1,0,0,1}, {0,1,-1,0}, {-1,0,0,-1}}, 11 * scale end
+    if style == "Plus" then return {{-1,0,-0.45,0}, {1,0,0.45,0}, {0,-1,0,-0.45}, {0,1,0,0.45}}, 11 * scale end
+    return {{-1,-1,-0.45,-0.45}, {1,-1,0.45,-0.45}, {-1,1,-0.45,0.45}, {1,1,0.45,0.45}}, 11 * scale
+end
+hitFeedback:Toggle({Name = "Hitmarker outline", Flag = "hitmarker_outline", Default = true, Callback = function(v) feedback.markerOutline = v end})
+hitFeedback:Label({Message = "Hitmarker outline color"}):ColorPicker({Flag = "hitmarker_outline_color", Default = feedback.markerOutlineColor, Callback = function(v) feedback.markerOutlineColor = v end})
+hitFeedback:Slider({Name = "Hitmarker outline opacity", Flag = "hitmarker_outline_opacity", Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) feedback.markerOutlineOpacity = v / 100 end})
+-- The original Backtrack particle textures are asset IDs, not downloaded code.
+feedback.vfxAssets = {Classic = "rbxassetid://12555502283", Glow = "rbxassetid://15153511168", Shards = "rbxassetid://12130244331", Shine = "rbxassetid://10399834408", Star = "rbxassetid://14960943986"}
+hitFeedback:MultiBox({Name = "Hit particle styles", Flag = "hit_vfx_styles", Content = {"Classic", "Glow", "Shards", "Shine", "Star"}, Default = {"Classic"}, Callback = function(v) feedback.vfxTextures = v end})
+hitFeedback:Label({Message = "Hit particle color"}):ColorPicker({Flag = "hit_vfx_color", Default = feedback.vfxColor, Callback = function(v) feedback.vfxColor = v end})
+hitFeedback:Slider({Name = "Hit particle lifetime", Flag = "hit_vfx_lifetime", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) feedback.vfxLifetime = v end})
+function feedback.emitVfx(position)
+    local textures = {}
+    for _, name in ipairs(feedback.vfxTextures) do if feedback.vfxAssets[name] then table.insert(textures, feedback.vfxAssets[name]) end end
+    if #textures == 0 then return end
+    local anchor = Instance.new("Part")
+    anchor.Name, anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = "GamesenseHitEffect", true, false, false, false
+    anchor.Transparency, anchor.Size, anchor.CFrame = 1, Vector3.new(0.1, 0.1, 0.1), CFrame.new(position)
+    anchor.Parent = Workspace
+    table.insert(feedback.vfxActive, anchor)
+    if #feedback.vfxActive > 100 then local old = table.remove(feedback.vfxActive, 1); pcall(function() old:Destroy() end) end
+    local count = math.max(1, math.floor(feedback.starCount / #textures))
+    for _, texture in ipairs(textures) do
+        local emitter = Instance.new("ParticleEmitter")
+        emitter.Texture = texture
+        emitter.Lifetime, emitter.Speed = NumberRange.new(feedback.vfxLifetime * 0.4, feedback.vfxLifetime), NumberRange.new(5, 16)
+        emitter.SpreadAngle, emitter.Rate = Vector2.new(180, 180), 0
+        emitter.Color = ColorSequence.new(feedback.vfxColor)
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0)})
+        emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1)})
+        emitter.LightEmission, emitter.Parent = 1, anchor
+        emitter:Emit(count)
+    end
+    local delay = feedback.vfxLifetime + 0.25
+    Debris:AddItem(anchor, delay)
+    task.delay(delay, function() local index = table.find(feedback.vfxActive, anchor); if index then table.remove(feedback.vfxActive, index) end end)
+end
+hitFeedback:Slider({Name = "Hit star count", Flag = "hit_star_count", Min = 10, Max = 200, Default = 100, Callback = function(v) feedback.starCount = v end})
+hitFeedback:Label({Message = "Confirmed color"}):ColorPicker({Flag = "hit_valid_color", Default = feedback.valid, Callback = function(v) feedback.valid = v end})
+hitFeedback:Label({Message = "Unconfirmed color"}):ColorPicker({Flag = "hit_invalid_color", Default = feedback.invalid, Callback = function(v) feedback.invalid = v end})
+hitFeedback:Dropdown({Name = "Hit log font", Flag = "hit_font", Content = {"UI", "System", "Plex", "Monospace"}, Default = "Plex", Callback = function(v) feedback.font = ({UI=0, System=1, Plex=2, Monospace=3})[v] or 2 end})
+hitFeedback:Slider({Name = "Hit log text size", Flag = "hit_size", Min = 10, Max = 30, Default = 14, Callback = function(v) feedback.size = v end})
+hitFeedback:Slider({Name = "Hit log Y", Flag = "hit_y", Min = 0, Max = 1500, Default = 500, Callback = function(v) feedback.y = v end})
+Library:Connection(game.DescendantAdded, function(object)
+    if not (feedback.logs or feedback.marker or feedback.stars or feedback.impacts) or not object:IsA("Sound") or not confirmedSoundIds[(modifiedSounds[object] and modifiedSounds[object].id) or object.SoundId] then return end
+    local entry = table.remove(feedback.pending, 1)
+    if entry then
+        addFeedback(entry, true); feedback.lastMarker, feedback.markerWorldPosition = os.clock(), entry.position
+        if feedback.impacts and entry.position then
+            local marker = Instance.new("Part")
+            marker.Name, marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = "OvertonightHitImpact", true, false, false, false
+            marker.Size, marker.Position = Vector3.new(0.5, 0.5, 0.5), entry.position
+            marker.Material, marker.Color, marker.Transparency = Enum.Material[feedback.impactMaterial] or Enum.Material.Neon, feedback.impactColor, 1 - feedback.impactOpacity
+            marker.Parent = Workspace:FindFirstChild("NoCollision") or Workspace
+            table.insert(feedback.impactActive, marker)
+            if #feedback.impactActive > 100 then local old = table.remove(feedback.impactActive, 1); pcall(function() old:Destroy() end) end
+            Debris:AddItem(marker, feedback.impactLifetime)
+            task.delay(feedback.impactLifetime, function()
+                local index = table.find(feedback.impactActive, marker)
+                if index then table.remove(feedback.impactActive, index) end
+            end)
+        end
+        if feedback.stars and entry.position then feedback.emitVfx(entry.position) end
+    end
+end, "Project Delta hit confirmation")
+Library:Connection(RunService.RenderStepped, function()
+    local now = os.clock()
+    for i = #feedback.pending, 1, -1 do
+        local entry = feedback.pending[i]
+        if now - entry.time > 0.4 then table.remove(feedback.pending, i); addFeedback(entry, false) end
+    end
+    for i = #feedback.active, 1, -1 do
+        local log = feedback.active[i]
+        local age = now - log.time
+        if age > 5 or not feedback.logs then removeLog(log); table.remove(feedback.active, i)
+        else
+            log.object.Size, log.object.Font = feedback.size, feedback.font
+            local width, height = log.object.TextBounds.X + 18, feedback.size + 8
+            local slide = math.clamp(age / 0.2, 0, 1)
+            local alpha = math.clamp((5 - age) / 0.4, 0, 1)
+            local x, y = 20 - width * (1 - slide), feedback.y + (i - 1) * (height + 4)
+            log.bg.Position, log.bg.Size, log.bg.Transparency = Vector2.new(x, y), Vector2.new(width, height), alpha * 0.85
+            log.line.Position, log.line.Size, log.line.Transparency = Vector2.new(x, y), Vector2.new(3, height), alpha
+            log.line.Color = log.confirmed and feedback.valid or feedback.invalid
+            log.object.Position, log.object.Transparency = Vector2.new(x + 8, y + 4), alpha
+        end
+    end
+    local camera = Workspace.CurrentCamera
+    local age = now - feedback.lastMarker
+    local showing = feedback.marker and camera and feedback.lastMarker > 0 and age < feedback.markerDuration
+    local center = camera and camera.ViewportSize / 2
+    if showing and feedback.markerPosition == "Hit location" and feedback.markerWorldPosition then
+        local point, onScreen = camera:WorldToViewportPoint(feedback.markerWorldPosition)
+        if onScreen and point.Z > 0 then center = Vector2.new(point.X, point.Y) else showing = false end
+    end
+    local segments, scale = feedback.markerSegments(feedback.markerStyle, feedback.markerSize * (1 + age * 4))
+    for i, line in ipairs(markerLines) do
+        local segment = segments[i]
+        line.Visible = not not (showing and segment)
+        markerOutline[i].Visible = not not (showing and segment and feedback.markerOutline ~= false)
+        if showing and segment then
+            line.From = center + Vector2.new(segment[1] * scale, segment[2] * scale)
+            line.To = center + Vector2.new(segment[3] * scale, segment[4] * scale)
+            line.Color = feedback.markerColor
+            line.Transparency = math.clamp(1 - age / feedback.markerDuration, 0, 1)
+            markerOutline[i].From, markerOutline[i].To = line.From, line.To
+            markerOutline[i].Color = feedback.markerOutlineColor or Color3.new(0, 0, 0)
+            markerOutline[i].Transparency = line.Transparency * (feedback.markerOutlineOpacity or 1)
+        end
+    end
+end, "hit feedback rendering")
+
+local watchedGuis = setmetatable({}, {__mode = "k"})
+local function watchMainGui(gui)
+    if gui.Name ~= "MainGui" or watchedGuis[gui] then return end
+    watchedGuis[gui] = true
+    Library:Connection(gui.ChildAdded, function(sound)
+        state.hitSoundStyles.apply(sound)
+    end, "Project Delta hit sound")
+end
+local playerGui = Client:FindFirstChildOfClass("PlayerGui")
+if playerGui then
+    local mainGui = playerGui:FindFirstChild("MainGui")
+    if mainGui then watchMainGui(mainGui) end
+    Library:Connection(playerGui.ChildAdded, watchMainGui, "Project Delta main GUI")
+end
+
+-- Backtrack's report, join/leave and world-event notifications. These are
+-- opt-in and only use events/attributes the game already replicates.
+do
+    local activeLibrary = Library
+    local options = {join = false, leave = false, joinKd = false, joinHours = false, reports = false, flare = false, drops = false, duration = 3, sound = false, volume = 1, flashing = false}
+    local notifications = Misc:Section({Name = "Event notifications", Side = "Right", Fill = true})
+    notifications:Toggle({Name = "Player joins", Flag = "notify_join", Callback = function(v) options.join = v end})
+    notifications:Toggle({Name = "Show join K/D", Flag = "notify_join_kd", Callback = function(v) options.joinKd = v end})
+    notifications:Toggle({Name = "Show join hours", Flag = "notify_join_hours", Callback = function(v) options.joinHours = v end})
+    notifications:Toggle({Name = "Player leaves", Flag = "notify_leave", Callback = function(v) options.leave = v end})
+    notifications:Toggle({Name = "Report count changes", Flag = "notify_reports", Callback = function(v) options.reports = v end})
+    notifications:Toggle({Name = "Flare calls", Flag = "notify_flare", Callback = function(v) options.flare = v end})
+    notifications:Toggle({Name = "Supply drops", Flag = "notify_drops", Callback = function(v) options.drops = v end})
+    notifications:Slider({Name = "Notification duration", Flag = "notify_duration", Min = 1, Max = 10, Default = 3, Callback = function(v) options.duration = v end})
+    notifications:Toggle({Name = "Notification sound", Flag = "notify_sound", Callback = function(v) options.sound = v end})
+    notifications:Slider({Name = "Notification volume", Flag = "notify_volume", Min = 0, Max = 200, Default = 100, Ending = "%", Callback = function(v) options.volume = v / 100 end})
+    notifications:Toggle({Name = "Flash notifications", Flag = "notify_flashing", Callback = function(v) options.flashing = v end})
+    options.categories = {}
+    for _, spec in ipairs({{"Join", "join"}, {"Leave", "leave"}, {"Reports", "reports"}, {"Flare", "flare"}, {"Drops", "drops"}}) do
+        local label, key = spec[1], spec[2]
+        local category = {sound = false, flashing = false, customDuration = false, duration = 3, customVolume = false, volume = 1}
+        options.categories[key] = category
+        notifications:Toggle({Name = label .. " sound", Flag = "notify_" .. key .. "_sound", Callback = function(v) category.sound = v end})
+        notifications:Toggle({Name = label .. " flash", Flag = "notify_" .. key .. "_flash", Callback = function(v) category.flashing = v end})
+        notifications:Toggle({Name = label .. " custom duration", Flag = "notify_" .. key .. "_duration_custom", Callback = function(v) category.customDuration = v end})
+        notifications:Slider({Name = label .. " duration", Flag = "notify_" .. key .. "_duration", Min = 1, Max = 10, Decimal = 0.1, Default = 3, Callback = function(v) category.duration = v end})
+        notifications:Toggle({Name = label .. " custom sound volume", Flag = "notify_" .. key .. "_volume_custom", Callback = function(v) category.customVolume = v end})
+        notifications:Slider({Name = label .. " sound volume", Flag = "notify_" .. key .. "_volume", Min = 0, Max = 200, Default = 100, Ending = "%", Callback = function(v) category.volume = v / 100 end})
+    end
+    local function send(message, categoryName)
+        local category = options.categories[categoryName] or {}
+        if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
+            activeLibrary:Notify({Message = message, Delay = category.customDuration and category.duration or options.duration, Flashing = options.flashing or category.flashing})
+            if options.sound or category.sound then
+                pcall(function()
+                    local sound = Instance.new("Sound")
+                    sound.Name, sound.SoundId, sound.Volume = "OvertonightNotification", hitSounds["gamesense"], category.customVolume and category.volume or options.volume
+                    sound.Parent = game:GetService("SoundService")
+                    sound:Play(); Debris:AddItem(sound, 5)
+                end)
+            end
+        end
+    end
+    local function playerData(name)
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        return players and players:FindFirstChild(name)
+    end
+    local function reportData()
+        local data = playerData(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local uac = status and status:FindFirstChild("UAC")
+        return uac and uac:FindFirstChild("Reports")
+    end
+    notifications:Button({Name = "Show current reports", Callback = function()
+        local reports = reportData()
+        local count = reports and tonumber(reports:GetAttribute("1"))
+        send(count and ("Replicated report count: " .. tostring(count)) or "Report count not replicated", "reports")
+    end})
+    Library:Connection(Players.PlayerAdded, function(player)
+        if player == Client or not options.join then return end
+        task.delay((options.joinKd or options.joinHours) and 1.5 or 0, function()
+            if not options.join or not player.Parent then return end
+            local extra, data = {}, playerData(player.Name)
+            local status = data and data:FindFirstChild("Status")
+            local journey = status and status:FindFirstChild("Journey")
+            local stats = journey and journey:FindFirstChild("Statistics")
+            if stats then
+                local kills, deaths = tonumber(stats:GetAttribute("K_PVP")), tonumber(stats:GetAttribute("D_PVP"))
+                local seconds = tonumber(stats:GetAttribute("TimePlayed"))
+                if options.joinKd and kills and deaths then table.insert(extra, string.format("K/D %.2f", kills / math.max(1, deaths))) end
+                if options.joinHours and seconds then table.insert(extra, string.format("%.2fh", seconds / 3600)) end
+            end
+            send(player.Name .. " joined" .. (#extra > 0 and (" (" .. table.concat(extra, " / ") .. ")") or ""), "join")
+        end)
+    end, "join notifications")
+    Library:Connection(Players.PlayerRemoving, function(player)
+        if player ~= Client and options.leave then send(player.Name .. " left", "leave") end
+    end, "leave notifications")
+    local lastReportsObject, lastReportCount, lastReportCheck = nil, nil, 0
+    Library:Connection(RunService.Heartbeat, function()
+        if os.clock() - lastReportCheck < 1 then return end
+        lastReportCheck = os.clock()
+        local reports = reportData()
+        local count = reports and tonumber(reports:GetAttribute("1")) or nil
+        if reports ~= lastReportsObject then lastReportsObject, lastReportCount = reports, count; return end
+        if options.reports and count and lastReportCount and count > lastReportCount then
+            send("Replicated report count increased: " .. tostring(count), "reports")
+        end
+        lastReportCount = count
+    end, "report notifications")
+    Library:Connection(Workspace.DescendantAdded, function(object)
+        local parent = object.Parent
+        if options.flare then
+            local noCollision = Workspace:FindFirstChild("NoCollision")
+            local effects = noCollision and noCollision:FindFirstChild("Effects")
+            if parent == effects and effects then
+                if object.Name == "FlareGun" then send("An EDF flare was fired", "flare")
+                elseif object.Name == "SPSh44" then send("An SPSh44 flare was fired", "flare") end
+            end
+        end
+        if options.drops and parent == Workspace:FindFirstChild("Containers") then
+            if object.Name == "SupplyDropMilitary" then send("Military supply drop detected", "drops")
+            elseif object.Name == "SupplyDropEDF" then send("EDF supply drop detected", "drops") end
+        end
+    end, "world event notifications")
+end
+
+-- Backtrack inventory ordering; one-shot, local-player folders only. Each
+-- server move is verified against replicated slots before another is sent.
+do
+    local sorter = {busy = false, generation = 0}
+    state.inventorySorter = sorter
+    local ranks = {Keys=1, Weapons=2, Attachments=3, Ammo=4, Magazines=5, Armor=6, Clothing=7, Backpacks=8, Fabrics=9, Utility=10, Medical=11, Treasure=12, Trash=13, Rubles=14}
+    function sorter.category(name, itemType, slotType, cost)
+        if itemType == "Material" and name == "Rubles" then return "Rubles" end
+        if itemType == "Key" or itemType == "Keycard" then return "Keys" end
+        if itemType == "Ammo" then return "Ammo" end
+        if itemType == "Magazine" then return "Magazines" end
+        if (itemType == "RangedWeapon" and slotType ~= "FlareGun") or itemType == "Grenade" then return "Weapons" end
+        if table.find({"Handle", "Stock", "Front", "Muzzle", "Sight", "Extra"}, itemType) then return "Attachments" end
+        if (itemType == "Clothing" and table.find({"ClothingChestRig", "ClothingHeadware", "ClothingLegArmor"}, slotType)) or itemType == "Visor" then return "Armor" end
+        if (itemType == "Clothing" and table.find({"ClothingMask", "ClothingShirt", "ClothingPants", "ClothingGloves"}, slotType)) or itemType == "Filter" then return "Clothing" end
+        if itemType == "Clothing" and slotType == "ClothingBackpack" then return "Backpacks" end
+        if itemType == "Barter" and string.find(name, "Fabric", 1, true) then return "Fabrics" end
+        if itemType == "Medical" then return "Medical" end
+        if itemType == "Equipment" or itemType == "Buildable" or itemType == "RepairKit" then return "Utility" end
+        return cost > 1000 and "Treasure" or "Trash"
+    end
+    function sorter.plan(folder, capacity)
+        local definitions = ReplicatedStorage:FindFirstChild("ItemsList")
+        local records, occupied, prefix, maxSlot = {}, {}, nil, 0
+        for _, item in ipairs(folder:GetChildren()) do
+            local slot = item:GetAttribute("Slot")
+            if slot ~= nil then
+                if type(slot) ~= "string" then return nil, "Invalid slot" end
+                local pre, number = slot:match("^([a-zA-Z]+)(%d+)$")
+                number = tonumber(number)
+                if not pre or not number or number < 1 or (prefix and prefix ~= pre) or occupied[slot] then return nil, "Mixed or duplicate slots" end
+                prefix, maxSlot, occupied[slot] = pre, math.max(maxSlot, number), item
+                local definition = definitions and definitions:FindFirstChild(item.Name)
+                local props = definition and definition:FindFirstChild("ItemProperties")
+                local function property(name)
+                    if not props then return nil end
+                    local value = props:GetAttribute(name)
+                    local child = value == nil and props:FindFirstChild(name)
+                    if child then pcall(function() value = child.Value end) end
+                    return value
+                end
+                local cost = tonumber(property("Cost") or property("Price")) or 0
+                local category = sorter.category(item.Name, property("ItemType") or "", property("SlotType") or "", cost)
+                table.insert(records, {item=item, slot=slot, name=item.Name, category=category, cost=cost,
+                    skin=tostring(item:GetAttribute("Skin") or ""), durability=tonumber(item:GetAttribute("Durability")) or 0,
+                    ammo=tonumber(item:GetAttribute("LoadedAmmo")) or 0, amount=tonumber(item:GetAttribute("Amount")) or 1})
+            end
+        end
+        if #records == 0 then return {}, nil end
+        capacity = capacity or maxSlot
+        if capacity < #records or maxSlot > capacity then return nil, "Invalid capacity" end
+        table.sort(records, function(a, b)
+            local ra, rb = ranks[a.category], ranks[b.category]
+            if ra ~= rb then return ra < rb end
+            if a.category == "Rubles" and a.amount ~= b.amount then return a.amount > b.amount end
+            if a.category == "Treasure" and a.cost ~= b.cost then return a.cost > b.cost end
+            local ka, kb = a.name .. "|" .. a.skin, b.name .. "|" .. b.skin
+            if ka ~= kb then return ka < kb end
+            if a.durability ~= b.durability then return a.durability > b.durability end
+            if a.ammo ~= b.ammo then return a.ammo > b.ammo end
+            if a.amount ~= b.amount then return a.amount > b.amount end
+            return a.slot < b.slot
+        end)
+        local rubles = 0
+        for _, record in ipairs(records) do if record.category == "Rubles" then rubles += 1 end end
+        for i, record in ipairs(records) do
+            local number = i <= #records - rubles and i or capacity - rubles + (i - (#records - rubles))
+            record.destination = prefix .. number
+        end
+        return records, nil
+    end
+    function sorter.folder(folder, capacity, remote, generation)
+        local records, err = sorter.plan(folder, capacity)
+        if not records then return false, err end
+        local expected, occupied = {}, {}
+        for _, record in ipairs(records) do expected[record.item] = record.slot; occupied[record.slot] = record.item end
+        for _, record in ipairs(records) do
+            if sorter.generation ~= generation then return false, "Cancelled" end
+            for item, slot in pairs(expected) do
+                if item.Parent ~= folder or item:GetAttribute("Slot") ~= slot then return false, "Inventory changed; stopped" end
+            end
+            for _, child in ipairs(folder:GetChildren()) do
+                if child:GetAttribute("Slot") ~= nil and not expected[child] then return false, "Inventory changed; stopped" end
+            end
+            local from, to = expected[record.item], record.destination
+            if from ~= to then
+                local swapped = occupied[to]
+                local ok = pcall(function() remote:FireServer(from, to, folder, folder, nil) end)
+                if not ok then return false, "Move request failed" end
+                local deadline = os.clock() + 2
+                repeat
+                    task.wait(0.05)
+                    if not folder.Parent then return false, "Inventory unavailable" end
+                until (record.item.Parent == folder and record.item:GetAttribute("Slot") == to and (not swapped or (swapped.Parent == folder and swapped:GetAttribute("Slot") == from))) or os.clock() >= deadline
+                if sorter.generation ~= generation then return false, "Cancelled" end
+                if record.item.Parent ~= folder or record.item:GetAttribute("Slot") ~= to or (swapped and (swapped.Parent ~= folder or swapped:GetAttribute("Slot") ~= from)) then return false, "Move not confirmed; stopped" end
+                occupied[to], occupied[from], expected[record.item] = record.item, swapped, to
+                if swapped then expected[swapped] = from end
+            end
+        end
+        return true
+    end
+    function sorter.run(kind)
+        if sorter.busy then return end
+        sorter.busy, sorter.generation = true, sorter.generation + 1
+        local generation = sorter.generation
+        task.spawn(function()
+            local ok, message = pcall(function()
+                local players = ReplicatedStorage:FindFirstChild("Players")
+                local data = players and players:FindFirstChild(Client.Name)
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local remote = remotes and remotes:FindFirstChild("InventoryMove")
+                if not remote or not remote:IsA("RemoteEvent") then return "InventoryMove remote unavailable" end
+                local folders = {}
+                if kind == "Vault" then
+                    local vault = data and data:FindFirstChild("VaultStorage")
+                    local inventory = vault and vault:FindFirstChild("Inventory")
+                    if inventory then table.insert(folders, inventory) end
+                else
+                    local inventory = data and data:FindFirstChild("Inventory")
+                    if inventory then for _, item in ipairs(inventory:GetChildren()) do
+                        local inner = item:FindFirstChild("Inventory")
+                        if inner then table.insert(folders, inner) end
+                    end end
+                end
+                if #folders == 0 then return kind .. " not replicated or empty" end
+                for _, folder in ipairs(folders) do
+                    local done, err = sorter.folder(folder, kind == "Vault" and 200 or nil, remote, generation)
+                    if not done then return err end
+                end
+                return kind .. " sort requests confirmed by replicated slots"
+            end)
+            sorter.busy = false
+            if sorter.generation == generation then
+                local text = ok and message or ("Sort error: " .. tostring(message))
+                Library:Notify({Message = text, Delay = 6})
+            end
+        end)
+    end
+    local section = PlayerTab:Section({Name = "Inventory sorting", Side = "Right", Fill = true})
+    section:Label({Message = "Moves items through the game remote; stops on unconfirmed changes"})
+    section:Button({Name = "Sort inventory", Confirmation = true, Callback = function() sorter.run("Inventory") end})
+    section:Button({Name = "Sort vault", Confirmation = true, Callback = function() sorter.run("Vault") end})
+    section:Button({Name = "Cancel sorting", Callback = function() if sorter.busy then sorter.generation += 1 end end})
+end
+
+local inventorySection = PlayerTab:Section({Name = "Inventory viewer", Side = "Right", Fill = true})
+inventorySection = state.organizeSection(PlayerTab, inventorySection, {
+    {name = "Item finder", side = "Right", patterns = {"finder", "items to find", "item names"}},
+    {name = "Inventory appearance", side = "Right", patterns = {"inventory_color", "inventory_scale", "inventory_spacing", "inventory_x", "inventory_y", "inventory_drag", "inventory_group", "inventory_custom", "heading color", "attachment color", "item color"}},
+})
+inventorySection:Toggle({Name = "Show inventory viewer", Flag = "inventory_view", Callback = function(v) state.inventory = v end})
+inventorySection:Dropdown({Name = "Inventory target", Flag = "inventory_target", Content = {"Auto target", "Selected player", "Nearest corpse"}, Default = "Auto target", Callback = function(v) state.inventoryTarget = v end})
+inventorySection:Toggle({Name = "Include clothing contents", Flag = "inventory_full", Callback = function(v) state.inventoryFull = v end})
+inventorySection:Toggle({Name = "Estimate value", Flag = "inventory_value", Callback = function(v) state.inventoryValue = v end})
+-- Backtrack inventory sections classified by replicated Slot attributes.
+do
+    local filters = {selected = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, attachments = false, sort = false, grouped = false, callsigns = false, stacks = false,
+        itemColor = Color3.fromRGB(220, 220, 220), attachmentColor = Color3.fromRGB(220, 220, 220), sectionColor = Color3.fromRGB(153, 196, 39)}
+    state.inventoryFilters = filters
+    local armor = {ClothingHeadware=true, ClothingChestRig=true, ClothingGloves=true, ClothingMask=true, ClothingBackpack=true, ClothingLegArmor=true, ClothingPants=true, ClothingShirt=true}
+    local misc = {EquipmentGPS=true, EquipmentCompass=true, EquipmentLighter=true, EquipmentMap=true}
+    function filters.category(item)
+        local slot = item:GetAttribute("Slot")
+        if armor[slot] then return "Armor" end
+        if misc[slot] then return "Miscellaneous" end
+        if item:FindFirstChild("Inventory") then return "Containers" end
+        return "Hotbar"
+    end
+    function filters.includes(category)
+        return table.find(filters.selected, category) ~= nil
+    end
+    function filters.children(folder)
+        local children = folder:GetChildren()
+        if filters.sort then table.sort(children, function(a, b) return a.Name:lower() < b.Name:lower() end) end
+        return children
+    end
+    -- Only merge leaf items within the same replicated container; items with
+    -- attachments or nested inventories remain separate so details are not lost.
+    function filters.stackRows(rows)
+        if not filters.stacks then return rows end
+        local result, scopes = {}, {}
+        for _, row in ipairs(rows) do
+            if row.stackable and row.scope then
+                local scope = scopes[row.scope]
+                if not scope then scope = {}; scopes[row.scope] = scope end
+                local key = row.category .. "\0" .. row.rawName .. "\0" .. tostring(row.depth)
+                local existing = scope[key]
+                if existing then
+                    existing.stackCount += 1
+                    existing.totalAmount += row.amount
+                    existing.text = string.rep("  ", existing.depth) .. "[" .. existing.stackCount .. "x] " .. existing.displayName .. (existing.totalAmount > 1 and (" (" .. existing.totalAmount .. "x)") or "")
+                else
+                    row.stackCount, row.totalAmount = 1, row.amount
+                    scope[key] = row; table.insert(result, row)
+                end
+            else table.insert(result, row) end
+        end
+        return result
+    end
+    function filters.displayName(name, properties)
+        if filters.callsigns and properties then
+            local callSign = properties:GetAttribute("CallSign")
+            if type(callSign) == "string" and callSign ~= "" then return callSign end
+        end
+        return name
+    end
+    function filters.appendAttachments(rows, folder, depth, category, itemList)
+        if not folder or depth > 6 or #rows >= 200 then return end
+        for _, attachment in ipairs(filters.children(folder)) do
+            if #rows >= 200 then break end
+            if attachment:IsA("ObjectValue") then
+                local name = attachment.Value and attachment.Value.Name or attachment.Name
+                local ref = itemList and itemList:FindFirstChild(name)
+                local props = ref and ref:FindFirstChild("ItemProperties")
+                local title = filters.displayName(name, props)
+                table.insert(rows, {text = string.rep("  ", depth) .. "↳ " .. title, category = category, role = "attachment"})
+                filters.appendAttachments(rows, attachment:FindFirstChild("Attachments"), depth + 1, category, itemList)
+            end
+        end
+    end
+    function filters.groupRows(rows)
+        if not filters.grouped then return rows end
+        local grouped = {}
+        for _, category in ipairs({"Hotbar", "Armor", "Miscellaneous", "Containers"}) do
+            local started = false
+            for _, row in ipairs(rows) do
+                if row.category == category then
+                    if not started then table.insert(grouped, {text = category, role = "section"}); started = true end
+                    table.insert(grouped, row)
+                end
+            end
+        end
+        return grouped
+    end
+    inventorySection:MultiBox({Name = "Inventory sections", Flag = "inventory_sections", Content = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Default = {"Hotbar", "Armor", "Miscellaneous", "Containers"}, Callback = function(v) filters.selected = v end})
+    inventorySection:Toggle({Name = "Show item attachments", Flag = "inventory_attachments", Callback = function(v) filters.attachments = v end})
+    inventorySection:Toggle({Name = "Sort inventory display", Flag = "inventory_sort_display", Callback = function(v) filters.sort = v end})
+    inventorySection:Toggle({Name = "Group inventory sections", Flag = "inventory_group_sections", Callback = function(v) filters.grouped = v end})
+    inventorySection:Toggle({Name = "Stack matching inventory items", Flag = "inventory_stacks", Callback = function(v) filters.stacks = v end})
+    inventorySection:Toggle({Name = "Use item call signs", Flag = "inventory_callsigns", Callback = function(v) filters.callsigns = v end})
+    for _, spec in ipairs({{"Item name", "itemColor"}, {"Attachment", "attachmentColor"}, {"Section title", "sectionColor"}}) do
+        local key = spec[2]
+        inventorySection:Label({Message = spec[1] .. " color"}):ColorPicker({Flag = "inventory_text_" .. key, Default = filters[key], Callback = function(v) filters[key] = v end})
+    end
+end
+inventorySection:Slider({Name = "X position", Flag = "inventory_x", Min = 0, Max = 2000, Default = 200, Callback = function(v) state.inventoryX = v end})
+inventorySection:Slider({Name = "Y position", Flag = "inventory_y", Min = 0, Max = 1200, Default = 200, Callback = function(v) state.inventoryY = v end})
+inventorySection:Slider({Name = "Viewer scale", Flag = "inventory_scale", Min = 0.5, Max = 2, Decimal = 0.05, Default = 1, Callback = function(v) state.inventoryScale = v end})
+inventorySection:Slider({Name = "Item spacing", Flag = "inventory_spacing", Min = 0.5, Max = 2, Decimal = 0.1, Default = 1, Callback = function(v) state.inventorySpacing = v end})
+inventorySection:Slider({Name = "Refresh (ms)", Flag = "inventory_refresh", Min = 100, Max = 2000, Default = 500, Callback = function(v) state.inventoryDelay = v / 1000 end})
+inventorySection:Label({Message = "Only replicated inventory is visible"})
+-- Shared Gamesense-style HUD panels. Contents are scrollable and can be moved
+-- without changing the main menu; only replicated information is shown.
+local function createHudPanel(title, x, y, onMove)
+    local frame = Instance.new("Frame")
+    frame.Name, frame.Size, frame.Position = "GamesenseHUD", UDim2.fromOffset(290, 220), UDim2.fromOffset(x, y)
+    frame.BackgroundColor3, frame.BorderColor3 = Color3.fromRGB(18, 18, 18), Color3.fromRGB(5, 5, 5)
+    frame.Active, frame.Visible, frame.ZIndex, frame.Parent = true, false, 100, Library.UI.ScreenGUI
+    local inner = Instance.new("Frame")
+    inner.Size, inner.Position = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1)
+    inner.BackgroundColor3, inner.BorderColor3, inner.ZIndex, inner.Parent = Color3.fromRGB(27, 27, 27), Color3.fromRGB(55, 55, 55), 101, frame
+    local accent = Instance.new("Frame")
+    accent.Name = "PanelAccent"
+    accent.Size, accent.Position, accent.BorderSizePixel = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0
+    accent.BackgroundColor3, accent.ZIndex, accent.Parent = Library.Theme.Default.Accent, 102, inner
+    Library:AddTheme(accent, {BackgroundColor3 = "Accent"})
+    local header = Instance.new("TextButton")
+    header.Size, header.Position = UDim2.new(1, -12, 0, 24), UDim2.fromOffset(6, 4)
+    header.BackgroundTransparency, header.Text, header.TextColor3 = 1, title, Color3.fromRGB(220, 220, 220)
+    header.FontFace, header.TextSize, header.TextXAlignment, header.ZIndex, header.Parent = Library.UI.NewFont, 13, Enum.TextXAlignment.Left, 103, inner
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size, scroll.Position = UDim2.new(1, -12, 1, -36), UDim2.fromOffset(6, 30)
+    scroll.CanvasSize, scroll.AutomaticCanvasSize = UDim2.new(), Enum.AutomaticSize.Y
+    scroll.BackgroundTransparency, scroll.BorderSizePixel, scroll.ScrollBarThickness = 1, 0, 4
+    scroll.ScrollBarImageColor3, scroll.ZIndex, scroll.Parent = Color3.fromRGB(90, 90, 90), 102, inner
+    local text = Instance.new("TextLabel")
+    text.Size, text.AutomaticSize = UDim2.new(1, -8, 0, 0), Enum.AutomaticSize.Y
+    text.BackgroundTransparency, text.TextColor3, text.TextSize = 1, Color3.fromRGB(205, 205, 205), 13
+    text.FontFace, text.TextXAlignment, text.TextYAlignment = Library.UI.NewFont, Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+    text.TextWrapped, text.RichText, text.Text, text.ZIndex, text.Parent = true, false, "", 103, scroll
+    local dragging, start, origin = false, nil, nil
+    Library:Connection(header.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin = true, input.Position, frame.AbsolutePosition end
+    end, title .. " drag start")
+    Library:Connection(UserInputService.InputChanged, function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - start
+            onMove(math.max(0, math.floor(origin.X + delta.X)), math.max(0, math.floor(origin.Y + delta.Y)))
+        end
+    end, title .. " drag")
+    Library:Connection(UserInputService.InputEnded, function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end, title .. " drag end")
+    return frame, header, text, scroll
+end
+-- Backtrack's look indicator uses a horizontal dot product; this is an
+-- observation of replicated facing, not proof that someone is aiming at you.
+do
+    local look = {enabled = false, threshold = 85, x = 50, y = 200, textColor = Color3.fromRGB(255, 98, 127), outlineColor = Color3.new(0, 0, 0), last = 0}
+    state.lookIndicator = look
+    local section = PlayerTab:Section({Name = "Look indicator", Side = "Right", Fill = true})
+    look.panel, look.header, look.text = createHudPanel("Players facing you", look.x, look.y, function(x, y) look.x, look.y = x, y end)
+    look.panel.Size = UDim2.fromOffset(290, 145)
+    look.text.TextStrokeTransparency = 0
+    function look.measure(localPos, otherPos, facing)
+        local difference = localPos - otherPos
+        local distance = difference.Magnitude
+        if distance < 1 or distance > 2000 then return nil end
+        local horizontal = Vector3.new(difference.X, 0, difference.Z)
+        local direction = Vector3.new(facing.X, 0, facing.Z)
+        if horizontal.Magnitude < 0.001 or direction.Magnitude < 0.001 then return nil end
+        local percentage = math.clamp(direction.Unit:Dot(horizontal.Unit) * 100, 0, 100)
+        if percentage < look.threshold then return nil end
+        return percentage, distance * 0.333
+    end
+    function look.update()
+        look.panel.Visible = look.enabled
+        if not look.enabled then return end
+        look.panel.Position = UDim2.fromOffset(look.x, look.y)
+        look.text.TextColor3, look.text.TextStrokeColor3 = look.textColor, look.outlineColor
+        local char = Client.Character
+        local localHead = char and char:FindFirstChild("Head")
+        local rows = {}
+        if localHead and localHead:IsA("BasePart") then
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= Client then
+                    local character = player.Character
+                    local head = character and character:FindFirstChild("Head")
+                    local root = character and character:FindFirstChild("HumanoidRootPart")
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    if head and head:IsA("BasePart") and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+                        local percent, distance = look.measure(localHead.Position, head.Position, root.CFrame.LookVector)
+                        if percent then table.insert(rows, {name = player.Name, percent = percent, distance = distance}) end
+                    end
+                end
+            end
+        end
+        table.sort(rows, function(a, b) return a.percent > b.percent end)
+        local lines = {}
+        for _, row in ipairs(rows) do table.insert(lines, string.format("[%dm] %s facing you [%d%%]", math.floor(row.distance + 0.5), row.name, math.floor(row.percent + 0.5))) end
+        look.text.Text = #lines > 0 and table.concat(lines, "\n") or "No players currently facing you"
+    end
+    section:Toggle({Name = "Show look indicator", Flag = "look_indicator", Callback = function(v) look.enabled = v; look.update() end})
+    section:Slider({Name = "Facing threshold", Flag = "look_threshold", Min = 75, Max = 100, Default = 85, Ending = "%", Callback = function(v) look.threshold = v end})
+    section:Label({Message = "Text color"}):ColorPicker({Flag = "look_text_color", Default = look.textColor, Callback = function(v) look.textColor = v end})
+    section:Label({Message = "Text outline"}):ColorPicker({Flag = "look_outline_color", Default = look.outlineColor, Callback = function(v) look.outlineColor = v end})
+    section:Label({Message = "Based on replicated facing, not aim confirmation"})
+    Library:Connection(RunService.Heartbeat, function()
+        if not look.enabled or os.clock() - look.last < 0.2 then return end
+        look.last = os.clock(); look.update()
+    end, "look direction indicator")
+end
+
+local inventoryPanel, inventoryHeader, inventoryText, inventoryScroll = createHudPanel("Inventory", state.inventoryX, state.inventoryY, function(x, y) if state.inventoryDrag ~= false then state.inventoryX, state.inventoryY = x, y end end)
+-- Optional Pin.Reta appearance controls retain the Gamesense theme by default.
+do
+    local appearance = {custom = false, background = Color3.fromRGB(27, 27, 27), border = Color3.fromRGB(55, 55, 55), accent = Library.Theme.Default.Accent, glow = Library.Theme.Default.Accent, intensity = 0}
+    state.inventoryAppearance = appearance
+    local inner, accent = inventoryHeader.Parent, inventoryHeader.Parent:FindFirstChild("PanelAccent")
+    local glow = Instance.new("UIStroke")
+    glow.Color, glow.Transparency, glow.Thickness, glow.Parent = appearance.glow, 1, 1, inventoryPanel
+    function appearance.apply()
+        inner.BackgroundColor3 = appearance.custom and appearance.background or Color3.fromRGB(27, 27, 27)
+        inner.BorderColor3 = appearance.custom and appearance.border or Color3.fromRGB(55, 55, 55)
+        if accent then accent.BackgroundColor3 = appearance.custom and appearance.accent or Library.Theme.Default.Accent end
+        glow.Color = appearance.glow
+        glow.Thickness = math.max(1, appearance.intensity)
+        glow.Transparency = appearance.intensity > 0 and 0.55 or 1
+    end
+    inventorySection:Toggle({Name = "Allow inventory dragging", Flag = "inventory_drag", Default = true, Callback = function(v) state.inventoryDrag = v end})
+    inventorySection:Toggle({Name = "Custom inventory colors", Flag = "inventory_custom_colors", Callback = function(v) appearance.custom = v; appearance.apply() end})
+    for _, spec in ipairs({{"Background", "background"}, {"Border", "border"}, {"Accent", "accent"}, {"Glow", "glow"}}) do
+        local label, key = spec[1], spec[2]
+        inventorySection:Label({Message = "Inventory " .. label .. " color"}):ColorPicker({Flag = "inventory_color_" .. key, Default = appearance[key], Callback = function(v) appearance[key] = v; appearance.apply() end})
+    end
+    inventorySection:Slider({Name = "Inventory glow intensity", Flag = "inventory_glow", Min = 0, Max = 10, Decimal = 0.1, Default = 0, Callback = function(v) appearance.intensity = v; appearance.apply() end})
+end
+
+state.inventoryScaleObject = Instance.new("UIScale")
+state.inventoryScaleObject.Scale, state.inventoryScaleObject.Parent = state.inventoryScale, inventoryPanel
+local inventoryLayout = Instance.new("UIListLayout")
+inventoryLayout.SortOrder, inventoryLayout.Padding, inventoryLayout.Parent = Enum.SortOrder.LayoutOrder, UDim.new(0, 3), inventoryScroll
+local inventoryRows = {}
+local function renderInventoryRows(items, message)
+    inventoryText.Visible, inventoryText.LayoutOrder = #items == 0, 0
+    inventoryText.Text = message or ""
+    for index, item in ipairs(items) do
+        local row = inventoryRows[index]
+        if not row then
+            local frame = Instance.new("Frame")
+            frame.Size, frame.BackgroundColor3, frame.BorderColor3 = UDim2.new(1, -5, 0, 38), Color3.fromRGB(35, 35, 35), Color3.fromRGB(55, 55, 55)
+            frame.ZIndex, frame.Parent = 103, inventoryScroll
+            local icon = Instance.new("ImageLabel")
+            icon.Size, icon.Position, icon.BackgroundTransparency = UDim2.fromOffset(32, 32), UDim2.fromOffset(3, 3), 1
+            icon.ScaleType, icon.ZIndex, icon.Parent = Enum.ScaleType.Fit, 104, frame
+            local label = Instance.new("TextLabel")
+            label.Position, label.Size, label.BackgroundTransparency = UDim2.fromOffset(40, 0), UDim2.new(1, -44, 1, 0), 1
+            label.FontFace, label.TextSize, label.TextColor3 = Library.UI.NewFont, 13, Color3.fromRGB(220, 220, 220)
+            label.TextXAlignment, label.TextTruncate, label.ZIndex, label.Parent = Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 104, frame
+            row = {frame = frame, icon = icon, label = label}
+            inventoryRows[index] = row
+        end
+        row.frame.LayoutOrder, row.frame.Visible = index, true
+        row.label.Text, row.icon.Image = item.text, item.icon or ""
+        local colors = state.inventoryFilters
+        row.label.TextColor3 = item.role == "section" and colors.sectionColor or (item.role == "attachment" and colors.attachmentColor or colors.itemColor)
+    end
+    for index = #items + 1, #inventoryRows do inventoryRows[index].frame.Visible = false end
+end
+
+-- Pin.Reta targets the current aim target, falling back to the closest
+-- on-screen player. Explicit player/corpse selection stays available.
+local function nearestInventoryCharacter(camera, wantCorpse)
+    local best, distance = nil, math.huge
+    local function consider(character)
+        local head = character and character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then return end
+        local point, visible = camera:WorldToViewportPoint(head.Position)
+        if not visible or point.Z <= 0 then return end
+        local d = (Vector2.new(point.X, point.Y) - camera.ViewportSize / 2).Magnitude
+        if d < distance then best, distance = character, d end
+    end
+    if wantCorpse then
+        local dropped = Workspace:FindFirstChild("DroppedItems")
+        if dropped then for _, corpse in ipairs(dropped:GetChildren()) do
+            if corpse:FindFirstChildOfClass("Humanoid") then consider(corpse) end
+        end end
+    else
+        for _, player in ipairs(Players:GetPlayers()) do if player ~= Client then consider(player.Character) end end
+    end
+    return best
+end
+local lastInventoryUpdate = 0
+Library:Connection(RunService.Heartbeat, function()
+    inventoryPanel.Visible = state.inventory
+    if not state.inventory or os.clock() - lastInventoryUpdate < (state.performance and state.performance.interval("inventory", state.inventoryDelay) or state.inventoryDelay) then return end
+    lastInventoryUpdate = os.clock()
+    inventoryPanel.Position = UDim2.fromOffset(state.inventoryX, state.inventoryY)
+    state.inventoryScaleObject.Scale = state.inventoryScale
+    inventoryLayout.Padding = UDim.new(0, 3 * state.inventorySpacing)
+    local camera = Workspace.CurrentCamera
+    if not camera then inventoryHeader.Text = "Inventory"; renderInventoryRows({}, "Waiting for camera"); return end
+    local character, player
+    if state.inventoryTarget == "Selected player" then
+        player = Players:FindFirstChild(playerList:Get() or "")
+        character = player and player.Character
+    elseif state.inventoryTarget == "Nearest corpse" then
+        character = nearestInventoryCharacter(camera, true)
+    else
+        local target = targeting.currentTarget
+        character = target and target.Parent
+        player = character and Players:GetPlayerFromCharacter(character)
+        if not player then character = nearestInventoryCharacter(camera, false); player = character and Players:GetPlayerFromCharacter(character) end
+    end
+    if not character and not player then
+        inventoryHeader.Text = "Inventory"
+        renderInventoryRows({}, state.inventoryTarget == "Selected player" and "Select a player in the Players list." or "No target in view.")
+        return
+    end
+    local replicatedPlayers = ReplicatedStorage:FindFirstChild("Players")
+    local data = player and replicatedPlayers and replicatedPlayers:FindFirstChild(player.Name)
+    local replicated = data and data:FindFirstChild("Inventory")
+    local live = character and character:FindFirstChild("Inventory")
+    local inventory = (live and #live:GetChildren() > 0 and live) or replicated or live
+    local itemList = ReplicatedStorage:FindFirstChild("ItemsList")
+    local items, value = {}, 0
+    local function collect(item, depth, showItem, category)
+        local name = item.Name
+        local ref = itemList and itemList:FindFirstChild(name)
+        if not ref and item:IsA("ObjectValue") and item.Value then
+            local alternative = item.Value.Name
+            local match = itemList and itemList:FindFirstChild(alternative)
+            if match then name, ref = alternative, match end
+        end
+        local amount = tonumber(item:GetAttribute("Amount")) or 1
+        local properties = ref and ref:FindFirstChild("ItemProperties")
+        local iconObject = properties and properties:FindFirstChild("ItemIcon")
+        local icon
+        if iconObject then pcall(function()
+            if iconObject:IsA("ImageLabel") or iconObject:IsA("ImageButton") then icon = iconObject.Image
+            elseif iconObject:IsA("StringValue") then icon = iconObject.Value end
+        end) end
+        local filter = state.inventoryFilters
+        local title = filter.displayName(name, properties)
+        local nested, attachments = item:FindFirstChild("Inventory"), item:FindFirstChild("Attachments")
+        if showItem and #items < 200 then
+            table.insert(items, {text = string.rep("  ", depth) .. title .. (amount > 1 and (" x" .. tostring(amount)) or ""), icon = icon, category = category, role = "item", rawName = name, displayName = title, depth = depth, amount = amount, scope = item.Parent, stackable = not nested and not attachments})
+        end
+        if showItem and filter.attachments then filter.appendAttachments(items, attachments, depth + 1, category, itemList) end
+        if state.inventoryValue then
+            local price = properties and tonumber(properties:GetAttribute("Price")) or 0
+            local kind = properties and properties:GetAttribute("ItemType")
+            if name == "Rubles" then value += amount
+            elseif kind == "Ammo" then value += price * amount * 0.7
+            elseif kind == "Extra" or kind == "Barter" then value += price * 0.4
+            elseif kind == "Clothing" then value += price * 0.35
+            elseif kind == "Medical" then value += price * 0.75
+            else value += price end
+        end
+        if state.inventoryFull and depth < 4 then
+            if nested then for _, child in ipairs(state.inventoryFilters.children(nested)) do collect(child, showItem and depth + 1 or depth, state.inventoryFilters.includes("Containers"), "Containers") end end
+        end
+    end
+    if inventory then
+        for _, item in ipairs(state.inventoryFilters.children(inventory)) do
+            local category = state.inventoryFilters.category(item)
+            collect(item, 0, state.inventoryFilters.includes(category), category)
+        end
+    elseif character then
+        for _, item in ipairs(state.inventoryFilters.children(character)) do if item:IsA("Tool") then collect(item, 0, state.inventoryFilters.includes("Hotbar"), "Hotbar") end end
+    end
+    local title = player and player.Name or character.Name .. " corpse"
+    if state.inventoryValue then title ..= " | est. " .. math.floor(value) end
+    inventoryHeader.Text = "Inventory | " .. title
+    renderInventoryRows(state.inventoryFilters.groupRows(state.inventoryFilters.stackRows(items)), inventory and "Inventory empty or sections hidden" or "Inventory not replicated")
+end, "inventory viewer")
+
+-- Search only data the game already replicates. Multiple comma-separated item
+-- names are supported; this is not an authoritative server inventory query.
+local finder = {enabled = false, query = "", selected = {}, x = 20, y = 60, delay = 1, last = 0}
+local finderPanel, finderHeader, finderText = createHudPanel("Item finder", finder.x, finder.y, function(x, y) finder.x, finder.y = x, y end)
+-- Walk item containers and attachments only, rather than matching arbitrary
+-- metadata descendants. A bounded traversal avoids stalls in large inventories.
+function finder.matches(inventory, queries, selected)
+    local matches, seen, visited = {}, {}, 0
+    local function walk(folder, depth)
+        if not folder or depth > 8 or visited >= 1000 then return end
+        for _, item in ipairs(folder:GetChildren()) do
+            visited += 1
+            if visited > 1000 then break end
+            local name = item.Name
+            if item:IsA("ObjectValue") and item.Value then name = item.Value.Name end
+            local lowered = name:lower()
+            local matched = selected[lowered] == true
+            if not matched then for _, term in ipairs(queries) do if lowered:find(term, 1, true) then matched = true; break end end end
+            if matched and not seen[lowered] then seen[lowered] = true; table.insert(matches, name) end
+            walk(item:FindFirstChild("Inventory"), depth + 1)
+            walk(item:FindFirstChild("Attachments"), depth + 1)
+        end
+    end
+    walk(inventory, 0)
+    table.sort(matches)
+    return matches
+end
+-- Pin.Reta/Tomboy expose finder glow and allow hiding an empty panel.
+do
+    local effect = {enabled = false, size = 5, color = Color3.fromRGB(120, 110, 180)}
+    local stroke = Instance.new("UIStroke")
+    stroke.Color, stroke.Transparency, stroke.Thickness, stroke.Parent = effect.color, 1, effect.size, finderPanel
+    function effect.update()
+        stroke.Transparency, stroke.Thickness, stroke.Color = effect.enabled and 0.45 or 1, effect.size, effect.color
+    end
+    inventorySection:Toggle({Name = "Finder panel glow", Flag = "finder_glow", Callback = function(v) effect.enabled = v; effect.update() end})
+    inventorySection:Slider({Name = "Finder glow size", Flag = "finder_glow_size", Min = 1, Max = 15, Default = 5, Callback = function(v) effect.size = v; effect.update() end})
+    inventorySection:Label({Message = "Finder glow color"}):ColorPicker({Flag = "finder_glow_color", Default = effect.color, Callback = function(v) effect.color = v; effect.update() end})
+    inventorySection:Toggle({Name = "Hide finder without matches", Flag = "finder_hide_empty", Callback = function(v) finder.hideEmpty = v; finder.last = 0 end})
+    inventorySection:Slider({Name = "Finder scan interval", Flag = "finder_interval", Min = 0.25, Max = 5, Decimal = 0.25, Default = 1, Callback = function(v) finder.delay = v end})
+end
+inventorySection:Toggle({Name = "Replicated item finder", Flag = "finder_enabled", Callback = function(v) finder.enabled = v; finderPanel.Visible = v end})
+inventorySection:TextBox({Name = "Item names (comma-separated)", Flag = "finder_query", Default = "", Callback = function(v) finder.query = v end})
+-- Populate incrementally from the game's own item definitions to avoid a
+-- large synchronous UI construction spike. Text search remains available.
+do
+    local activeLibrary = Library
+    local picker = inventorySection:MultiBox({Name = "Items to find", Flag = "finder_items", Content = {}, Default = {}, Dynamic = true, Callback = function(v) finder.selected = v end})
+    local loading = false
+    local function refresh()
+        if loading then return end
+        loading = true
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local list = ReplicatedStorage:FindFirstChild("ItemsList")
+                if not list then warn("[Overtonight] ItemsList not replicated yet; refresh items later"); return end
+                local entries = list:GetChildren()
+                table.sort(entries, function(a, b) return a.Name:lower() < b.Name:lower() end)
+                for index, item in ipairs(entries) do
+                    if getgenv().Library ~= activeLibrary or not activeLibrary.UI.ScreenGUI or not activeLibrary.UI.ScreenGUI.Parent then return end
+                    local props = item:FindFirstChild("ItemProperties")
+                    if item.Name ~= "Lighter" and (not props or props:GetAttribute("ItemType") ~= "Melee") then picker:AddValue(item.Name) end
+                    if index % 20 == 0 then task.wait() end
+                end
+            end)
+            loading = false
+            if not ok then warn("[Overtonight] Item list: " .. tostring(err)) end
+        end)
+    end
+    inventorySection:Button({Name = "Refresh finder item list", Callback = refresh})
+    refresh()
+end
+inventorySection:Slider({Name = "Finder X", Flag = "finder_x", Min = 0, Max = 3000, Default = 20, Callback = function(v) finder.x = v end})
+inventorySection:Slider({Name = "Finder Y", Flag = "finder_y", Min = 0, Max = 2000, Default = 60, Callback = function(v) finder.y = v end})
+Library:Connection(RunService.Heartbeat, function()
+    if not finder.enabled or not finderText or os.clock() - finder.last < (state.performance and state.performance.interval("finder", finder.delay) or finder.delay) then return end
+    finder.last = os.clock()
+    local queries = {}
+    for term in finder.query:lower():gmatch("[^,]+") do
+        term = term:match("^%s*(.-)%s*$")
+        if term ~= "" then table.insert(queries, term) end
+    end
+    local selected = {}
+    for _, name in ipairs(finder.selected) do selected[name:lower()] = true end
+    local rows = {}
+    local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
+    if dataPlayers and (#queries > 0 or next(selected)) then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= Client then
+                local data = dataPlayers:FindFirstChild(player.Name)
+                local inv = data and data:FindFirstChild("Inventory")
+                local matches = finder.matches(inv, queries, selected)
+                if #matches > 0 then table.insert(rows, player.Name .. ": " .. table.concat(matches, ", ")) end
+                if #rows >= 30 then break end
+            end
+        end
+    end
+    table.sort(rows)
+    finderHeader.Text = "Item finder | replicated only"
+    finderText.Text = #queries == 0 and not next(selected) and "Select items or enter item names" or (#rows == 0 and "No matches" or table.concat(rows, "\n"))
+    finderPanel.Position, finderPanel.Visible = UDim2.fromOffset(finder.x, finder.y), not finder.hideEmpty or #rows > 0
+end, "replicated inventory finder")
+
+local style = Settings:Section({Name = "Style", Fill = true})
+style:Toggle({Name = "Animated menu", Flag = "ui_v2_animated", Callback = function(v) Library.NewUI.Animated = v end})
+style:Toggle({Name = "Menu glow", Flag = "ui_v2_glow", Callback = function(v) Library.NewUI.GlowOn = v end})
+style:Toggle({Name = "Compact menu", Flag = "ui_v2_compact", Callback = function(v) Library.NewUI:SetCompact(v) end})
+style:Slider({Name = "Menu scale", Flag = "ui_v2_scale", Min = 70, Max = 130, Default = 100, Ending = "%", Callback = function(v) Library.NewUI._uiScale.Scale = v / 100 end})
+-- Backtrack-style optional menu-only blur and tween customization.
+do
+    local appearance = {blurEnabled = false, blurSize = 20, blur = nil}
+    state.menuAppearance = appearance
+    function appearance.update()
+        if appearance.blurEnabled and not Library.UI.Faded then
+            if not appearance.blur then
+                local ok, effect = pcall(Instance.new, "BlurEffect")
+                if not ok then return end
+                effect.Name, effect.Size, effect.Parent = "OvertonightMenuBlur", appearance.blurSize, Lighting
+                appearance.blur = effect
+            end
+            appearance.blur.Size = appearance.blurSize
+            appearance.blur.Enabled = true
+        elseif appearance.blur then appearance.blur.Enabled = false end
+    end
+    function appearance.clear()
+        if appearance.blur then pcall(function() appearance.blur:Destroy() end); appearance.blur = nil end
+        Library.UI.TweenStyle, Library.UI.TweenDirection = nil, nil
+    end
+    style:Toggle({Name = "Blur while menu open", Flag = "menu_blur", Callback = function(v) appearance.blurEnabled = v; appearance.update() end})
+    style:Slider({Name = "Menu blur size", Flag = "menu_blur_size", Min = 0, Max = 56, Default = 20, Callback = function(v) appearance.blurSize = v; appearance.update() end})
+    style:Dropdown({Name = "Menu tween style", Flag = "menu_tween_style", Content = {"Original", "Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Original", Callback = function(v) Library.UI.TweenStyle = v ~= "Original" and Enum.EasingStyle[v] or nil end})
+    style:Dropdown({Name = "Menu tween direction", Flag = "menu_tween_direction", Content = {"Original", "In", "Out", "InOut"}, Default = "Original", Callback = function(v) Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil end})
+    Library:Connection(RunService.RenderStepped, appearance.update, "menu blur")
+end
+style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})
+style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
+style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
+style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
+style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Callback = function(v) state.watermarkText = v end})
+style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
+-- Source-inspired explicit server utilities: actions are button-driven only.
+;(function()
+    state.serverUtilities = {confirmUntil = 0}
+    function state.serverUtilities.notify(message, flashing)
+        pcall(function() Library:Notify({Message = message, Delay = 5, Flashing = flashing or false}) end)
+    end
+    function state.serverUtilities.copy(value, label)
+        if type(setclipboard) ~= "function" then state.serverUtilities.notify("Clipboard unavailable in this executor", true); return false end
+        local ok = pcall(setclipboard, value)
+        state.serverUtilities.notify(ok and (label .. " copied") or ("Could not copy " .. label), not ok)
+        return ok
+    end
+    function state.serverUtilities.joinScript()
+        return "game:GetService(\"TeleportService\"):TeleportToPlaceInstance(" .. tostring(game.PlaceId) .. ", " .. string.format("%q", game.JobId) .. ", game:GetService(\"Players\").LocalPlayer)"
+    end
+    function state.serverUtilities.rejoin()
+        if game.JobId == "" then state.serverUtilities.notify("This server has no joinable JobId", true); return end
+        local now = os.clock()
+        if now >= state.serverUtilities.confirmUntil then
+            state.serverUtilities.confirmUntil = now + 5
+            state.serverUtilities.notify("Press Rejoin again within 5 seconds to confirm")
+            return
+        end
+        state.serverUtilities.confirmUntil = 0
+        local ok, err = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Client) end)
+        if not ok then state.serverUtilities.notify("Rejoin request failed: " .. tostring(err), true) end
+    end
+    style:Button({Name = "Copy JobId", Callback = function() state.serverUtilities.copy(game.JobId, "JobId") end})
+    style:Button({Name = "Copy PlaceId", Callback = function() state.serverUtilities.copy(tostring(game.PlaceId), "PlaceId") end})
+    style:Button({Name = "Copy join script", Callback = function() state.serverUtilities.copy(state.serverUtilities.joinScript(), "Join script") end})
+    style:Button({Name = "Test notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog") end})
+    style:Button({Name = "Test flashing notification", Callback = function() state.serverUtilities.notify("The quick brown fox jumps over the lazy dog", true) end})
+    style:Button({Name = "Rejoin server (confirm twice)", Callback = state.serverUtilities.rejoin})
+end)()
+style:Button({Name = "Unload", Callback = function() Library:Unload() end})
+
+-- Backtrack provides configurable binds for individual features. Keep these
+-- opt-in and drive the existing toggle callbacks rather than bypassing them.
+;(function()
+    local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
+    section = state.organizeSection(Settings, section, {
+        {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
+        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_fly", "feature_key_mode_fly", "feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
+    })
+    local binds = {entries = {}, held = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
+    state.featureHotkeys = binds
+    local choices = {"None", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
+    local actions = {
+        {"Camera aim", "aim_enabled"}, {"Silent aim", "silent_aim"}, {"Auto shoot", "auto_shoot"}, {"Triggerbot", "triggerbot"},
+        {"Manipulation", "aim_manipulation"}, {"Anti-aim", "aa_enabled"}, {"Fake lag", "fake_lag"},
+        {"Position spoofer", "transform_position"}, {"Rotation spoofer", "transform_rotation"}, {"Speed", "move_speed"},
+        {"Fly", "fly"}, {"Third person", "third_person"}, {"Free camera", "freecam"}, {"Player ESP", "esp"},
+        {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
+        {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
+        {"Wallbang", "aim_wallbang"}, {"Target NPCs", "aim_npcs"}, {"Target vehicles", "aim_vehicles"}, {"Target friendlies", "aim_target_friendlies"},
+        {"Visibility check", "aim_visibility"}, {"Dead check", "aim_dead_check"}, {"FOV check", "aim_use_fov"}, {"Target line", "target_line"},
+        {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
+        {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
+        {"Bunnyhop", "bunnyhop"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
+    }
+    function binds.release(key)
+        local held = binds.held[key]
+        if not held then return end
+        binds.held[key] = nil
+        local flag = Library.Flags[held.flag]
+        if held.changed and flag and flag.Get and flag.Set then
+            pcall(function() if flag:Get() == true then flag:Set(false) end end)
+        end
+    end
+    function binds.releaseAll()
+        local keys = {}; for key in pairs(binds.held) do table.insert(keys, key) end
+        for _, key in ipairs(keys) do binds.release(key) end
+    end
+    function binds.begin(input, processed)
+        if processed or input.UserInputType ~= Enum.UserInputType.Keyboard or not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        local key = input.KeyCode
+        if key == Library.UI.CloseBind or binds.held[key] then return end
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" and Enum.KeyCode[entry.key] == key then
+                local flag = Library.Flags[entry.flag]
+                if not flag or not flag.Get or not flag.Set then return end
+                local ok, current = pcall(function() return flag:Get() end)
+                if not ok or type(current) ~= "boolean" then return end
+                if entry.mode == "Hold" then
+                    binds.held[key] = {flag = entry.flag, changed = not current}
+                    if not current then pcall(function() flag:Set(true) end) end
+                else pcall(function() flag:Set(not current) end) end
+                return -- deterministic first match if a key is assigned twice
+            end
+        end
+    end
+    for _, spec in ipairs(actions) do
+        local entry = {label = spec[1], flag = spec[2], key = "None", mode = "Toggle"}
+        table.insert(binds.entries, entry)
+        section:Dropdown({Name = spec[1] .. " key", Flag = "feature_key_" .. entry.flag, Content = choices, Default = "None", Callback = function(v) binds.releaseAll(); entry.key = v end})
+        section:Dropdown({Name = spec[1] .. " key mode", Flag = "feature_key_mode_" .. entry.flag, Content = {"Toggle", "Hold"}, Default = "Toggle", Callback = function(v) binds.releaseAll(); entry.mode = v end})
+    end
+    -- Pin.Reta's keybind list, restyled using the shared draggable HUD.
+    local panel, header, text = createHudPanel("Feature hotkeys", binds.x, binds.y, function(x, y) binds.x, binds.y = x, y end)
+    binds.panel = panel
+    function binds.panelText()
+        local lines = {}
+        for _, entry in ipairs(binds.entries) do
+            if entry.key ~= "None" then
+                local flag, active = Library.Flags[entry.flag], false
+                if flag and flag.Get then local ok, value = pcall(function() return flag:Get() end); active = ok and value == true end
+                if not binds.activeOnly or active then
+                    table.insert(lines, string.format("[%s] %s (%s) — %s", entry.key, entry.label, entry.mode, active and "on" or "off"))
+                end
+            end
+        end
+        return lines
+    end
+    function binds.updatePanel(now)
+        if not binds.showPanel then panel.Visible = false; return end
+        if now - binds.lastUpdate < 0.2 then return end
+        binds.lastUpdate = now
+        local lines = binds.panelText()
+        panel.Position, panel.Visible = UDim2.fromOffset(binds.x, binds.y), not binds.hideEmpty or #lines > 0
+        header.Text = "Feature hotkeys"
+        text.Text = #lines > 0 and table.concat(lines, "\n") or "No matching hotkeys"
+    end
+    section:Toggle({Name = "Show feature hotkey HUD", Flag = "feature_hotkeys_hud", Callback = function(v) binds.showPanel = v; binds.lastUpdate = 0; if not v then panel.Visible = false end end})
+    section:Toggle({Name = "Only show active hotkeys", Flag = "feature_hotkeys_active_only", Callback = function(v) binds.activeOnly = v; binds.lastUpdate = 0 end})
+    section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
+    section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
+    Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
+    Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
+    Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")
+    Library:Connection(RunService.Heartbeat, function()
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then binds.releaseAll() end
+        binds.updatePanel(os.clock())
+    end, "feature hotkey menu release and HUD")
+end)()
+
+;(function()
+local config = Configs:Section({Name = "Configurations", Fill = true})
+config:TextBox({Name = "New config name", Flag = "config_name", Default = "default"})
+local selectedConfig
+local configList = config:Dropdown({Name = "Saved configs", Flag = "config_selection", Content = {}, Default = "Select config", Callback = function(v) selectedConfig = v end})
+local function validConfigName(name)
+    if type(name) ~= "string" or not name:match("^[%w_%-]+$") or #name > 40 then
+        error("Config name must contain only letters, numbers, underscores or hyphens")
+    end
+    return name
+end
+local function pathForConfig(name) return "gamesense/Configs/" .. validConfigName(name) .. ".cfg" end
+local function refreshConfigs(selectName)
+    if type(listfiles) ~= "function" then error("Executor does not support listfiles") end
+    local names, seen = {}, {}
+    for _, path in ipairs(listfiles("gamesense/Configs")) do
+        local name = path:gsub("\\", "/"):match("([^/]+)%.cfg$")
+        if name and #name <= 40 and name:match("^[%w_%-]+$") and not seen[name] then
+            seen[name] = true; table.insert(names, name)
+        end
+    end
+    table.sort(names, function(a,b) return a:lower() < b:lower() end)
+    selectedConfig = nil
+    configList:SetValues(names)
+    if selectName and seen[selectName] then configList:Set(selectName) end
+end
+local function runConfig(action)
+    local ok, err = pcall(action)
+    if not ok then warn("[gamesense] config: " .. tostring(err)); Library:Notify({Message = "Config error: " .. tostring(err), Delay = 6}) end
+end
+config:Button({Name = "Refresh saved configs", Callback = function() runConfig(function() refreshConfigs(selectedConfig) end) end})
+config:Button({Name = "Save as name above", Callback = function() runConfig(function()
+    local name = validConfigName(Library.Flags.config_name:Get())
+    writefile(pathForConfig(name), Library:GetConfig())
+    refreshConfigs(name)
+end) end})
+config:Button({Name = "Load selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local name = selectedConfig
+    Library:LoadConfig(readfile(pathForConfig(name)))
+    configList:Set(name)
+    selectedConfig = name
+end) end})
+config:Button({Name = "Delete selected config", Callback = function() runConfig(function()
+    if not selectedConfig then error("Select a saved config first") end
+    local path = pathForConfig(selectedConfig)
+    if isfile(path) then delfile(path) end
+    refreshConfigs()
+end) end})
+runConfig(function() refreshConfigs() end)
+
+end)()
+
+-- Save and restore properties touched by Project Delta visual options.
+local viewmodelJoints = setmetatable({}, {__mode = "k"})
+local hiddenScreenEffects = setmetatable({}, {__mode = "k"})
+local function restoreVisualProperties()
+    for joint, original in pairs(viewmodelJoints) do
+        if joint.Parent then joint.C0 = original end
+        viewmodelJoints[joint] = nil
+    end
+    for effect, original in pairs(hiddenScreenEffects) do
+        if effect.Parent then effect.Visible = original end
+        hiddenScreenEffects[effect] = nil
+    end
+end
+Library:Init()
+do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
+local originalUnload = Library.Unload
+Library.Unload = function(self)
+    local intro = getgenv().__OvertonightIntro
+    if intro then intro.destroy() end
+    if state.featureHotkeys then state.featureHotkeys.releaseAll() end
+    state.aaEnabled, state.fakeLag = false, false
+    state.transformSpoof.position, state.transformSpoof.rotation = false, false
+    if state.menuAppearance then state.menuAppearance.clear() end
+    if state.performance then state.performance.enabled = false; state.performance.restoreCap(true) end
+    if state.aspectRatio then state.aspectRatio.enabled = false; state.aspectRatio.restore() end
+    stopDesync()
+    restoreResolvedRoots()
+    clearFakeLagGhosts()
+    stopTpKill()
+    tpBar:Destroy()
+    releaseTrigger()
+    if targeting.autoShoot then targeting.autoShoot.enabled = false; targeting.autoShoot.reset() end
+    if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.aimOriginMode = nil; bulletHook.onBullet = nil end
+    if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
+    manipulation.enabled, manipulation.origin = false, nil
+    if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
+    tracer.enabled = false; clearTracers()
+    if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
+    cleanupGunFrameworks()
+    if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end
+    if state.packetAuto then state.packetAuto.setEnabled(false) end
+    if state.streamRequests then state.streamRequests.setEnabled(false) end
+    instantEquip = false; restoreEquipTracks()
+    if state.rapidKnife then state.rapidKnife.clear() end
+    if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
+    springState.recoil, springState.bob = false, false
+    cleanupSprings()
+    if state.weaponSpring then state.weaponSpring.sway, state.weaponSpring.lean = false, false; state.weaponSpring.clear() end
+    clearWaterPlatform()
+    if state.hitSoundStyles then state.hitSoundStyles.clearPreview() end
+    restoreHitSounds()
+    restoreAudio()
+    cleanupSkins()
+    if hitLogHook then hitLogHook.enabled = false; hitLogHook.onProjectile = nil end
+    clearFeedback()
+    for _, line in ipairs(markerLines) do pcall(function() line:Remove() end) end
+    for _, line in ipairs(markerOutline) do pcall(function() line:Remove() end) end
+    restoreWalkSpeed()
+    restoreVisualProperties()
+    if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
+    if state.selfChams then state.selfChams.enabled = false; state.selfChams.clear() end
+    if state.pitchVisual then state.pitchVisual.restore() end
+    restoreWorldSettings()
+    if state.extraLighting then state.extraLighting.clear() end
+    if state.terrainPalette then state.terrainPalette.clear() end
+    restoreVmParts()
+    if state.viewmodelHighlight then state.viewmodelHighlight.clear() end
+    restoreMuzzle()
+    restoreMuzzleTint()
+    if state.uiRemovals then state.uiRemovals.clear() end
+    if state.whiz then state.whiz.clear() end
+    if state.traders then state.traders.clearReveal(); state.traders.restore(state.traders.moved) end
+    if state.inventorySorter then state.inventorySorter.generation += 1; state.inventorySorter.busy = false end
+    if state.landmineUtility then state.landmineUtility.generation += 1 end
+    if state.uazUtility then state.uazUtility.generation += 1 end
+    stopFreecam()
+    restoreThirdPerson()
+    restoreUnderground()
+    if state.peek then state.peek.stop() end
+    if state.extraMovement then state.extraMovement.clear() end
+    if state.waterPhysics then state.waterPhysics.restore() end
+    if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
+    if state.pitchHook then state.pitchHook.enabled, state.pitchHook.remote = false, nil end
+    if state.customAnimation then state.customAnimation.enabled = false; state.customAnimation.clear() end
+    if state.multiUse then state.multiUse.enabled = false; state.multiUse.generation += 1; state.multiUse.client, state.multiUse.storage = nil, nil end
+    if freecamDistance then pcall(function() freecamDistance:Remove() end) end
+    if state.botEsp then state.botEsp.clear() end
+    for player in pairs(overlay) do removePlayer(player) end
+    for model, object in pairs(worldOverlay) do pcall(function() object:Remove() end); worldOverlay[model] = nil end
+    if state.worldEsp then for model in pairs(state.worldEsp.icons) do state.worldEsp.clearIcon(model) end end
+    inventoryPanel:Destroy()
+    finderPanel:Destroy()
+    if state.lookIndicator then state.lookIndicator.panel:Destroy() end
+    if targetCircle then pcall(function() targetCircle:Remove() end) end
+    if targeting.fovStyle then targeting.fovStyle.clear() end
+    if targetLine then pcall(function() targetLine:Remove() end) end
+    if targeting.lineStyle then targeting.lineStyle.clear() end
+    if statusBg then pcall(function() statusBg:Remove(); statusFill:Remove() end) end
+    if targeting.textStatus then targeting.textStatus.clear() end
+    for _, circle in ipairs(fovGlow) do pcall(function() circle:Remove() end) end
+    targetInfo:Destroy()
+    for _, object in pairs(crosshair) do pcall(function() object:Remove() end) end
+    for _, object in pairs(outlineLines) do pcall(function() object:Remove() end) end
+    if state.crosshairGradient then state.crosshairGradient.clear() end
+    local camera = Workspace.CurrentCamera
+    if camera and initialFov then camera.FieldOfView = initialFov end
+    if self.NewUI then self.NewUI:Destroy(); self.NewUI = nil end
+    return originalUnload(self)
+end
+Library:Connection(UserInputService.InputBegan, function(input, processed)
+    if processed or UserInputService:GetFocusedTextBox() then return end
+    if input.KeyCode == state.zoomKey then
+        Library.Flags.zoom:Set(not state.zoom)
+    end
+end, "zoom hotkey")
+state.visualTimers = {lastUpdate = 0, lastWatermark = 0, lastWorld = 0, crosshairAngle = 0}
+Library:Connection(RunService.RenderStepped, function(dt)
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    if state.zoom or state.fovEnabled then camera.FieldOfView = state.zoom and state.zoomSize or state.fov end
+    local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid and state.speedEnabled then
+        if originalWalkSpeeds[humanoid] == nil then originalWalkSpeeds[humanoid] = humanoid.WalkSpeed end
+        humanoid.WalkSpeed = state.walkSpeed
+    end
+    local playerGui = Client:FindFirstChildOfClass("PlayerGui")
+    local noInsetGui = playerGui and playerGui:FindFirstChild("NoInsetGui")
+    local mainFrame = noInsetGui and noInsetGui:FindFirstChild("MainFrame")
+    local screenEffects = mainFrame and mainFrame:FindFirstChild("ScreenEffects")
+    if state.screenEffects and screenEffects and screenEffects:IsA("GuiObject") then
+        if hiddenScreenEffects[screenEffects] == nil then hiddenScreenEffects[screenEffects] = screenEffects.Visible end
+        screenEffects.Visible = false
+    else
+        for effect, original in pairs(hiddenScreenEffects) do
+            if effect.Parent then effect.Visible = original end
+            hiddenScreenEffects[effect] = nil
+        end
+    end
+    local viewmodel = camera:FindFirstChild("ViewModel")
+    local vmRoot = viewmodel and viewmodel:FindFirstChild("HumanoidRootPart")
+    if state.viewmodelEnabled and vmRoot then
+        for _, name in ipairs({"LeftUpperArm", "RightUpperArm", "ItemRoot", "Motor6D"}) do
+            local joint = vmRoot:FindFirstChild(name)
+            if joint and joint:IsA("Motor6D") then
+                if not viewmodelJoints[joint] then viewmodelJoints[joint] = joint.C0 end
+                joint.C0 = viewmodelJoints[joint] + Vector3.new(state.viewmodelX, state.viewmodelY, state.viewmodelZ)
+            end
+        end
+    else
+        for joint, original in pairs(viewmodelJoints) do
+            if joint.Parent then joint.C0 = original end
+            viewmodelJoints[joint] = nil
+        end
+    end
+end, "camera and viewmodel visuals")
+Library:Connection(RunService.RenderStepped, function(dt)
+    local camera = Workspace.CurrentCamera
+    if not camera then
+        if state.crosshairGradient then state.crosshairGradient.hide() end
+        for _, object in pairs(crosshair) do object.Visible = false end
+        for _, object in pairs(outlineLines) do object.Visible = false end
+        return
+    end
+    if drawingSupported and not state.crosshair then
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        if state.crosshairDrawActive then
+            if state.crosshairGradient then state.crosshairGradient.hide() end
+            for _, object in pairs(crosshair) do object.Visible = false end
+            for _, object in pairs(outlineLines) do object.Visible = false end
+            state.crosshairDrawActive = false
+        end
+        return
+    end
+    local center = camera.ViewportSize / 2
+    if drawingSupported then
+        state.crosshairDrawActive = true
+        if state.crosshair then center = state.crosshairCenter(camera) end
+        local r = state.radius * (state.crosshairPulse and (0.85 + 0.15 * math.sin(os.clock() * 3)) or 1)
+        local g = state.crosshairDivideGap and r / math.max(state.gap, 1) or state.gap
+        local phase = (math.sin(os.clock() * (state.crosshairAnimationSpeed or 1)) + 1) / 2
+        if state.crosshairAnimateLength then r = r + ((state.crosshairLengthValue or 19) - r) * phase end
+        if state.crosshairAnimateGap then g = g + ((state.crosshairGapValue or 36) - g) * phase end
+        local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        local angle = state.visualTimers.crosshairAngle + math.rad(state.crosshairRotation or 0)
+        local sine, cosine = math.sin(angle), math.cos(angle)
+        local directions = {Vector2.new(sine, -cosine), Vector2.new(-sine, cosine), Vector2.new(-cosine, -sine), Vector2.new(cosine, sine)}
+        local inner, outer = g, g + r
+        if state.crosshairGeometry == "Pin.Reta" then
+            inner, outer = state.pinCrosshairDistances(state.radius, state.gap, state.visualTimers.crosshairAngle, state.crosshairDivideGap, state.crosshairPulse)
+        end
+        for i, direction in ipairs(directions) do
+            local line = crosshair[i]
+            line.Visible = state.crosshair and not state.crosshairGradient.enabled
+            line.From = center + direction * inner
+            line.To = center + direction * outer
+            line.Color, line.Thickness = crosshairColor, state.thickness
+            state.crosshairGradient.update(i, line.From, line.To, state.thickness, state.crosshair and state.crosshairGradient.enabled)
+            local outline = outlineLines[i]
+            outline.Visible = state.crosshair and state.crosshairOutline
+            outline.Color, outline.Transparency = state.crosshairGradient.outline, state.crosshairGradient.outlineOpacity
+            outline.From, outline.To, outline.Thickness = line.From, line.To, state.thickness + 2
+        end
+        crosshair.dot.Visible = state.crosshair and state.dot
+        crosshair.dot.Position, crosshair.dot.Color = center, crosshairColor
+        crosshair.label.Visible = state.crosshair and state.crosshairText
+        crosshair.label.Position = center + Vector2.new(0, state.crosshairTextOffset + g + r)
+        crosshair.label.Text, crosshair.label.Color, crosshair.label.Font = state.crosshairTextValue, state.crosshairTextSeparate and state.crosshairLabelColor or crosshairColor, state.crosshairFont or 2
+        crosshair.logo.Visible = not not (state.crosshair and state.crosshairLogo)
+        crosshair.logo.Position = center + Vector2.new(0, g + r + 5)
+        crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
+        crosshair.logo.Transparency = math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
+    end
+end, "crosshair drawing")
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera or not drawingSupported then
+        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end
+        return
+    end
+    local now = os.clock()
+    if now - state.visualTimers.lastUpdate >= (state.performance and state.performance.interval("esp", state.refresh) or state.refresh) then
+        state.visualTimers.lastUpdate = now
+        for player, objects in pairs(overlay) do
+            local ok, err = pcall(function()
+            local shapes = playerShapes[player]
+            local isNpc = type(player) == "table" and player.isNpc == true
+            local espEnabled = (isNpc and state.npcs) or (not isNpc and state.esp)
+            if not espEnabled then
+                for _, object in pairs(objects) do if object.Visible then object.Visible = false end end
+                if shapes and not shapes.suspended then
+                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline", "weaponIcon"}) do
+                        if shapes[key] then shapes[key].Visible = false end
+                    end
+                    for _, key in ipairs({"lines", "healthSegments", "boxGradient", "fillGradient", "boxGlow"}) do
+                        for _, object in ipairs(shapes[key] or {}) do object.Visible = false end
+                    end
+                    for _, group in ipairs(shapes.healthGlow or {}) do for _, object in ipairs(group) do object.Visible = false end end
+                    if shapes.chams then shapes.chams.Enabled = false end
+                    if state.boxChams then state.boxChams.clear(shapes) end
+                    shapes.suspended = true
+                end
+                return
+            end
+            if shapes then shapes.suspended = false end
+            if not shapes then
+                shapes = {box = drawing("Square", {Visible = false, Filled = false, Thickness = 1, ZIndex = 3}),
+                    boxFill = drawing("Square", {Visible = false, Filled = true, ZIndex = 1}),
+                    boxOutline = drawing("Square", {Visible = false, Filled = false, Thickness = 3, Color = Color3.new(0, 0, 0), ZIndex = 2}),
+                    healthBar = drawing("Line", {Visible = false, ZIndex = 3}),
+                    healthBack = drawing("Line", {Visible = false, Color = Color3.new(0, 0, 0), ZIndex = 2}), lines = {}}
+                playerShapes[player] = shapes
+            end
+            local character = player.Character
+            local root = character and (character:FindFirstChild("HumanoidRootPart") or (isNpc and (character:FindFirstChild("UpperTorso") or character.PrimaryPart)))
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local shown = false
+            local cfg = isNpc and state.botEsp.separate and state.botEsp.settings or state
+            local botColor = isNpc and state.botEsp.separate and state.botEsp.color or nil
+            if espEnabled and root and humanoid and humanoid.Health > 0 then
+                local position, visible = camera:WorldToViewportPoint(root.Position)
+                local distance = (camera.CFrame.Position - root.Position).Magnitude
+                if visible and position.Z > 0 and (state.infiniteRange or distance <= state.maxDistance) then
+                    objects.name.Text = state.espRealName and player.Name or player.DisplayName
+                    local highKdMarked = playerHighKd(player, now)
+                    if highKdMarked then objects.name.Text = "[high K/D] " .. objects.name.Text end
+                    objects.name.Visible = cfg.names
+                    objects.secondaryName.Text = state.espRealName and player.DisplayName or player.Name
+                    objects.secondaryName.Visible = not not (state.espBothNames and (not cfg.names or player.Name ~= player.DisplayName))
+                    local tool = character:FindFirstChildOfClass("Tool")
+                    local weaponName = tool and tool.Name
+                    local holding = character:FindFirstChild("Holding")
+                    if holding and holding:IsA("ObjectValue") and holding.Value then weaponName = holding.Value.Name end
+                    local dataPlayers = ReplicatedStorage:FindFirstChild("Players")
+                    local dataPlayer = not isNpc and dataPlayers and dataPlayers:FindFirstChild(player.Name)
+                    local status = dataPlayer and dataPlayer:FindFirstChild("Status")
+                    local variables = status and status:FindFirstChild("GameplayVariables")
+                    local equipped = variables and variables:FindFirstChild("EquippedTool")
+                    if equipped and equipped:IsA("ObjectValue") and equipped.Value then weaponName = equipped.Value.Name end
+                    objects.weapon.Text, objects.weapon.Visible = weaponName or "", cfg.weapon and weaponName ~= nil
+                    objects.distance.Text, objects.distance.Visible = state.formatEspDistance(distance), cfg.distance
+                    objects.health.Text, objects.health.Visible = tostring(math.floor(humanoid.Health)), cfg.health and (not state.espHealthDamagedOnly or humanoid.Health < humanoid.MaxHealth)
+                    if (state.espVisibleOutline or state.espStyles.flagVisible.enabled or (cfg.espChams and state.chamsEffects.split)) and (shapes.visibilityCharacter ~= character or now - (shapes.visibilityTime or 0) >= 0.25) then
+                        local targetPart = character:FindFirstChild("Head") or root
+                        local ok, visibleResult = pcall(visibleTarget, camera, character, targetPart)
+                        shapes.visibilityCharacter, shapes.visibilityTime = character, now
+                        shapes.isVisible = ok and visibleResult or false
+                    end
+                    local visibleOutline = state.espVisibleOutline and shapes.isVisible
+                    local journey = status and status:FindFirstChild("Journey")
+                    local stats = journey and journey:FindFirstChild("Statistics")
+                    local kills = stats and tonumber(stats:GetAttribute("Kills") or stats:GetAttribute("K_PVP"))
+                    local deaths = stats and tonumber(stats:GetAttribute("Deaths") or stats:GetAttribute("D_PVP"))
+                    objects.flagKd.Visible = not not (state.espStyles.flagKd.enabled and kills ~= nil and deaths ~= nil)
+                    if objects.flagKd.Visible then objects.flagKd.Text = string.format("%.2f K/D", kills / math.max(1, deaths)) end
+                    objects.flagVisible.Visible = not not (state.espStyles.flagVisible.enabled and shapes.isVisible)
+                    objects.flagVisible.Text = "Visible"
+                    local uac = status and status:FindFirstChild("UAC")
+                    local verified = uac and uac:GetAttribute("LastVerifiedPos")
+                    local delta = typeof(verified) == "Vector3" and (root.Position - verified).Magnitude or nil
+                    objects.flagDesync.Visible = not not (state.espStyles.flagDesync.enabled and delta and delta >= (state.espDesyncThreshold or 3))
+                    if objects.flagDesync.Visible then objects.flagDesync.Text = string.format("Position Δ %.1f", delta) end
+                    local flagHead = character:FindFirstChild("Head")
+                    objects.flagTransparent.Visible = not not (state.espStyles.flagTransparent.enabled and flagHead and flagHead:IsA("BasePart") and flagHead.Transparency >= 1)
+                    objects.flagTransparent.Text = "Head transparent"
+                    for key, obj in pairs(objects) do
+                        if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
+                        local style = state.espStyles[key]
+                        obj.Color, obj.Transparency = botColor or state.espColor(key), style.opacity
+                        obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, style.font ~= nil and style.font or state.espFont
+                        -- Some Drawing implementations do not expose OutlineColor.
+                        pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
+                    end
+                    shown = true
+                    local head = character:FindFirstChild("Head")
+                    local footPosition = root.Position - Vector3.new(0, 3, 0)
+                    local topPosition = head and (head.Position + Vector3.new(0, 0.6, 0)) or (root.Position + Vector3.new(0, 3, 0))
+                    local top, topVisible = camera:WorldToViewportPoint(topPosition)
+                    local bottom, bottomVisible = camera:WorldToViewportPoint(footPosition)
+                    local height = math.abs(bottom.Y - top.Y)
+                    local boxValid = topVisible and bottomVisible and height > 0
+                    local boxSize = Vector2.new(height * 0.55, height)
+                    local boxPos = Vector2.new(position.X - height * 0.275, math.min(top.Y, bottom.Y))
+                    if state.espBoxSizing == "Static" or state.espBoxSizing == "Dynamic" then
+                        local projectedPos, projectedSize = state.espBoundingBox(camera, character, root)
+                        boxValid = projectedPos ~= nil
+                        if boxValid then boxPos, boxSize, height = projectedPos, projectedSize, projectedSize.Y end
+                    end
+                    local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+                    if state.healthOptions then ratio = state.healthOptions.ratio(shapes, character, ratio, now) end
+                    objects.name.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2)
+                    objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (cfg.names and state.fontSize + 1 or 0))
+                    objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
+                    objects.weapon.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2 + (cfg.distance and (state.fontSize + 1) or 0))
+                    state.updateWeaponIcon(shapes, weaponName, boxValid, boxPos.X + boxSize.X / 2, boxPos.Y + height + 3 + (cfg.distance and (state.fontSize + 1) or 0) + (objects.weapon.Visible and (state.fontSize + 1) or 0))
+                    objects.health.Center = not not (state.healthOptions and state.healthOptions.position == "Center")
+                    objects.health.Position = state.healthOptions and state.healthOptions.position == "Center" and Vector2.new(boxPos.X - 5, boxPos.Y + height * (1 - ratio) - state.fontSize / 2) or Vector2.new(boxPos.X - 8 - objects.health.TextBounds.X, boxPos.Y + height * (1 - ratio) - state.fontSize / 2)
+                    local flagOffset = 0
+                    for _, key in ipairs({"flagKd", "flagVisible", "flagDesync", "flagTransparent"}) do
+                        local flag = objects[key]
+                        flag.Position = Vector2.new(boxPos.X + boxSize.X + 4, boxPos.Y + flagOffset)
+                        if flag.Visible then flagOffset += state.fontSize + 1 end
+                    end
+                    if not boxValid then
+                        objects.flagKd.Visible, objects.flagVisible.Visible, objects.flagDesync.Visible, objects.flagTransparent.Visible = false, false, false, false
+                    end
+                    if not boxValid then objects.name.Visible, objects.secondaryName.Visible, objects.distance.Visible, objects.weapon.Visible, objects.health.Visible = false, false, false, false, false end
+                    shapes.box.Visible = cfg.espBox and boxValid
+                    shapes.boxFill.Visible = cfg.espBoxFill and boxValid
+                    shapes.boxOutline.Visible = cfg.espBox and (cfg.espBoxOutline or highKdMarked) and boxValid
+                    shapes.boxOutline.Color = highKdMarked and highKd.color or (visibleOutline and state.espStyles.boxOutline.visibleOutlineColor or state.espStyles.boxOutline.outlineColor)
+                    shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
+                    for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
+                    shapes.box.Color, shapes.box.Transparency = botColor or state.espColor("box"), state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor or state.espColor("boxFill"), state.espFillAlpha
+                    state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
+                    state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
+                    if state.espBoxGradient then shapes.box.Visible = false end
+                    if state.espFillGradient then shapes.boxFill.Visible = false end
+                    shapes.healthBar.Visible, shapes.healthBack.Visible = cfg.espHealthBar and boxValid, cfg.espHealthBar and boxValid
+                    if shapes.healthBar.Visible then
+                        local x = boxPos.X - 5
+                        shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
+                        shapes.healthBack.Thickness = state.espHealthThickness + 2
+                        if state.healthOptions then
+                            shapes.healthBack.Visible = state.healthOptions.background
+                            shapes.healthBack.Color = state.healthOptions.backgroundColor
+                            state.healthOptions.updateOutline(shapes, true)
+                        end
+                        shapes.healthBar.From, shapes.healthBar.To = Vector2.new(x, boxPos.Y + height), Vector2.new(x, boxPos.Y + height * (1 - ratio))
+                        shapes.healthBar.Color = state.espSeparateColors and state.espStyles.healthBottom.color:Lerp(state.espStyles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
+                        shapes.healthBar.Thickness = state.espHealthThickness
+                    end
+                    if state.healthOptions and not (cfg.espHealthBar and boxValid) then state.healthOptions.updateOutline(shapes, false) end
+                    state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
+                    state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
+                    if state.espHealthGradient then shapes.healthBar.Visible = false end
+                    if cfg.espSkeleton then
+                        for index, link in ipairs(skeletonLinks) do
+                            local line = shapes.lines[index]
+                            if not line then line = drawing("Line", {Visible = false, Thickness = 1}); shapes.lines[index] = line end
+                            local a, b = character:FindFirstChild(link[1]), character:FindFirstChild(link[2])
+                            line.Visible = false
+                            if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                                local pa, va = camera:WorldToViewportPoint(a.Position)
+                                local pb, vb = camera:WorldToViewportPoint(b.Position)
+                                if va and vb and pa.Z > 0 and pb.Z > 0 then
+                                    line.From, line.To = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
+                                    line.Color, line.Transparency, line.Visible = botColor or state.espColor("skeleton"), state.espStyles.skeleton.opacity, true
+                                end
+                            end
+                        end
+                    else
+                        for _, line in ipairs(shapes.lines) do if line.Visible then line.Visible = false end end
+                    end
+                end
+            end
+            if state.boxChams then state.boxChams.update(shapes, character, shown, isNpc) end
+            if cfg.espChams and espEnabled and character and humanoid and humanoid.Health > 0 then
+                if not shapes.chams then
+                    shapes.chams = Instance.new("Highlight")
+                    shapes.chams.Name = "GamesenseHighlight"
+                    shapes.chams.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    shapes.chams.FillTransparency = 0.6
+                    shapes.chams.Parent = Library.UI.ScreenGUI
+                end
+                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, botColor or state.espColor("chamsFill"), botColor or state.espColor("chamsOutline")
+                shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
+                shapes.chams.DepthMode = cfg.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
+                shapes.chams.FillTransparency = state.espChamsAlpha
+                if state.chamsEffects then
+                    local teamColor = not isNpc and player.TeamColor and player.TeamColor.Color or nil
+                    state.chamsEffects.apply(shapes.chams, humanoid.Health, humanoid.MaxHealth, now, shapes.isVisible, teamColor)
+                end
+                shapes.chams.Enabled = shown
+            elseif shapes.chams then
+                shapes.chams.Enabled = false
+            end
+            if not shown then
+                for _, obj in pairs(objects) do obj.Visible = false end
+                shapes.box.Visible, shapes.boxFill.Visible, shapes.boxOutline.Visible = false, false, false
+                shapes.healthBar.Visible, shapes.healthBack.Visible = false, false
+                if shapes.healthOutline then shapes.healthOutline.Visible = false end
+                if shapes.weaponIcon then shapes.weaponIcon.Visible = false end
+                state.updateHealthGlow(shapes, false, 0)
+                state.updateHealthGradient(shapes, false, 0)
+                state.updateEspBoxGradient(shapes, false, false, nil, nil)
+                state.updateEspBoxGlow(shapes, false, nil, nil)
+                for _, line in ipairs(shapes.lines) do line.Visible = false end
+            end
+            end)
+            if not ok then
+                for _, object in pairs(objects) do pcall(function() object.Visible = false end) end
+                local shapes = playerShapes[player]
+                if shapes then
+                    if state.boxChams then pcall(state.boxChams.clear, shapes) end
+                    for _, key in ipairs({"box", "boxFill", "boxOutline", "healthBar", "healthBack", "healthOutline", "weaponIcon"}) do
+                        if shapes[key] then pcall(function() shapes[key].Visible = false end) end
+                    end
+                    for _, key in ipairs({"lines", "healthSegments", "boxGradient", "fillGradient", "boxGlow"}) do
+                        for _, object in ipairs(shapes[key] or {}) do pcall(function() object.Visible = false end) end
+                    end
+                    if shapes.chams then pcall(function() shapes.chams.Enabled = false end) end
+                    pcall(state.updateHealthGlow, shapes, false, 0)
+                end
+                local key = "ESP: " .. tostring(err)
+                if not Library.Errors[key] then Library.Errors[key] = true; warn("[Overtonight] " .. key) end
+            end
+        end
+    end
+end, "player ESP drawing")
+Library:Connection(RunService.RenderStepped, function()
+    local camera = Workspace.CurrentCamera
+    if not camera or not drawingSupported then
+        if state.worldEsp then state.worldEsp.hideIcons() end
+        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end
+        return
+    end
+    if state.worldEsp and state.worldEsp.enabled == false then
+        for model, object in pairs(worldOverlay) do
+            pcall(function() object:Remove() end)
+            worldOverlay[model] = nil
+            state.worldEsp.clearIcon(model)
+        end
+        for model in pairs(state.worldEsp.icons) do state.worldEsp.clearIcon(model) end
+        return
+    end
+    local now = os.clock()
+    if drawingSupported and now - state.visualTimers.lastWorld >= (state.performance and state.performance.interval("world", math.max(state.refresh, 0.2)) or math.max(state.refresh, 0.2)) then
+        state.visualTimers.lastWorld = now
+        local seen = {}
+        local zones = Workspace:FindFirstChild("AiZones")
+        local dropped = Workspace:FindFirstChild("DroppedItems")
+        if dropped then for _, model in ipairs(dropped:GetChildren()) do
+            if model:IsA("Model") then
+                if state.corpses and model:FindFirstChildOfClass("Humanoid") then state.worldEsp.mark(model, "corpse", camera, seen)
+                elseif state.worldEsp.styles.item.enabled and not model:FindFirstChildOfClass("Humanoid") and model:GetAttribute("Collectable") then state.worldEsp.mark(model, "item", camera, seen) end
+            end
+        end end
+        local vehicles = state.worldEsp.styles.vehicle.enabled and Workspace:FindFirstChild("Vehicles")
+        if vehicles then for _, object in ipairs(vehicles:GetChildren()) do state.worldEsp.mark(object, "vehicle", camera, seen) end end
+        local noCollision = state.worldEsp.styles.exit.enabled and Workspace:FindFirstChild("NoCollision")
+        local exits = noCollision and noCollision:FindFirstChild("ExitLocations")
+        if exits then for _, object in ipairs(exits:GetChildren()) do state.worldEsp.mark(object, "exit", camera, seen) end end
+        local airfield = state.worldEsp.styles.heli.enabled and zones and zones:FindFirstChild("HeliAirfield")
+        if airfield then for _, object in ipairs(airfield:GetChildren()) do if object:IsA("Model") and object.Name == "MI24V" then state.worldEsp.mark(object, "heli", camera, seen) end end end
+        for model, object in pairs(worldOverlay) do
+            if not seen[model] then object:Remove(); worldOverlay[model] = nil; state.worldEsp.clearIcon(model) end
+        end
+    end
+end, "world ESP drawing")
+Library:Connection(RunService.RenderStepped, function(dt)
+    local now = os.clock()
+    if state.watermark and now - state.visualTimers.lastWatermark >= 1 then
+        state.visualTimers.lastWatermark = now
+        local values = {FPS = math.floor(1 / math.max(dt, 0.001)) .. " fps", UID = "UID " .. Client.UserId,
+            Game = "Project Delta", Date = os.date("%Y-%m-%d"), Time = os.date("%H:%M:%S"), Version = "test build"}
+        if table.find(state.watermarkFields, "Ping") then
+            local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+            values.Ping = ok and string.format("%d ms", math.floor(ping + 0.5)) or "ping unavailable"
+        end
+        local fields = {state.watermarkText}
+        for _, name in ipairs(state.watermarkFields) do if values[name] then table.insert(fields, values[name]) end end
+        Library:UpdateWatermark(table.concat(fields, " | "))
+    end
+end, "watermark update")
+if not drawingSupported then
+    warn("[Overtonight] Drawing API is unavailable; ESP, crosshair and target line cannot render in this executor")
+    pcall(function() Library:Notify({Message = "Drawing API unavailable: ESP and target line disabled", Delay = 8}) end)
+end
+
+-- Feature loops installed. The welcome is scheduled when the interface is ready,
+-- so an unrelated later feature error cannot suppress it.
