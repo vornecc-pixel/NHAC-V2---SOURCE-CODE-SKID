@@ -2235,7 +2235,7 @@ local esp=control('esp',a); local espOption=control('esp_boxes',a); local nested
 local item=control('world_esp_item',b); local itemFont=control('world_font_item',b); local vehicleFont=control('world_font_vehicle',b)
 local Library={Flags={npc_esp=npc,esp=esp,aim_wallbang=nestedMaster,world_esp_item=item},OVXControls={npc,style,color,otherSection,unrelated,esp,espOption,nestedMaster,item,itemFont,vehicleFont}}
 local state={featureHotkeys={byFlag={npc_esp={},esp={},aim_wallbang={},world_esp_item={}}}}
-''', fragment('-- Group only controls with an explicit feature prefix and the same section.', ';(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+''', fragment('-- Group only controls with an explicit feature prefix and the same section.', '-- Switch tiers without restarting'), '''
 assert(#npc.OVXGroup.children==2 and style.Hiding and color.Hiding and style.value and color.value)
 assert(not otherSection.Hiding and not unrelated.Hiding and not nestedMaster.Hiding)
 assert(#esp.OVXGroup.children==1 and espOption.Hiding)
@@ -2287,7 +2287,7 @@ local Library={UI={Faded=false},Popups={},OVXControls={aim,packet,teleport,statu
 local signals={}; function Library:CreateObject(_,p) p.MouseButton1Click={}; return p end
 function Library:Connection(signal,cb) signals[signal]=cb end
 local UDim2={new=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}; local Enum={Font={Code='code'},TextTruncate={AtEnd='end'}}
-''', fragment('-- Two-page sections reuse the original rows and flags.', ';(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+''', fragment('-- Two-page sections reuse the original rows and flags.', '-- Switch tiers without restarting'), '''
 assert(aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and not status.OVXRow.Visible)
 targetInfo.selectPage(2); assert(silent.OVXRow.Visible and not trigger.OVXRow.Visible)
 targetInfo.selectPage(3); assert(trigger.OVXRow.Visible and not silent.OVXRow.Visible)
@@ -2313,7 +2313,7 @@ local targetNumber=c('target_health_number_animate'); local targetNames=c('targe
 local Library={OVXControls={esp,silent,manipulation,packet,unflagged,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
-''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
 Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
 assert(not silent.value and not manipulation.value and not packet.value and Library.OVXRestrictedFlags.silent_aim)
 silent:Set(true); assert(not silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and not hudDrag.OVXRow.Visible)
@@ -2418,7 +2418,9 @@ local popup={Open=true,OVXAnchor=a,OVXPopup=p}; function popup:Toggle() self.Ope
 Library.Popups={popup}; Library:OVXDismissPopupsAt({X=20,Y=40}); assert(popup.Open)
 Library:OVXDismissPopupsAt({X=20,Y=20}); assert(popup.Open)
 Library:OVXDismissPopupsAt({X=500,Y=500}); assert(not popup.Open and popup.closed==1)
-popup.Open=true; p.AbsolutePosition={X=10,Y=10}; Library:OVXDismissPopupsAt({X=20,Y=20}); assert(not popup.Open and popup.closed==2)
+popup.Open=true; p.AbsolutePosition={X=10,Y=10}; Library:OVXDismissPopupsAt({X=20,Y=20}); assert(popup.Open)
+popup.OVXPopupHovered=true; Library:OVXDismissPopupsAt({X=500,Y=500}); assert(popup.Open)
+popup.OVXPopupHovered=false; Library:OVXDismissPopupsAt({X=500,Y=500}); assert(not popup.Open and popup.closed==2)
 ''')
 
 run('inventory grid scrolls all rows and preserves scroll on refresh', '''
@@ -2572,4 +2574,27 @@ local Library={TweenObject=function(_,obj,_,props) obj.Position=props.Position e
 Notification:UpdatePositions(); assert(Path[2].Object.Position.X.Scale==0.5 and Path[2].Object.Position.Y.Offset==-135)
 assert(Path[1].Object.Position.Y.Offset==-161)
 Options.Position='Top Left'; Notification:UpdatePositions(); assert(Path[2].Object.Position.X.Offset==5 and Path[2].Object.Position.Y.Offset==80 and Path[1].Object.Position.Y.Offset==106)
+''')
+
+run('settings version selector stays synchronized and does not change initial picker', '''
+local Library={OVXControls={}}; local state={featureHotkeys={byFlag={}}}; local callback; local selector={value='V3'}
+function selector:Get() return self.value end
+function selector:Set(v) if self.value==v then return end; self.value=v; callback(v) end
+local Settings={Section=function() return {Dropdown=function(_,options) callback=options.Callback; callback('V3'); return selector end,Label=function() end} end}
+''', fragment('-- Feature tiers share the integrated payload.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+assert(Library.OVXVersion==nil and selector.value=='V3')
+Library:OVXSelectVersion('V1'); assert(Library.OVXVersion=='V1' and selector.value=='V1')
+selector:Set('V2'); assert(Library.OVXVersion=='V2' and selector.value=='V2')
+selector:Set('V3'); assert(Library.OVXVersion=='V3')
+''')
+
+run('dropdown item clicks activate without reopening a previously dismissed popup', '''
+local Library={}; local handlers={}; function Library:Connection(signal,callback) handlers[signal]=callback end
+local Button_4={MouseButton1Click={}}; local Inactive={MouseEnter={},MouseLeave={}}; local Dropdown={Hiding=false,Open=true}; local Item={calls=0}
+function Item:Activate() self.calls+=1 end; function Dropdown:Toggle() self.Open=not self.Open end
+local Color3={fromRGB=function() return {} end}; local Enum={EasingStyle={Exponential=1},EasingDirection={Out=1}}; local TweenInfo={new=function() return {} end}
+''', fragment('                    Library:Connection(Button_4.MouseButton1Click, function()\n                        if Dropdown.Hiding then return end', '                    Library:Connection(Inactive.MouseEnter, function()'), '''
+handlers[Button_4.MouseButton1Click](); assert(Item.calls==1 and not Dropdown.Open)
+handlers[Button_4.MouseButton1Click](); assert(Item.calls==2 and not Dropdown.Open)
+Dropdown.Hiding=true; handlers[Button_4.MouseButton1Click](); assert(Item.calls==2)
 ''')

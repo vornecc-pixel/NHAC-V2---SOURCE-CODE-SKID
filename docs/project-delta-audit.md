@@ -1176,3 +1176,7 @@ The Player ESP boxes, health bar, chams, weapon icon, name and distance options 
 
 ### Notification and watermark styling
 Default notifications now stack at the bottom center with purple accents; callers explicitly requesting Top Left retain that placement. The watermark uses the heading font and gradient only for its configurable name; metrics keep their original font and dragging remains supported. Mock layout checks and compilation do not verify Roblox font rendering or screen-safe placement on every resolution.
+
+
+### Version switching and dropdown selection
+Settings now exposes a V1/V2/V3 selector synchronized with the initial picker. Switching down deactivates restricted toggles; switching up does not automatically turn them back on. The version selector is deliberately excluded from saved configs. Dropdown option buttons sit above their item labels, popup hover protects selection from premature outside-click dismissal, and a late item click cannot reopen a dismissed list. Mock tests cover the state transitions; Roblox safe-area, mouse and touch input still require in-game testing.

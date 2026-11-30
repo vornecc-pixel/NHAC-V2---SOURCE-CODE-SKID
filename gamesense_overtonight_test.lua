@@ -416,7 +416,7 @@ do -- Library
     function Library:GetConfig()
         local Config = {}
         for Index, Value in Library.Flags do
-            if Value.Get and Index ~= "config_name" and Index ~= "config_selection" and Index ~= "tpkill" and not string.find(Index, "_Status") then
+            if Value.Get and Index ~= "config_name" and Index ~= "config_selection" and Index ~= "ovx_version" and Index ~= "tpkill" and not string.find(Index, "_Status") then
                 local ok, current = pcall(function() return Value:Get() end)
                 if ok and current ~= nil then
                     if typeof(current) == "table" and current.Color and current.Transparency ~= nil then
@@ -435,7 +435,7 @@ do -- Library
         local keys, toggles, errors = {}, {}, {}
         for index in pairs(Config) do
             local control = Library.Flags[index]
-            if control and control.Set and not (Library.OVXRestrictedFlags and Library.OVXRestrictedFlags[index]) and index ~= "config_name" and index ~= "config_selection" and index ~= "tpkill" then
+            if control and control.Set and not (Library.OVXRestrictedFlags and Library.OVXRestrictedFlags[index]) and index ~= "config_name" and index ~= "config_selection" and index ~= "ovx_version" and index ~= "tpkill" then
                 table.insert(control.ConfigType == "toggle" and toggles or keys, index)
             end
         end
@@ -2431,8 +2431,8 @@ do -- Library
         return Keybind
     end
     --
-    -- Close an open dropdown on an outside click, including a click on its
-    -- anchor when a misplaced popup overlaps it. Do not consume the click.
+    -- Close an open dropdown on an outside click. Hover takes priority over
+    -- coordinate checks because safe-area insets can shift pointer coordinates.
     function Library:OVXDismissPopupsAt(point)
         local function contains(gui)
             if not gui or not gui.Parent then return false end
@@ -2442,7 +2442,7 @@ do -- Library
         for _, popup in ipairs(self.Popups) do
             if popup.Open and popup.OVXAnchor and popup.OVXPopup then
                 local onAnchor, onPopup = contains(popup.OVXAnchor), contains(popup.OVXPopup)
-                if not onPopup and not onAnchor or (onAnchor and onPopup) then popup:Toggle(true) end
+                if not popup.OVXPopupHovered and not onPopup and not onAnchor then popup:Toggle(true) end
             end
         end
     end
@@ -2634,6 +2634,8 @@ do -- Library
         })
         --
         MultiBox.OVXAnchor, MultiBox.OVXPopup = MultiBoxOutline_5, MultiBoxMainOutline
+        Library:Connection(MultiBoxMainOutline.MouseEnter, function() MultiBox.OVXPopupHovered = true end, "MultiBox popup hover")
+        Library:Connection(MultiBoxMainOutline.MouseLeave, function() MultiBox.OVXPopupHovered = false end, "MultiBox popup leave")
         MultiBoxMainOutline.BackgroundTransparency = 1
         MultiBoxMain.BackgroundTransparency = 1
         --
@@ -2865,6 +2867,7 @@ do -- Library
                     Library:Fade(true, Library:GetObjectsTable(MultiBoxMainOutline, true), MultiBoxMainOutline, 0)
                     MultiBox:Update()
                 else
+                    MultiBox.OVXPopupHovered = false
                     MultiBoxMainOutline.Visible = false
                 end
             end
@@ -3178,6 +3181,8 @@ do -- Library
         })
         --
         Dropdown.OVXAnchor, Dropdown.OVXPopup = DropdownOutline_5, DropdownMainOutline
+        Library:Connection(DropdownMainOutline.MouseEnter, function() Dropdown.OVXPopupHovered = true end, "Dropdown popup hover")
+        Library:Connection(DropdownMainOutline.MouseLeave, function() Dropdown.OVXPopupHovered = false end, "Dropdown popup leave")
         DropdownMainOutline.BackgroundTransparency = 1
         DropdownMain.BackgroundTransparency = 1
         --
@@ -3257,7 +3262,7 @@ do -- Library
                     BorderSizePixel = 0,
                     TextTransparency = 1,
                     TextSize = Library.UI.FontSize,
-                    ZIndex = 10,
+                    ZIndex = 11,
                     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
                     Parent = Inactive
                 })
@@ -3312,7 +3317,7 @@ do -- Library
                         if Dropdown.Hiding then return end
                         --
                         Item:Activate()
-                        Dropdown:Toggle()
+                        if Dropdown.Open then Dropdown:Toggle() end
                     end)
                     --
                     Library:Connection(Inactive.MouseEnter, function()
@@ -3370,6 +3375,7 @@ do -- Library
                     Library:Fade(true, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0)
                     Dropdown:Update()
                 else
+                    Dropdown.OVXPopupHovered = false
                     DropdownMainOutline.Visible = false
                 end
             end
@@ -15906,7 +15912,24 @@ end)()
                 control.OVXRow.Visible = not restricted and not control.Hiding and (not self.OVXPageAllows or self:OVXPageAllows(control))
             end
         end
+        if self.OVXVersionSelector and self.OVXVersionSelector.Set and self.OVXVersionSelector:Get() ~= self.OVXVersion then
+            self.OVXVersionSelector:Set(self.OVXVersion)
+        end
     end
+end)()
+
+-- Switch tiers without restarting; restricted toggles stay off when returning.
+;(function()
+    local ok, err = pcall(function()
+    local section = Settings:Section({Name = "Feature version", Side = "Left", Fill = false})
+    local selector = section:Dropdown({Name = "Active version", Flag = "ovx_version", Content = {"V1", "V2", "V3"}, Default = "V3", Callback = function(value)
+        if Library.OVXVersion and Library.OVXVersion ~= value then Library:OVXSelectVersion(value) end
+    end})
+    Library.OVXVersionSelector = selector
+    if Library.OVXVersion then selector:Set(Library.OVXVersion) end
+    section:Label({Message = "Switching down turns off restricted features; switching up leaves them off until re-enabled."})
+    end)
+    if not ok then warn("[OV-X] Version selector setup: " .. tostring(err)) end
 end)()
 
 ;(function()
