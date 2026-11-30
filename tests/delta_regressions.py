@@ -2551,3 +2551,25 @@ assert(state.espWeaponName(character,{Name='Alice'},false)=='Replicated Rifle')
 assert(state.espWeaponName(character,nil,true)=='Held Rifle')
 equipped.Value=nil; assert(state.espWeaponName(character,{Name='Alice'},false)=='Held Rifle')
 ''')
+
+run('watermark brand uses separate name and preserves metrics and dragging', '''
+local UDim2={fromOffset=function(x,y) return {X={Offset=x},Y={Offset=y}} end,new=function(a,b,c,d) return {X={Scale=a,Offset=b},Y={Scale=c,Offset=d}} end}
+local Library={}; local brand={TextBounds={X=70}}; local text={TextBounds={X=160}}; local frame={}; local moved=false
+local Workspace={CurrentCamera={ViewportSize={X=800}}}
+''', fragment('            function Library:UpdateWatermark(value, name)', '\n        end\n        --\n        function Library:Notify'), '''
+Library:UpdateWatermark('Overtonight | 60 fps','Overtonight'); assert(brand.Text=='Overtonight' and text.Text==' | 60 fps' and frame.Size.X.Offset==268 and text.Position.X.Offset==95)
+Library:UpdateWatermark('New name','New name'); assert(brand.Text=='New name' and text.Text=='')
+moved=true; frame.Position='dragged'; Library:UpdateWatermark('New name | ping','New name'); assert(frame.Position=='dragged')
+Workspace.CurrentCamera.ViewportSize.X=100; Library:UpdateWatermark('New name | long','New name'); assert(frame.Size.X.Offset<=84)
+''')
+
+run('bottom centered notification stack respects heights and top-left option', '''
+local UDim2={new=function(a,b,c,d) return {X={Scale=a,Offset=b},Y={Scale=c,Offset=d}} end}
+local Options={Position='Bottom Center'}; local Notification={}; local Path={{Object={AbsoluteSize={Y=30}}},{Object={AbsoluteSize={Y=20}}}}
+local Enum={EasingStyle={Sine=1},EasingDirection={Out=1}}; local TweenInfo={new=function() return {} end}
+local Library={TweenObject=function(_,obj,_,props) obj.Position=props.Position end}
+''', fragment('                function Notification:UpdatePositions()', '                function Notification:RemoveFrame()'), '''
+Notification:UpdatePositions(); assert(Path[2].Object.Position.X.Scale==0.5 and Path[2].Object.Position.Y.Offset==-135)
+assert(Path[1].Object.Position.Y.Offset==-161)
+Options.Position='Top Left'; Notification:UpdatePositions(); assert(Path[2].Object.Position.X.Offset==5 and Path[2].Object.Position.Y.Offset==80 and Path[1].Object.Position.Y.Offset==106)
+''')

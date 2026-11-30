@@ -7597,11 +7597,18 @@ do -- Library
                 Size = UDim2.fromOffset(17, 17), Position = UDim2.fromOffset(5, 4), ZIndex = 10003, Parent = inline,
             }, true)
             Library:BindImage(watermarkLogo, "rbxassetid://125798259157903")
+            local brand = Library:CreateObject("TextLabel", {
+                Name = "WatermarkBrand", Position = UDim2.fromOffset(25, 3), Size = UDim2.fromOffset(90, 18),
+                BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+                TextColor3 = Color3.fromRGB(236, 224, 249), Font = Enum.Font.GothamBlack,
+                TextSize = 13, Text = "Overtonight", TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 10003, Parent = inline,
+            }, true)
+            Library:CreateObject("UIGradient", {Color = ColorSequence.new(Color3.fromRGB(255, 235, 255), Color3.fromRGB(176, 70, 230)), Rotation = 90, Parent = brand}, true)
             local text = Library:CreateObject("TextLabel", {
-                Size = UDim2.new(1, -34, 1, -4), Position = UDim2.fromOffset(25, 3),
+                Name = "WatermarkFields", Size = UDim2.new(1, -34, 1, -4), Position = UDim2.fromOffset(25, 3),
                 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
                 TextColor3 = Color3.fromRGB(220, 220, 220), FontFace = Library.UI.NewFont,
-                TextSize = 13, Text = "gamesense", RichText = false, ZIndex = 10002, Parent = inline,
+                TextSize = 13, Text = "", RichText = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 10002, Parent = inline,
             }, true)
             local dragging, start, initial, moved = false, nil, nil, false
             Library:Connection(frame.InputBegan, function(input)
@@ -7620,10 +7627,19 @@ do -- Library
                 if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
             end, "watermark drag end")
             function Library:ToggleWatermark(enabled) frame.Visible = enabled end
-            function Library:UpdateWatermark(value)
-                text.Text = tostring(value)
+            function Library:UpdateWatermark(value, name)
+                value = tostring(value or "")
+                name = name ~= nil and tostring(name) or ""
+                brand.Text = name
+                local suffix = value
+                if name ~= "" and value:sub(1, #name) == name then suffix = value:sub(#name + 1) end
+                text.Text = suffix
                 local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize
-                local width = math.min(text.TextBounds.X + 38, viewport and viewport.X - 16 or 1000)
+                local maxWidth = math.max(80, viewport and viewport.X - 16 or 1000)
+                local brandWidth = math.min(brand.TextBounds.X, math.max(0, maxWidth - 38))
+                brand.Size = UDim2.fromOffset(brandWidth, 18)
+                text.Position, text.Size = UDim2.fromOffset(25 + brandWidth, 3), UDim2.new(1, -(34 + brandWidth), 1, -4)
+                local width = math.min(brandWidth + text.TextBounds.X + 38, maxWidth)
                 frame.Size = UDim2.fromOffset(math.max(80, width), 24)
                 if not moved then frame.Position = UDim2.new(1, -frame.Size.X.Offset - 8, 0, 8) end
             end
@@ -7633,22 +7649,28 @@ do -- Library
             Options = Library:Validate({
                 Message = "Notification",
                 Delay = 3,
-                Position = "Top Left",
+                Position = "Bottom Center",
             }, Options or {})
             --
             local Notification = {}
             local Path = Options.Position == "Top Left" and Library.UI.Notifications.TopLeft or Library.UI.Notifications.Middle
             --
             local NotificationFrameObject = Library:CreateObject("Frame", {
-                Name = "Watermark",
+                Name = "OVXNotification",
                 Position = UDim2.new(0, 0, 0, 0),
-                BorderColor3 = Color3.fromRGB(0, 0, 0),
+                AnchorPoint = Options.Position == "Top Left" and Vector2.new(0, 0) or Vector2.new(0.5, 1),
+                BorderColor3 = Color3.fromRGB(112, 63, 153),
                 Size = UDim2.new(0, 400, 0, 20),
                 BorderSizePixel = 0,
                 ZIndex = 10000,
-                BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+                BackgroundColor3 = Color3.fromRGB(27, 19, 38),
                 Parent = Library.UI.ScreenGUI
             }, true)
+            local notificationAccent = Library:CreateObject("Frame", {
+                Name = "NotificationAccent", Size = UDim2.new(1, 0, 0, 2), BorderSizePixel = 0,
+                BackgroundColor3 = Library.Theme.Default.Accent, ZIndex = 10001, Parent = NotificationFrameObject,
+            }, true)
+            Library:AddTheme(notificationAccent, {BackgroundColor3 = "Accent"})
             --
             NotificationFrameObject.BackgroundTransparency = 1
             --
@@ -7664,7 +7686,7 @@ do -- Library
             }, true)
             --
             local UIStroke = Library:CreateObject("UIStroke", {
-                Parent = NotificationFrameObject
+                Color = Color3.fromRGB(132, 76, 176), Parent = NotificationFrameObject
             }, true)
             --
             UIStroke.Transparency = 1
@@ -7682,7 +7704,7 @@ do -- Library
             --
             local NotificationText = Library:CreateObject("TextLabel", {
                 FontFace = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
-                TextColor3 = Color3.fromRGB(208, 208, 208),
+                TextColor3 = Color3.fromRGB(235, 224, 245),
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 Text = Options.Message,
                 Name = "Text",
@@ -7719,11 +7741,11 @@ do -- Library
                 Text = NotificationText,
             }
             --
-            NotificationFrameObject.Position = Options.Position == "Top Left" and UDim2.new(0, -70, 0, 80 + (#Path * 24)) or UDim2.new(0, Viewport.X / 2 - (NotificationText.TextBounds.X + 4) / 2, 1, -150)
+            NotificationFrameObject.Position = Options.Position == "Top Left" and UDim2.new(0, -70, 0, 80 + (#Path * 24)) or UDim2.new(0.5, 0, 1, -135)
             --
             do -- Functions
                 function Notification:UpdatePositions()
-                    local TotalHeight = 80
+                    local TotalHeight = Options.Position == "Top Left" and 80 or 135
                     local Padding = 6
                     --
                     for Index = #Path, 1, -1 do
@@ -7734,7 +7756,8 @@ do -- Library
                             NewPosition = UDim2.new(0, 5, 0, TotalHeight)
                             TotalHeight = TotalHeight + Value.Object.AbsoluteSize.Y + Padding
                         else
-                            NewPosition = UDim2.new(0, Viewport.X / 2 - (Value.Text.TextBounds.X + 4) / 2, 1, -150 - (Index * 24))
+                            NewPosition = UDim2.new(0.5, 0, 1, -TotalHeight)
+                            TotalHeight = TotalHeight + math.max(Value.Object.AbsoluteSize.Y, 20) + Padding
                         end
                         --
                         Library:TweenObject(Value.Object, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Position = NewPosition})
@@ -7744,6 +7767,7 @@ do -- Library
                 function Notification:RemoveFrame()
                     if not NotificationFrameObject.Parent then return end
                     Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {BackgroundTransparency = 1})
+                    Library:TweenObject(notificationAccent, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {BackgroundTransparency = 1})
 					Library:TweenObject(NotificationText, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {TextTransparency = 1})
 					Library:TweenObject(UIStroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
 					Library:TweenObject(Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Transparency = 1})
@@ -7779,7 +7803,7 @@ do -- Library
                         TotalHeight = TotalHeight + Value.Object.AbsoluteSize.Y + Padding
                     end
                     --
-                    local NewPosition = Options.Position == "Top Left" and UDim2.new(0, 5, 0, TotalHeight) or UDim2.new(0, Viewport.X / 2 - (NotificationText.TextBounds.X + 4) / 2, 1, -150)
+                    local NewPosition = Options.Position == "Top Left" and UDim2.new(0, 5, 0, TotalHeight) or UDim2.new(0.5, 0, 1, -135)
                     --
                     Library:TweenObject(NotificationFrameObject, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Position = NewPosition}, function()
                         if Options.Delay ~= math.huge then
@@ -16529,7 +16553,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         end
         local fields = {state.watermarkText}
         for _, name in ipairs(state.watermarkFields) do if values[name] then table.insert(fields, values[name]) end end
-        Library:UpdateWatermark(table.concat(fields, " | "))
+        Library:UpdateWatermark(table.concat(fields, " | "), state.watermarkText)
     end
 end, "watermark update")
 if not drawingSupported then

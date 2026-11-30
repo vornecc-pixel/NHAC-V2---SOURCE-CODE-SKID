@@ -1172,3 +1172,7 @@ Bound gameplay keys can now activate when Roblox marks input as processed (still
 
 ### ESP settings grouping and NPC routing
 The Player ESP boxes, health bar, chams, weapon icon, name and distance options are assigned to their corresponding expandable feature controls, including subordinate toggles. Explicit groups follow their owner page and collapse without changing feature values. Section routing checks both flags and visible names, fixing NPC body/glow chams whose generated flags do not contain the literal `npc_` substring. The NPC master groups NPC-only controls in its section; settings still shared by the live ESP remain shared rather than being duplicated. In-game visual interaction and all version combinations remain unverified.
+
+
+### Notification and watermark styling
+Default notifications now stack at the bottom center with purple accents; callers explicitly requesting Top Left retain that placement. The watermark uses the heading font and gradient only for its configurable name; metrics keep their original font and dragging remains supported. Mock layout checks and compilation do not verify Roblox font rendering or screen-safe placement on every resolution.
