@@ -2146,3 +2146,27 @@ color,alpha=g.sample(1,'fallback'); assert(color.r==255 and alpha==1)
 color,alpha=g.sample(10,'fallback'); assert(color.r==203 and math.abs(alpha-0.2)<0.001)
 controls.aim_fov_glow_gradient(false); color,alpha=g.sample(5,'fallback'); assert(color=='fallback' and alpha==1)
 ''')
+
+run('section pages preserve masters gear visibility and feature values', '''
+local function control(flag,holder,hidden)
+ return {OVXFlag=flag,OVXRow={Parent=holder,Visible=true},Hiding=hidden or false,value=true}
+end
+local targetHolder, espHolder={},{}
+local aim=control('aim_enabled',targetHolder); local packet=control('packet_autoshoot',targetHolder)
+local teleport=control('tpkill',targetHolder); local status=control('target_status',targetHolder)
+local statusChild=control('target_status_width',targetHolder,true)
+local esp=control('esp',espHolder); local name=control('esp_names',espHolder,true); local box=control('esp_boxes',espHolder,true)
+local targetInfo={name='Targeting (hold right mouse)'}; local espInfo={name='Player ESP'}
+local Library={UI={Faded=false},Popups={},OVXControls={aim,packet,teleport,status,statusChild,esp,name,box},OVXSections={[targetHolder]=targetInfo,[espHolder]=espInfo}}
+local signals={}; function Library:CreateObject(_,p) p.MouseButton1Click={}; return p end
+function Library:Connection(signal,cb) signals[signal]=cb end
+local UDim2={new=function(...) return {...} end}; local Vector2={new=function(...) return {...} end}; local Color3={fromRGB=function(...) return {...} end}; local Enum={Font={Code='code'}}
+''', fragment('-- Two-page sections reuse the original rows and flags.', 'do local intro = getgenv().__OvertonightIntro'), '''
+assert(aim.OVXRow.Visible and packet.OVXRow.Visible and teleport.OVXRow.Visible and not status.OVXRow.Visible)
+targetInfo.selectPage(2); assert(not aim.OVXRow.Visible and not packet.OVXRow.Visible and not teleport.OVXRow.Visible and status.OVXRow.Visible and not statusChild.OVXRow.Visible)
+statusChild.Hiding=false; targetInfo.selectPage(2); assert(statusChild.OVXRow.Visible and statusChild.value)
+targetInfo.selectPage(1); assert(not statusChild.OVXRow.Visible and Library:OVXPageAllows(aim))
+assert(esp.OVXRow.Visible and not name.OVXRow.Visible and not box.OVXRow.Visible)
+name.Hiding=false; box.Hiding=false; espInfo.selectPage(2); assert(esp.OVXRow.Visible and not name.OVXRow.Visible and box.OVXRow.Visible and box.value)
+espInfo.selectPage(1); assert(name.OVXRow.Visible and not box.OVXRow.Visible and not Library:OVXPageAllows(box))
+''')

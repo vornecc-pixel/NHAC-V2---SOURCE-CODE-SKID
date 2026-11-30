@@ -328,4 +328,4 @@ finally:
     os.unlink(path)
 assert 'Initialization stopped in ' in source and 'OVXStartupError' in source
 assert 'OVXLogoHolder' in source and 'Size = UDim2.fromScale(2.1, 2.1)' in source
-assert 'Name = "TabIconBacking"' in source and 'Size = UDim2.fromOffset(50, 44)' in source
+assert 'Name = "TabIconBacking"' in source and 'Size = UDim2.fromOffset(68, 60)' in source

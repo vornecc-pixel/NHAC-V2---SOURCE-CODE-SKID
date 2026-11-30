@@ -3993,7 +3993,10 @@ do -- Library
                                 end
                             end
                         end
-                        if child.SetVisible then child:SetVisible(group.open) end
+                        if child.SetVisible then
+                            child:SetVisible(group.open)
+                            if group.open and Library.OVXPageAllows and not Library:OVXPageAllows(child) then child.OVXRow.Visible = false end
+                        end
                     end
                 end
                 Library:Connection(gear.MouseButton1Click, function()
@@ -5364,6 +5367,7 @@ do -- Library
             local function navigate(item)
                 if not item or not item.control.OVXRow.Parent or not item.info.frame.Parent then return end
                 local control, info = item.control, item.info
+                if info.selectPage and control.OVXPage and control.OVXPage ~= 0 then info.selectPage(control.OVXPage) end
                 if control.OVXOwner then
                     local master = Library.Flags[control.OVXOwner]
                     if master and master.OVXGroup and master.OVXSetGroupOpen then master:OVXSetGroupOpen(true) end
@@ -5653,8 +5657,8 @@ do -- Library
             })
             --
             local iconBacking = Library:CreateObject("Frame", {
-                Name = "TabIconBacking", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3),
-                Size = UDim2.fromOffset(50, 44), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(51, 35, 67),
+                Name = "TabIconBacking", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(68, 60), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(51, 35, 67),
                 BackgroundTransparency = 0.3, ZIndex = 2, Parent = TabActive,
             })
             Library:CreateObject("UICorner", {CornerRadius = UDim.new(0, 4), Parent = iconBacking})
@@ -5663,8 +5667,8 @@ do -- Library
                 Name = "Button",
                 Image = Options.Icon,
                 BackgroundTransparency = 1,
-                AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3),
-                Size = UDim2.fromOffset(50, 44), ScaleType = Enum.ScaleType.Fit,
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(68, 60), ScaleType = Enum.ScaleType.Fit,
                 ImageColor3 = Color3.fromRGB(255, 255, 255),
                 BorderSizePixel = 0,
                 ZIndex = 3,
@@ -5673,15 +5677,6 @@ do -- Library
             })
             --
             Library:BindImage(Icon, Options.Icon)
-            if Options.Name ~= "" then
-                Icon.Size, Icon.Position = UDim2.fromOffset(50, 44), UDim2.new(0.5, 0, 0, 3)
-                Library:CreateObject("TextLabel", {
-                    Name = "TabName", Text = Options.Name, BackgroundTransparency = 1,
-                    Position = UDim2.new(0, 0, 1, -16), Size = UDim2.new(1, 0, 0, 14),
-                    TextColor3 = Color3.fromRGB(180, 180, 180), TextSize = Options.Name == "Player Exploits" and 8 or 10,
-                    Font = Enum.Font.Code, ZIndex = 4, Parent = TabActive,
-                })
-            end
             --
             local SectionsHolder = Library:CreateObject("Frame", {
                 Name = "SectionsHolder",
@@ -9195,12 +9190,7 @@ end, "target panel drag end")
 local targetAvatarId = 0
 if Library then Library.OVXStage = "targeting" end
 local targetingSection = Combat:Section({Name = "Targeting (hold right mouse)", Fill = true})
-targetingSection = state.organizeSection(Combat, targetingSection, {
-    {name = "Target HUD and status", side = "Left", patterns = {"target_info", "target_health", "target_status", "target panel", "target health", "status text"}},
-    {name = "Target line", side = "Left", patterns = {"target_line", "target line"}},
-    {name = "Manipulation and resolver", side = "Left", patterns = {"aim_manipulation", "manipulation", "resolve_desync", "lift_hitboxes", "lift_height", "aim_wallbang", "instant_hit"}},
-    {name = "Shot visuals", side = "Left", patterns = {"bullet_tracer", "tracer_", "tracer ", "shot_impact", "shot impact", "predicted shot"}},
-})
+targetingSection = state.organizeSection(Combat, targetingSection, {})
 targetingSection:Toggle({Name = "Camera aim", Flag = "aim_enabled", Callback = function(v) targeting.enabled = v end})
 targetingSection:Toggle({Name = "Show FOV", Flag = "aim_show_fov", Callback = function(v) targeting.showFov = v end})
 targetingSection:Label({Message = "FOV color"}):ColorPicker({Flag = "aim_fov_color", Default = targeting.fovColor, Callback = function(v) targeting.fovColor = v end})
@@ -10293,7 +10283,7 @@ end, "target info HUD")
 -- Timed teleport-above-target from Pin.Reta. It refuses to run alongside
 -- movement/desync overrides rather than silently changing those options.
 local tpKill = {active = false, height = 200, start = 0, lastUsed = -math.huge, target = nil, root = nil, original = nil, platform = nil, autoLook = false, autoTrigger = false, showBar = true}
-local tpSection = Combat:Section({Name = "Timed target teleport", Side = "Right", Fill = true})
+local tpSection = targetingSection
 local tpBar = Instance.new("Frame")
 tpBar.Size, tpBar.Position, tpBar.AnchorPoint = UDim2.fromOffset(102, 8), UDim2.new(0.5, 0, 0.5, 20), Vector2.new(0.5, 0)
 tpBar.BackgroundColor3, tpBar.BorderColor3 = Color3.fromRGB(15, 15, 15), Color3.fromRGB(55, 55, 55)
@@ -14932,6 +14922,89 @@ end)()
                 end
             end
             if #group.children == 0 then control.OVXGear.TextTransparency = 0.65 end
+        end
+    end
+end)()
+-- Two-page sections reuse the original rows and flags. Gear expansion and
+-- search respect the current page; switching pages never changes a feature.
+;(function()
+    if Library.NewUI then return end
+    local pages = {
+        ["Targeting (hold right mouse)"] = {"Targeting", "Visuals"},
+        ["Player ESP"] = {"General", "Style"},
+        ["Movement"] = {"Movement", "Jump"},
+        ["Weapon settings"] = {"Weapons", "Springs"},
+        ["Inventory viewer"] = {"Contents", "Appearance"},
+        ["Crosshair and camera"] = {"Crosshair", "Motion"},
+    }
+    local function classify(section, flag)
+        if section == "Targeting (hold right mouse)" then
+            if flag:match("^target_") or flag:match("^tracer_") or flag:match("^bullet_tracer") or flag:match("^packet_tracer") or flag:match("^shot_impact") then return 2 end
+        elseif section == "Player ESP" then
+            if flag == "esp" then return 0 end -- master is available on both pages
+            if flag:match("^esp_box") or flag:match("^esp_fill") or flag:match("^esp_gradient") or flag:match("^esp_chams") or flag:match("^esp_health_") or flag:match("^esp_body_") or flag:match("^esp_material_chams") then return 2 end
+        elseif section == "Movement" then
+            if flag:match("^bunnyhop") or flag:match("^long_jump") or flag:match("^move_jump") then return 2 end
+        elseif section == "Weapon settings" then
+            if flag:match("^gun_spring") or flag == "gun_no_recoil" or flag == "gun_no_bob" or flag == "gun_no_obstruction" then return 2 end
+        elseif section == "Inventory viewer" then
+            if flag == "inventory_view" then return 0 end
+            if flag:match("^inventory_color") or flag:match("^inventory_scale") or flag:match("^inventory_spacing") or flag:match("^inventory_[xy]$") or flag:match("^inventory_drag") or flag:match("^inventory_custom") or flag:match("^inventory_.*color") then return 2 end
+        elseif section == "Crosshair and camera" then
+            if flag == "crosshair" then return 0 end
+            if flag:match("^crosshair_animate") or flag:match("^crosshair_pulse") or flag:match("^crosshair_rainbow") or flag:match("^crosshair_source_resize") or flag:match("^crosshair_speed") or flag:match("^crosshair_rotation") then return 2 end
+        end
+        return 1
+    end
+    function Library:OVXPageAllows(control)
+        local page = control.OVXPageState
+        return not page or control.OVXPage == 0 or control.OVXPage == page.selected
+    end
+    for holder, info in pairs(Library.OVXSections or {}) do
+        local names = pages[info.name]
+        if names then
+            local page = {selected = 1, controls = {}, buttons = {}}
+            info.page = page
+            local bar = Library:CreateObject("Frame", {
+                Name = "SectionPages", LayoutOrder = -100, Size = UDim2.new(1, 0, 0, 24),
+                BackgroundColor3 = Color3.fromRGB(25, 20, 34), BorderSizePixel = 0, ZIndex = 4, Parent = holder,
+            })
+            for index, name in ipairs(names) do
+                local button = Library:CreateObject("TextButton", {
+                    Name = "SectionPage", Position = UDim2.new((index - 1) / #names, 0, 0, 0),
+                    Size = UDim2.new(1 / #names, -1, 1, 0), BackgroundColor3 = Color3.fromRGB(45, 32, 59),
+                    BorderSizePixel = 0, TextColor3 = Color3.fromRGB(220, 207, 235),
+                    Text = name, TextSize = 12, Font = Enum.Font.Code, ZIndex = 5, Parent = bar,
+                })
+                page.buttons[index] = button
+                Library:Connection(button.MouseButton1Click, function() if not Library.UI.Faded then info.selectPage(index) end end, "section page")
+            end
+            for _, control in ipairs(Library.OVXControls or {}) do
+                if control.OVXRow and control.OVXRow.Parent == holder then
+                    control.OVXPage = classify(info.name, type(control.OVXFlag) == "string" and control.OVXFlag or "")
+                    control.OVXPageState = page
+                    table.insert(page.controls, control)
+                end
+            end
+            function info.selectPage(index)
+                if not page.buttons[index] then return end
+                page.selected = index
+                for _, popup in ipairs(Library.Popups) do if popup.Open then popup:Toggle(true) end end
+                for _, picker in pairs({Library.UI.CurrentSelectedColorPicker, Library.UI.CurrentSelectedColorPickerExtra}) do
+                    if picker and picker.Parent and picker.Parent:IsDescendantOf(holder) and picker.ColorPicker then
+                        pcall(function() picker.ColorPicker:RemoveFrame() end)
+                    end
+                end
+                for _, control in ipairs(page.controls) do
+                    local row = control.OVXRow
+                    row.Visible = Library:OVXPageAllows(control) and not control.Hiding
+                end
+                for i, button in ipairs(page.buttons) do
+                    button.BackgroundColor3 = i == index and Color3.fromRGB(103, 62, 140) or Color3.fromRGB(45, 32, 59)
+                end
+                holder.CanvasPosition = Vector2.new(0, 0)
+            end
+            info.selectPage(1)
         end
     end
 end)()
