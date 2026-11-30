@@ -11835,6 +11835,19 @@ do
         visual:Toggle({Name = "NPC " .. label, Flag = "npc_style_" .. key, Default = bot.settings[key], Callback = function(v) bot.settings[key] = v end})
     end
     visual:Label({Message = "NPC color"}):ColorPicker({Flag = "npc_style_color", Default = bot.color, Callback = function(v) bot.color = v end})
+    -- Independent flat component colors are an opt-in extension of the
+    -- shared NPC renderer; gradients and effects retain their own colors.
+    bot.componentColors, bot.useComponentColors = {}, false
+    function bot.colorFor(key, fallback)
+        return bot.separate and bot.useComponentColors and bot.componentColors[key] or fallback
+    end
+    visual:Toggle({Name = "Separate NPC component colors", Flag = "npc_component_enabled", Callback = function(v) bot.useComponentColors = v end})
+    for _, spec in ipairs({{"Name", "name"}, {"Second name", "secondaryName"}, {"Distance", "distance"}, {"Weapon", "weapon"}, {"Health number", "health"}, {"Box", "box"}, {"Box fill", "boxFill"}, {"Skeleton", "skeleton"}, {"Chams fill", "chamsFill"}, {"Chams outline", "chamsOutline"}}) do
+        local label, key = spec[1], spec[2]
+        bot.componentColors[key] = Color3.fromRGB(255, 255, 255)
+        visual:Label({Message = "NPC " .. label .. " color"}):ColorPicker({Flag = "npc_component_" .. key, Default = bot.componentColors[key], Callback = function(v) bot.componentColors[key] = v end})
+    end
+    visual:Label({Message = "Requires separate NPC settings; gradients and effects use their own colors."})
 end
 -- Share the replicated equipped-item and icon lookup with the preview and live ESP.
 function state.espWeaponName(character, player, isNpc)
@@ -12031,7 +12044,10 @@ end
         preview.tintActive = false
     end
     local function colorFor(ctx, key)
-        return ctx.botColor or (state.espColor and state.espColor(key)) or state.color
+        if ctx.botColor then
+            return state.botEsp and state.botEsp.colorFor and state.botEsp.colorFor(key, ctx.botColor) or ctx.botColor
+        end
+        return (state.espColor and state.espColor(key)) or state.color
     end
     local function text(ctx, key, value, x, y)
         local label = ctx.object(key, "TextLabel")
@@ -15964,6 +15980,11 @@ end)()
         esp_health_position = "esp_health", esp_weapon_icon_pixelated = "esp_weapon_icon",
         esp_gradient_espBoxGradientTop = "esp_boxes", esp_gradient_espBoxGradientBottom = "esp_boxes",
         esp_gradient_espFillGradientTop = "esp_box_fill", esp_gradient_espFillGradientBottom = "esp_box_fill",
+        npc_component_name = "npc_style_names", npc_component_secondaryName = "npc_style_names",
+        npc_component_distance = "npc_style_distance", npc_component_weapon = "npc_style_weapon",
+        npc_component_health = "npc_style_health", npc_component_box = "npc_style_espBox",
+        npc_component_boxFill = "npc_style_espBoxFill", npc_component_skeleton = "npc_style_espSkeleton",
+        npc_component_chamsFill = "npc_style_espChams", npc_component_chamsOutline = "npc_style_espChams",
     }
     local prefixes = {"esp_component_", "esp_opacity_", "esp_font_", "esp_text_outline_", "esp_outline_color_", "esp_outline_visible_color_", "esp_flag_outline_", "esp_flag_outline_color_"}
     local function ownerFor(flag)
@@ -15988,7 +16009,7 @@ end)()
     for index, control in ipairs(controls) do
         local row = control.OVXRow
         local info = row and Library.OVXSections and Library.OVXSections[row.Parent]
-        if info and info.name == "Player ESP" then
+        if info and (info.name == "Player ESP" or info.name == "NPC ESP") then
             table.insert(ordered, {row = row, order = row.LayoutOrder})
             row.LayoutOrder = index * 1000
             if type(control.OVXFlag) == "string" then owners[control.OVXFlag] = control end
@@ -16204,7 +16225,7 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v3 = {"npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
     local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
@@ -16376,6 +16397,7 @@ Library:Init()
         ["Multi use sends extra Consume requests; server acceptance varies"] = "multi_use",
         ["Based on replicated facing, not aim confirmation"] = "look_indicator",
         ["Separate NPC range overrides infinite range for NPCs only."] = "npc_range_enabled",
+        ["Requires separate NPC settings; gradients and effects use their own colors."] = "npc_component_enabled",
         ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
     }
     local tip = Library:CreateObject("TextLabel", {
@@ -16715,7 +16737,7 @@ Library:Connection(RunService.RenderStepped, function()
                     for key, obj in pairs(objects) do
                         if state.espTextCase and state.espTextCase ~= "Original" then obj.Text = state.formatEspCase(obj.Text) end
                         local style = state.espStyles[key]
-                        obj.Color, obj.Transparency = botColor or state.espColor(key), style.opacity
+                        obj.Color, obj.Transparency = botColor and state.botEsp.colorFor(key, botColor) or state.espColor(key), style.opacity
                         obj.Size, obj.Outline, obj.Font = state.fontSize, cfg.outline and style.outline, style.font ~= nil and style.font or state.espFont
                         -- Some Drawing implementations do not expose OutlineColor.
                         pcall(function() obj.OutlineColor = visibleOutline and style.visibleOutlineColor or style.outlineColor end)
@@ -16760,8 +16782,8 @@ Library:Connection(RunService.RenderStepped, function()
                     shapes.boxOutline.Color = highKdMarked and highKd.color or (visibleOutline and state.espStyles.boxOutline.visibleOutlineColor or state.espStyles.boxOutline.outlineColor)
                     shapes.boxOutline.Transparency = state.espStyles.boxOutline.opacity
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
-                    shapes.box.Color, shapes.box.Transparency = botColor or state.espColor("box"), state.espBoxAlpha
-                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor or state.espColor("boxFill"), state.espFillAlpha
+                    shapes.box.Color, shapes.box.Transparency = botColor and state.botEsp.colorFor("box", botColor) or state.espColor("box"), state.espBoxAlpha
+                    shapes.boxFill.Color, shapes.boxFill.Transparency = botColor and state.botEsp.colorFor("boxFill", botColor) or state.espColor("boxFill"), state.espFillAlpha
                     state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
                     state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
                     if state.espBoxGradient then shapes.box.Visible = false end
@@ -16784,7 +16806,7 @@ Library:Connection(RunService.RenderStepped, function()
                     state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
                     state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
-                    state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor)
+                    state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor and state.botEsp.colorFor("skeleton", botColor) or nil)
 
                 end
             end
@@ -16797,7 +16819,7 @@ Library:Connection(RunService.RenderStepped, function()
                     shapes.chams.FillTransparency = 0.6
                     shapes.chams.Parent = Library.UI.ScreenGUI
                 end
-                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, botColor or state.espColor("chamsFill"), botColor or state.espColor("chamsOutline")
+                shapes.chams.Adornee, shapes.chams.FillColor, shapes.chams.OutlineColor = character, botColor and state.botEsp.colorFor("chamsFill", botColor) or state.espColor("chamsFill"), botColor and state.botEsp.colorFor("chamsOutline", botColor) or state.espColor("chamsOutline")
                 shapes.chams.OutlineTransparency = state.espChamsOutlineAlpha
                 shapes.chams.DepthMode = cfg.espChamsVisible and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
                 shapes.chams.FillTransparency = state.espChamsAlpha

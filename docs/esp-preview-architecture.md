@@ -77,3 +77,5 @@ The existing player/NPC skeleton now selects R6 links when a model has a Torso a
 The live dynamic bounding-box helper also supports basic R6 Head/Torso/limbs alongside its original R15 extremities. This does **not** add box-sizing simulation to the 3D preview; its box remains an approximation. Custom rigs and live player/NPC projection still require Roblox testing.
 
 NPC-specific live render distance is available as an opt-in V2/V3 control; the preview uses a fixed sample and does not simulate range culling. The entity adapter now accepts R6 `Torso` as a root fallback when the usual roots are absent, without promising support for arbitrary rigs.
+
+V3 NPC flat component colors use the same settings for live ESP and registered preview adapters (name, distance, weapon, health number, box/fill, skeleton and chams clone tint). They require separate NPC settings and the component-color switch. Gradient/effect paths and other styling remain shared, and clone tint is not a Highlight outline; live Roblox and custom rigs remain unverified.
