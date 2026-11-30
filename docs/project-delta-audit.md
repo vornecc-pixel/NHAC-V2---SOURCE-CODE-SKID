@@ -1102,3 +1102,9 @@ Core gear grouping and section page installation now run immediately after the h
 
 ### Compact section tabs
 Section navigation now uses compact uppercase dark tabs with a purple selected outline, based on the supplied reference while retaining OV-X colors. Targeting has Aim, Silent aim, Trigger, TP kill, Auto shoot, and Visuals pages; packet/module auto-shoot remains on Auto shoot, with its own gear settings. Selected dropdown entries get an accent outline. Live rendering and clicking remain unverified without Roblox.
+
+## Loader version profiles: source review and limitations
+
+The supplied Backtrack source includes ESP styling, inventory viewer, hit sounds, weapon springs, gradients and configuration/UI features; the supplied Pin.Reta source includes target acquisition, inventory, projectile handling, manipulation and skins; Tomboy includes manipulation, module/packet auto-shoot, streaming and material chams. These are feature-coverage observations, not evidence that any implementation is better, compatible, complete, or successful on a live server. Existing implementation mappings and gaps above remain applicable.
+
+The new loader uses the supplied OV-X logo and offers three **curated menu views** after successful initialization: V1 shows essential controls; V2 adds expanded features; V3 exposes all controls integrated into this build, including experimental ones. These are not separate source payloads, independent builds, a safety boundary, or a claim of perfect source parity. Features hidden by a profile still exist in the build and may be affected by configs or bindings. The profile changes visibility, not saved values; rerun to choose another. Any initialization error remains visible rather than falsely presenting the build as ready.

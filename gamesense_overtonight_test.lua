@@ -37,32 +37,43 @@ do
         shade.Size, shade.BackgroundColor3, shade.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 1
         shade.BorderSizePixel, shade.Active, shade.Parent = 0, false, screen
         local card = Instance.new("Frame")
-        card.AnchorPoint, card.Position, card.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(350, 116)
+        card.AnchorPoint, card.Position, card.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(400, 200)
         card.BackgroundColor3, card.BorderColor3, card.Parent = Color3.fromRGB(18, 18, 18), Color3.fromRGB(65, 65, 65), shade
         local accent = Instance.new("Frame")
         accent.Size, accent.Position, accent.BorderSizePixel, accent.Parent = UDim2.new(1, -4, 0, 2), UDim2.fromOffset(2, 2), 0, card
-        accent.BackgroundColor3 = Color3.fromRGB(153, 196, 39)
+        accent.BackgroundColor3 = Color3.fromRGB(160, 95, 220)
+        local glow = Instance.new("ImageLabel")
+        glow.Size, glow.Position, glow.BackgroundTransparency = UDim2.fromOffset(92, 92), UDim2.new(0.5, -46, 0, 8), 1
+        glow.Image, glow.ImageColor3, glow.ImageTransparency, glow.Parent = "rbxassetid://125798259157903", Color3.fromRGB(153, 70, 232), 0.55, card
+        local logo = Instance.new("ImageLabel")
+        logo.Size, logo.Position, logo.BackgroundTransparency = UDim2.fromOffset(68, 68), UDim2.new(0.5, -34, 0, 20), 1
+        logo.Image, logo.Parent = "rbxassetid://125798259157903", card
         local title = Instance.new("TextLabel")
-        title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 14), 1
-        title.Font, title.Text, title.TextSize, title.TextColor3 = Enum.Font.GothamBold, "OVERTONIGHT", 22, Color3.fromRGB(235, 235, 235)
+        title.Size, title.Position, title.BackgroundTransparency = UDim2.new(1, -20, 0, 34), UDim2.fromOffset(10, 90), 1
+        title.Font, title.Text, title.TextSize, title.TextColor3 = Enum.Font.GothamBold, "OV-X  /  OVERTONIGHT", 20, Color3.fromRGB(235, 235, 235)
         title.Parent = card
         local status = Instance.new("TextLabel")
-        status.Size, status.Position, status.BackgroundTransparency = UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 49), 1
+        status.Size, status.Position, status.BackgroundTransparency = UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 126), 1
         status.Font, status.Text, status.TextSize, status.TextColor3 = Enum.Font.SourceSans, "Preparing interface...", 14, Color3.fromRGB(190, 190, 190)
         status.Parent = card
         local track = Instance.new("Frame")
-        track.Size, track.Position, track.BorderSizePixel = UDim2.new(1, -40, 0, 6), UDim2.fromOffset(20, 85), 0
+        track.Size, track.Position, track.BorderSizePixel = UDim2.new(1, -40, 0, 6), UDim2.fromOffset(20, 164), 0
         track.BackgroundColor3, track.Parent = Color3.fromRGB(40, 40, 40), card
         local fill = Instance.new("Frame")
-        fill.Size, fill.BorderSizePixel, fill.BackgroundColor3, fill.Parent = UDim2.fromScale(0, 1), 0, Color3.fromRGB(153, 196, 39), track
+        fill.Size, fill.BorderSizePixel, fill.BackgroundColor3, fill.Parent = UDim2.fromScale(0, 1), 0, Color3.fromRGB(160, 95, 220), track
         pcall(function()
             blur = Instance.new("BlurEffect")
             blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
         end)
         local intro = {alive = true, started = os.clock()}
+        pcall(function()
+            intro.spin = TweenService:Create(logo, TweenInfo.new(10, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
+            intro.spin:Play()
+        end)
         function intro.destroy()
             if not intro.alive then return end
             intro.alive = false
+            if intro.spin then pcall(function() intro.spin:Cancel() end) end
             pcall(function() screen:Destroy() end)
             pcall(function() blur:Destroy() end)
             if env.__OvertonightIntro == intro then env.__OvertonightIntro = nil end
@@ -72,27 +83,41 @@ do
             status.Text = message
             TweenService:Create(fill, TweenInfo.new(0.25), {Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)}):Play()
         end
-        function intro.finish()
-            if not intro.alive then return end
-            intro.stage("Ready", 1)
-            task.delay(math.max(0.6, 2 - (os.clock() - intro.started)), function()
-                if not intro.alive then return end
-                pcall(function()
-                    TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-                    if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 0}):Play() end) end
-                    TweenService:Create(card, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-                    TweenService:Create(title, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
-                    TweenService:Create(status, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+        function intro.finish(onSelect)
+            if not intro.alive or intro.choosing then return end
+            intro.choosing = true
+            intro.stage("Choose your version", 1)
+            title.Text = "SELECT YOUR VERSION"
+            status.Text = "Curated feature views · V3 shows all integrated features"
+            status.TextSize = 13
+            track.Visible = false
+            card.Size = UDim2.fromOffset(460, 268)
+            for index, spec in ipairs({
+                {"V1", "ESSENTIAL", "Core features"},
+                {"V2", "EXPANDED", "Core + advanced"},
+                {"V3", "COMPLETE", "All integrated"},
+            }) do
+                local button = Instance.new("TextButton")
+                button.Size = UDim2.fromOffset(132, 62)
+                button.Position = UDim2.new(0, 23 + (index - 1) * 142, 0, 175)
+                button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(30, 25, 40), Color3.fromRGB(121, 70, 166)
+                button.TextColor3, button.Font, button.TextSize = Color3.fromRGB(235, 225, 245), Enum.Font.Code, 14
+                button.Text = spec[1] .. "  /  " .. spec[2] .. "\n" .. spec[3]
+                button.Parent = card
+                button.MouseButton1Click:Connect(function()
+                    if not intro.alive or intro.selected then return end
+                    intro.selected = spec[1]
+                    intro.destroy()
+                    if onSelect then onSelect(spec[1]) end
                 end)
-                task.delay(0.45, intro.destroy)
-            end)
+            end
         end
         env.__OvertonightIntro = intro
         TweenService:Create(shade, TweenInfo.new(0.4), {BackgroundTransparency = 0.4}):Play()
         if blur then pcall(function() TweenService:Create(blur, TweenInfo.new(0.4), {Size = 18}):Play() end) end
         intro.stage("Preparing interface...", 0.1)
         -- A failed or interrupted initialization cannot leave a permanent blur.
-        task.delay(60, intro.destroy)
+        task.delay(60, function() if intro.alive and not intro.choosing then intro.destroy() end end)
     end)
     if not ok then
         if env.__OvertonightIntro and env.__OvertonightIntro.destroy then pcall(env.__OvertonightIntro.destroy) end
@@ -4023,7 +4048,7 @@ do -- Library
                             end
                         end
                         if child.SetVisible then
-                            child:SetVisible(group.open)
+                            child:SetVisible(group.open and not child.OVXVersionHidden)
                             if group.open and Library.OVXPageAllows and not Library:OVXPageAllows(child) then child.OVXRow.Visible = false end
                         end
                     end
@@ -5339,7 +5364,7 @@ do -- Library
                 local flag = type(control.OVXFlag) == "string" and control.OVXFlag or ""
                 local isDescription = control.OVXIsLabel and flag == ""
                 local ok, name = pcall(function() return control.GetName and control:GetName() or control.OVXName end)
-                if info and not isDescription and ok and type(name) == "string" and name ~= "" then
+                if info and not control.OVXVersionHidden and not isDescription and ok and type(name) == "string" and name ~= "" then
                     local lower = name:lower()
                     local namePos = lower:find(query, 1, true)
                     local flagPos = flag:lower():find(query, 1, true)
@@ -7758,16 +7783,18 @@ task.spawn(function()
     local function ready()
         if sent or activeLibrary.OVXStartupError then return end
         sent = true
-        if intro and intro.alive then intro.finish() end
-        task.delay(intro and 2.5 or 0.1, function()
-            if getgenv().Library ~= activeLibrary or not activeLibrary.UI.ScreenGUI or not activeLibrary.UI.ScreenGUI.Parent then return end
-            local ok, err = pcall(function() activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT!!!!!", Delay = 8}) end)
-            if not ok then warn("[Overtonight] Welcome notification failed: " .. tostring(err)) end
-        end)
+        local function selected(version)
+            if getgenv().Library ~= activeLibrary then return end
+            if activeLibrary.OVXSelectVersion then activeLibrary:OVXSelectVersion(version) end
+            if activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
+                pcall(function() activeLibrary:Notify({Message = "WELCOME TO OVERTONIGHT  |  " .. version, Delay = 8}) end)
+            end
+        end
+        if intro and intro.alive then intro.finish(selected) else selected("V3") end
     end
-    if intro then intro.ready = ready; task.delay(8, ready) else ready() end
+    activeLibrary.OVXReady = ready
+    if intro then intro.ready = ready end
 end)
-
 
 if Library then Library.OVXStage = "initializing settings" end
 task.delay(8, function()
@@ -14898,7 +14925,7 @@ end)()
     end
     function Library:OVXPageAllows(control)
         local page = control.OVXPageState
-        return not page or control.OVXPage == 0 or control.OVXPage == page.selected
+        return not control.OVXVersionHidden and (not page or control.OVXPage == 0 or control.OVXPage == page.selected)
     end
     for holder, info in pairs(Library.OVXSections or {}) do
         local names = pages[info.name]
@@ -14950,6 +14977,31 @@ end)()
                 holder.CanvasPosition = Vector2.new(0, 0)
             end
             info.selectPage(1)
+        end
+    end
+end)()
+
+-- Curated menu views, not separate payloads or a security boundary. Hidden
+-- features are still present in this integrated build and saved configs.
+;(function()
+    local v3 = {"manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
+    local v2 = {"silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local basic = {esp=true, npc_esp=true, world_esp_master=true, corpse_esp=true, inventory_view=true, crosshair=true, aim_target_players=true, aim_target_friendlies=true, aim_target_sorting=true}
+    local function level(control)
+        local flag = type(control.OVXFlag) == "string" and control.OVXFlag:lower() or ""
+        if flag == "" or basic[flag] then return 1 end
+        for _, word in ipairs(v3) do if flag:find(word, 1, true) then return 3 end end
+        for _, word in ipairs(v2) do if flag:find(word, 1, true) then return 2 end end
+        return 1
+    end
+    function Library:OVXSelectVersion(version)
+        local selected = ({V1=1, V2=2, V3=3})[version] or 3
+        self.OVXVersion = "V" .. selected
+        for _, control in ipairs(self.OVXControls or {}) do
+            control.OVXVersionHidden = level(control) > selected
+            if control.OVXRow then
+                control.OVXRow.Visible = not control.OVXVersionHidden and not control.Hiding and (not self.OVXPageAllows or self:OVXPageAllows(control))
+            end
         end
     end
 end)()
@@ -15090,7 +15142,7 @@ Library:Init()
     end
     Library:Connection(RunService.RenderStepped, function() if Library.UI.Faded and tip.Visible then tip.Visible = false; token += 1 end end, "feature description visibility")
 end)()
-do local intro = getgenv().__OvertonightIntro; if intro and intro.ready then intro.stage("Interface ready; connecting features...", 0.75); intro.ready() end end
+do local intro = getgenv().__OvertonightIntro; if intro then intro.stage("Interface ready; connecting features...", 0.75) end end
 state.originalUnload = Library.Unload
 Library.Unload = function(self)
     local intro = getgenv().__OvertonightIntro
@@ -15594,7 +15646,10 @@ end
 end, function(err) return tostring(err) end)
 Library.OVXBuildFinished = true
 if Library.OVXLoadingStatus then pcall(function() Library.OVXLoadingStatus:Destroy() end); Library.OVXLoadingStatus = nil end
-if not startupOk then
+if startupOk then
+    local intro = getgenv().__OvertonightIntro
+    if intro and intro.ready then intro.ready() elseif Library.OVXReady then Library.OVXReady() end
+else
     Library.OVXStartupError = tostring(startupError)
     local detail = "[OV-X] Initialization stopped in " .. tostring(Library.OVXStage) .. ": " .. tostring(startupError)
     warn(detail)

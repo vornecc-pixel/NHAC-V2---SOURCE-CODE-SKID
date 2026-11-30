@@ -142,20 +142,24 @@ local oldDestroyed=false
 env.__OvertonightIntro={destroy=function() oldDestroyed=true end}
 local function getgenv() return env end
 local function warn(msg) error(msg) end
-local Instance={new=function(kind) local o={kind=kind}; function o:Destroy() self.destroyed=true end; table.insert(objects,o); return o end}
+local Instance={new=function(kind) local o={kind=kind,MouseButton1Click={}}; function o.MouseButton1Click:Connect(fn) self.fn=fn end; function o:Destroy() self.destroyed=true end; table.insert(objects,o); return o end}
 local UDim2={fromScale=function(...) return {...} end,fromOffset=function(...) return {...} end,new=function(...) return {...} end}
 local Vector2={new=function(...) return {...} end}
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}
-local Enum={Font={GothamBold=1,SourceSans=2}}
+local Enum={Font={GothamBold=1,SourceSans=2,Code=3}}
 local TweenInfo={new=function(...) return {...} end}
 local TweenService={Create=function(_,_,_,_) return {Play=function() end} end}
 local Lighting={}; local function gethui() return {} end
 local task={delay=function(t,fn) table.insert(scheduled,{t=t,fn=fn}) end,wait=function() end}
 ''', fragment('do\n    local env = getgenv()\n    local previous = env.__OvertonightIntro', '--\ndo -- Folders'), '''
 assert(oldDestroyed and env.__OvertonightIntro and env.__OvertonightIntro.alive)
-local intro=env.__OvertonightIntro; intro.stage('Building',0.5); intro.finish()
-for _,entry in ipairs(scheduled) do if entry.t==2 then entry.fn() end end
-for _,entry in ipairs(scheduled) do if entry.t==0.45 then entry.fn() end end
+local selected
+local intro=env.__OvertonightIntro; intro.stage('Building',0.5); intro.finish(function(v) selected=v end)
+assert(intro.choosing and intro.alive and not selected)
+for _,entry in ipairs(scheduled) do if entry.t==60 then entry.fn() end end
+assert(intro.alive)
+local buttons={}; for _,object in ipairs(objects) do if object.kind=='TextButton' then table.insert(buttons,object) end end
+assert(#buttons==3); buttons[2].MouseButton1Click.fn(); assert(selected=='V2')
 assert(not intro.alive and env.__OvertonightIntro==nil and objects[1].destroyed)
 for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(object.destroyed) end end
 ''')
@@ -246,21 +250,20 @@ assert(POPUP.Position.Y.Offset==398 and POPUP.Position.X.Offset==284)
 CONTROL:Toggle(); assert(not CONTROL.Open and not POPUP.Visible)
 '''.replace('CONTROL',prefix).replace('POPUP',prefix+'MainOutline'))
 
-run('welcome normal and stalled initialization', '''
-local env, scheduled, notices = {}, {}, {}
+run('welcome follows explicit version selection', '''
+local env, notices = {}, {}
 local intro={alive=true, finished=0}
-function intro.finish() intro.finished+=1 end
+function intro.finish(callback) intro.finished+=1; intro.choose=callback end
 env.__OvertonightIntro=intro
 local function getgenv() return env end
 local Library={UI={ScreenGUI={Parent=true}}}; env.Library=Library
 function Library:Notify(o) table.insert(notices,o.Message) end
-local function warn(msg) error(msg) end
-local task={spawn=function(f) f() end,delay=function(t,f) table.insert(scheduled,{t=t,fn=f}) end}
+function Library:OVXSelectVersion(v) self.selected=v end
+local task={spawn=function(f) f() end}
 ''', fragment('task.spawn(function()\n    local intro, activeLibrary = getgenv().__OvertonightIntro, Library\n    local sent = false', '\n\nif Library then Library.OVXStage'), '''
-assert(intro.ready and #scheduled==1 and scheduled[1].t==8)
-intro.ready(); assert(intro.finished==1 and #scheduled==2)
-scheduled[1].fn(); scheduled[2].fn()
-assert(intro.finished==1 and #notices==1 and notices[1]=='WELCOME TO OVERTONIGHT!!!!!')
+assert(intro.ready and intro.finished==0 and #notices==0)
+intro.ready(); intro.ready(); assert(intro.finished==1 and #notices==0)
+intro.choose('V2'); assert(Library.selected=='V2' and #notices==1 and notices[1]:find('V2'))
 ''')
 
 run('independent ESP style controls', '''
@@ -2174,4 +2177,15 @@ targetInfo.selectPage(1); assert(not statusChild.OVXRow.Visible and Library:OVXP
 assert(esp.OVXRow.Visible and not name.OVXRow.Visible and not box.OVXRow.Visible)
 name.Hiding=false; box.Hiding=false; espInfo.selectPage(2); assert(esp.OVXRow.Visible and not name.OVXRow.Visible and box.OVXRow.Visible and box.value)
 espInfo.selectPage(1); assert(name.OVXRow.Visible and not box.OVXRow.Visible and not Library:OVXPageAllows(box))
+''')
+
+run('version profiles filter pages and preserve values', '''
+local function c(flag) return {OVXFlag=flag, OVXRow={Visible=true}, value=true} end
+local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged}}
+function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
+''', fragment('-- Curated menu views, not separate payloads or a security boundary.', '\n;(function()\nlocal ok, err = pcall(function()\nlocal config = Configs:Section'), '''
+Library:OVXSelectVersion('V1'); assert(esp.OVXRow.Visible and not silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and not manipulation.OVXRow.Visible and not packet.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value)
 ''')
