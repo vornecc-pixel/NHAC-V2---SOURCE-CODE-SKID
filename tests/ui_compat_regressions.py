@@ -165,3 +165,12 @@ assert 'Name = "Test health bar animation"' not in source
 assert 'Version = "test build"' not in source
 assert 'section:Toggle({Name = "Corpse ESP", Flag = "corpse_esp"' in source
 print('PASS compact sections, preview, branding and navigation source checks')
+
+assert 'UIListLayout_3.AbsoluteContentSize.Y + 33' in source
+assert 'SectionScrolling.AbsoluteCanvasSize.Y + 4' not in source
+assert 'Name = "FeatureTooltip"' in source and 'Name = "CursorFallback"' in source
+assert 'local hitFeedback = Settings:Section' in source
+assert 'PlayerTab:Section({Name = "Movement", Side = "Right"' in source
+for asset in ('100854433587413', '124191426421505', '135574822636005', '105554644760301', '126424837366182', '77297696078570'):
+    assert 'rbxassetid://' + asset in source
+print('PASS requested icons, section fitting, columns and tooltip source checks')

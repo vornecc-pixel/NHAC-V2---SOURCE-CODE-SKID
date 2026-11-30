@@ -1219,7 +1219,7 @@ local modifiedSounds={}; local audioOriginal={}; local state={customHitsound=fal
 local hitSounds={['never lose']='default',legacy='legacy-id',['csgo kill']='kill-id',rust='rust-id'}; local hitSoundNames={'never lose','rust','csgo kill'}
 local controls={}; local hitFeedback={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end}
 local made={}; local Instance={new=function() local x={Play=function(self) self.played=true end,Destroy=function(self) self.destroyed=true end}; table.insert(made,x); return x end}; local game={GetService=function() return {} end}; local Debris={AddItem=function(_,o,n) o.debris=n end}; local function warn() end
-''', fragment('local function restoreHitSounds(category)', '\nlocal hitFeedback = Combat:Section') + '\n' + fragment('-- Backtrack uses distinct MainGui sound IDs', '-- ProjectileInflict observations'), '''
+''', fragment('local function restoreHitSounds(category)', '\nlocal hitFeedback = Settings:Section') + '\n' + fragment('-- Backtrack uses distinct MainGui sound IDs', '-- ProjectileInflict observations'), '''
 local function sound(id) return {Parent=true,SoundId=id,Volume=0.8,PlaybackSpeed=1.2,IsA=function(_,s) return s=='Sound' end} end
 local head=sound('rbxassetid://4585351098'); state.hitSoundStyles.apply(head); assert(head.SoundId=='rbxassetid://4585351098')
 state.customHitsound=true; state.hitSoundStyles.apply(head); assert(head.SoundId=='legacy-id' and modifiedSounds[head].category=='legacy'); restoreHitSounds('legacy'); assert(head.SoundId=='rbxassetid://4585351098' and head.Volume==0.8)
@@ -1602,7 +1602,7 @@ local function flag(initial)
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', ';(function()\nlocal config = Configs:Section({Name = "Configurations"'), '''
-local h=state.featureHotkeys; assert(#h.entries==65); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get())
 h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(not Library.Flags.aim_enabled:Get()); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
@@ -1754,7 +1754,7 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 65 and len(set(actions)) == 65
+assert len(actions) == 68 and len(set(actions)) == 68
 assert set(actions) - toggles == {'transform_position', 'transform_rotation', 'world_esp_item', 'world_esp_vehicle', 'world_esp_heli', 'world_esp_exit'}
 print('PASS hotkey actions reference registered toggles')
 
@@ -2116,4 +2116,19 @@ assert(not otherSection.Hiding and not unrelated.Hiding and not nestedMaster.Hid
 assert(#esp.OVXGroup.children==1 and espOption.Hiding)
 assert(#item.OVXGroup.children==1 and itemFont.Hiding and not vehicleFont.Hiding)
 assert(nestedMaster.OVXGear.TextTransparency==0.65)
+''')
+
+run('section fit follows content instead of viewport and respects manual resize', '''
+local Section={ManualSize=false,UpdateSection=function() end}
+local SectionOutline={Parent={AbsoluteSize={Y=600}},Size={Y={Offset=480}}}
+local UIListLayout_3={AbsoluteContentSize={Y=20}}
+local UDim2={new=function(_,x,_,y) return {X={Offset=x},Y={Offset=y}} end}
+local TweenInfo={new=function() return {} end}; local Enum={EasingStyle={Quad=1},EasingDirection={Out=1}}
+local Library={TweenObject=function(_,obj,_,props) obj.Size=props.Size end}
+''', fragment('                    local function fitSection()', '                    Library:Connection(UIListLayout_3:GetPropertyChangedSignal("AbsoluteContentSize"), fitSection)'), '''
+fitSection(); assert(SectionOutline.Size.Y.Offset==55)
+UIListLayout_3.AbsoluteContentSize.Y=230; fitSection(); assert(SectionOutline.Size.Y.Offset==263)
+UIListLayout_3.AbsoluteContentSize.Y=800; fitSection(); assert(SectionOutline.Size.Y.Offset==480)
+UIListLayout_3.AbsoluteContentSize.Y=20; fitSection(); assert(SectionOutline.Size.Y.Offset==55)
+Section.ManualSize=true; UIListLayout_3.AbsoluteContentSize.Y=200; fitSection(); assert(SectionOutline.Size.Y.Offset==55)
 ''')

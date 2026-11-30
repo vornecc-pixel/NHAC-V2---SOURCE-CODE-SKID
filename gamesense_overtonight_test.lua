@@ -4210,6 +4210,7 @@ do -- Library
                     Flag = Library.NewFlag(),
                     Callback = function() end,
                 }, Options or {})
+                Label.OVXFlag = Options.Flag
                 --
                 local Keybind = {}
                 --
@@ -5562,7 +5563,7 @@ do -- Library
                 Library:CreateObject("TextLabel", {
                     Name = "TabName", Text = Options.Name, BackgroundTransparency = 1,
                     Position = UDim2.new(0, 0, 1, -16), Size = UDim2.new(1, 0, 0, 14),
-                    TextColor3 = Color3.fromRGB(180, 180, 180), TextSize = 10,
+                    TextColor3 = Color3.fromRGB(180, 180, 180), TextSize = Options.Name == "Player Exploits" and 8 or 10,
                     Font = Enum.Font.Code, ZIndex = 4, Parent = TabActive,
                 })
             end
@@ -6157,13 +6158,13 @@ do -- Library
                         Section:UpdateSection()
                         if not Section.ManualSize then
                             local maxHeight = math.max(100, math.min(480, SectionOutline.Parent.AbsoluteSize.Y - 20))
-                            local height = math.clamp(SectionScrolling.AbsoluteCanvasSize.Y + 4, 70, maxHeight)
+                            local height = math.clamp(UIListLayout_3.AbsoluteContentSize.Y + 33, 55, maxHeight)
                             if math.abs(SectionOutline.Size.Y.Offset - height) > 1 then
                                 Library:TweenObject(SectionOutline, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(1, -6, 0, height)})
                             end
                         end
                     end
-                    Library:Connection(SectionScrolling:GetPropertyChangedSignal("AbsoluteCanvasSize"), fitSection)
+                    Library:Connection(UIListLayout_3:GetPropertyChangedSignal("AbsoluteContentSize"), fitSection)
                     Library:Connection(Parent:GetPropertyChangedSignal("AbsoluteSize"), fitSection)
                     task.defer(fitSection)
                     --
@@ -7566,6 +7567,11 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
         AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 20000,
         Visible = false, Parent = Library.UI.ScreenGUI,
     }, true)
+    local fallback = Library:CreateObject("TextLabel", {
+        Name = "CursorFallback", Text = "◆", Font = Enum.Font.GothamBold, TextSize = 21,
+        TextColor3 = Color3.fromRGB(197, 143, 255), TextStrokeColor3 = Color3.fromRGB(20, 10, 30), TextStrokeTransparency = 0,
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20001, Parent = cursor,
+    }, true)
     local previous, active = nil, false
     Library:Connection(RunService.RenderStepped, function(dt)
         local shown = not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible
@@ -7575,6 +7581,7 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
             local position = UserInputService:GetMouseLocation()
             cursor.Position = UDim2.fromOffset(position.X, position.Y)
             cursor.Rotation = (cursor.Rotation + math.min(dt, 0.1) * 90) % 360
+            fallback.Visible = not cursor.IsLoaded
             cursor.Visible = true
         elseif active then
             active, cursor.Visible = false, false
@@ -7586,12 +7593,12 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
         cursor.Visible = false
     end
 end)()
-local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://18248771514"})
-local PlayerTab = Window:CreateTab({Name = "Player", Icon = "rbxassetid://15453359751"})
-local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://15453344494"})
-local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://15453335745"})
-local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://15453349637"})
-local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://15453364412"})
+local Combat = Window:CreateTab({Name = "Combat", Icon = "rbxassetid://100854433587413"})
+local PlayerTab = Window:CreateTab({Name = "Player Exploits", Icon = "rbxassetid://105554644760301"})
+local Visuals = Window:CreateTab({Name = "ESP", Icon = "rbxassetid://124191426421505"})
+local Misc = Window:CreateTab({Name = "Misc", Icon = "rbxassetid://135574822636005"})
+local Settings = Window:CreateTab({Name = "Settings", Icon = "rbxassetid://126424837366182"})
+local Configs = Window:CreateTab({Name = "Configs", Icon = "rbxassetid://77297696078570"})
 Window:SetTab(3)
 -- Schedule the welcome as soon as the window exists, not after every feature.
 -- If later setup stalls or fails, the intro still clears and the message appears.
@@ -10214,10 +10221,10 @@ Library:Connection(RunService.RenderStepped, function()
     end
 end, "timed teleport aiming")
 
-local movement = PlayerTab:Section({Name = "Movement", Fill = true})
+local movement = PlayerTab:Section({Name = "Movement", Side = "Right", Fill = true})
 movement = state.organizeSection(PlayerTab, movement, {
     {name = "Movement: flight and water", side = "Left", patterns = {"fly", "water", "drown", "fall damage", "no_fall"}},
-    {name = "Movement: resolver and peeks", side = "Left", patterns = {"ug_", "peek", "underground"}},
+    {name = "Movement: resolver and peeks", side = "Right", patterns = {"ug_", "peek", "underground"}},
     {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
     {name = "Item actions", side = "Left", tab = Misc, patterns = {"multi_use", "multi use", "pickup"}},
 })
@@ -12780,10 +12787,10 @@ local function restoreHitSounds(category)
         end
     end
 end
-local hitFeedback = Combat:Section({Name = "Hit sounds", Side = "Right", Fill = true})
-hitFeedback = state.organizeSection(Combat, hitFeedback, {
-    {name = "Hit feedback", side = "Right", patterns = {"hitlogs", "hitmarker", "hit_marker", "hit_stars", "hit_vfx", "hit_impact", "hit particle", "hit impact", "hit stars"}},
-    {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume"}},
+local hitFeedback = Settings:Section({Name = "Hit sounds", Side = "Right", Fill = true})
+hitFeedback = state.organizeSection(Settings, hitFeedback, {
+    {name = "Weapon audio", side = "Right", patterns = {"gunsound", "gun sound", "gun volume", "hitmarker_volume"}},
+    {name = "Hit feedback", side = "Right", tab = Combat, patterns = {"hitlogs", "hitmarker", "hit_marker", "hit_stars", "hit_vfx", "hit_impact", "hit particle", "hit impact", "hit stars"}},
 })
 hitFeedback:Toggle({Name = "Custom hit sound", Flag = "hitsound_enabled", Callback = function(v) state.customHitsound = v; if not v then restoreHitSounds("legacy") end end})
 hitFeedback:Dropdown({Name = "Sound", Flag = "hitsound_name", Content = hitSoundNames, Default = "never lose", Callback = function(v) state.hitsoundName = v end})
@@ -14381,7 +14388,7 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
         {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
-        {"Bunnyhop", "bunnyhop"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
+        {"Bunnyhop", "bunnyhop"}, {"Jump height", "move_jump_height"}, {"Gravity", "move_gravity"}, {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
         {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
         {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
         {"Module auto shoot", "module_autoshoot"}, {"Packet auto shoot", "packet_autoshoot"}, {"TP kill", "tpkill"},
@@ -14645,6 +14652,69 @@ function state.restoreVisualProperties()
     end
 end
 Library:Init()
+-- Explanations remain available on hover without occupying permanent rows.
+;(function()
+    if Library.NewUI then return end
+    local descriptions = {
+        ["Requests streaming for missing characters; may increase bandwidth and memory."] = "esp_force_stream",
+        ["Tomboy CreateBullet path; silent aim needed for redirection. Hits unverified."] = "module_autoshoot",
+        ["Paused while triggerbot, mouse auto shoot or packet auto shoot is enabled."] = "module_autoshoot",
+        ["Sends real projectile remotes; server acceptance and damage are unverified."] = "packet_autoshoot",
+        ["Paused while triggerbot or mouse auto shoot is enabled."] = "packet_autoshoot",
+        ["Target stats depend on replicated data; unknown values are shown as --."] = "target_info",
+        ["Wallbang requires silent aim; server dependent"] = "aim_wallbang",
+        ["Manipulation requires silent aim"] = "aim_manipulation",
+        ["Packet tracer shows the requested path, not confirmed damage."] = "packet_tracer",
+        ["Predicted target point only; not a confirmed hit"] = "shot_impact",
+        ["Requires silent aim and visible target; sends mouse input"] = "auto_shoot",
+        ["Moves your character; may be rejected or unsafe"] = "target_peek",
+        ["Icons require asset IDs; dropped items can use replicated item icons"] = "world_esp_item",
+        ["Only replicated inventory is visible"] = "inventory_view",
+        ["Tomboy R7 sets every AmmoTypes RecoilStrength to 1; server effect unknown."] = "ammo_recoil_override",
+        ["Experimental; not a universal bypass"] = "aa_enabled",
+        ["Game UpdateTilt only; server acceptance is unknown"] = "custom_pitch",
+        ["Only plays the chosen track; game/asset permissions apply"] = "custom_animation",
+        ["Duplicates local CreateBullet calls; server acceptance is unknown"] = "gun_double_tap",
+        ["Multi use sends extra Consume requests; server acceptance varies"] = "multi_use",
+        ["Based on replicated facing, not aim confirmation"] = "look_indicator",
+        ["Local appearance only; does not spoof server pitch"] = "visualize_pitch",
+    }
+    local tip = Library:CreateObject("TextLabel", {
+        Name = "FeatureTooltip", BackgroundColor3 = Color3.fromRGB(30, 24, 41), BorderColor3 = Color3.fromRGB(125, 74, 168),
+        Size = UDim2.fromOffset(260, 42), Visible = false, TextWrapped = true, TextColor3 = Color3.fromRGB(225, 215, 237),
+        TextSize = 12, Font = Enum.Font.Code, ZIndex = 15000, Parent = Library.UI.ScreenGUI,
+    }, true)
+    local byTarget, recent, token = {}, {}, 0
+    for _, control in ipairs(Library.OVXControls or {}) do
+        local row = control.OVXRow
+        if row and control.ConfigType == "toggle" then recent[row.Parent] = control end
+        if row and row.Name == "PreviewLabel" and control.OVXFlag == nil and control.GetName and control.SetVisible then
+            local message = control:GetName()
+            local target = descriptions[message] and Library.Flags[descriptions[message]] or recent[row.Parent]
+            if target and target.OVXRow then
+                byTarget[target] = byTarget[target] and (byTarget[target] .. "\n" .. message) or message
+                control:SetVisible(false)
+            end
+        end
+    end
+    for control, message in pairs(byTarget) do
+        Library:Connection(control.OVXRow.MouseEnter, function()
+            token += 1; local expected = token
+            task.delay(0.6, function()
+                if token ~= expected or Library.UI.Faded or not control.OVXRow.Visible then return end
+                local mouse = UserInputService:GetMouseLocation()
+                local camera = Workspace.CurrentCamera
+                local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+                tip.Text = message
+                tip.Size = UDim2.fromOffset(260, math.clamp(28 + math.floor(#message / 38) * 14, 42, 120))
+                tip.Position = UDim2.fromOffset(math.clamp(mouse.X + 14, 0, math.max(0, viewport.X - 260)), math.clamp(mouse.Y + 18, 0, math.max(0, viewport.Y - tip.Size.Y.Offset)))
+                tip.Visible = true
+            end)
+        end, "feature description hover")
+        Library:Connection(control.OVXRow.MouseLeave, function() token += 1; tip.Visible = false end, "feature description leave")
+    end
+    Library:Connection(RunService.RenderStepped, function() if Library.UI.Faded and tip.Visible then tip.Visible = false; token += 1 end end, "feature description visibility")
+end)()
 -- Group only controls with an explicit feature prefix and the same section.
 -- Unmatched controls remain visible rather than being hidden under the wrong master.
 ;(function()
@@ -14654,6 +14724,8 @@ Library:Init()
         target_info = {"target_info_", "target_health_"}, target_status = {"target_status_"},
         target_line = {"target_line_"}, inventory_view = {"inventory_"}, finder_enabled = {"finder_"},
         bullet_tracer = {"tracer_", "bullet_tracer_"}, packet_tracer = {"packet_tracer_"}, shot_impact = {"shot_impact_"},
+        bunnyhop = {"bunnyhop_"}, move_jump_height = {"move_jump_value"}, move_gravity = {"move_gravity_"}, move_slope = {"move_slope_"}, gun_rapid = {"gun_delay"},
+        transform_position = {"transform_x", "transform_y", "transform_z"}, transform_rotation = {"transform_pitch", "transform_yaw", "transform_roll", "transform_spin_"},
         freecam = {"freecam_"}, third_person = {"third_person_"}, fly = {"fly_"}, move_speed = {"move_speed_", "walk_speed"},
         aim_manipulation = {"manipulation_"}, silent_aim = {"silent_"}, fake_lag = {"fake_lag_"},
         aa_enabled = {"aa_"}, auto_shoot = {"auto_shoot_"}, triggerbot = {"triggerbot_"},
