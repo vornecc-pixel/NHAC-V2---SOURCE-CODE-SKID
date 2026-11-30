@@ -283,6 +283,7 @@ cursor_test = '''
 local gui,image; local Instance={new=function(typ) local o={ClassName=typ,Rotation=0,IsLoaded=false}; function o:Destroy() self.destroyed=true end; if typ=='ScreenGui' then gui=o else image=o end; return o end}
 local UDim2={fromOffset=function(x,y) return {x,y} end}; local Vector2={new=function(x,y) return {x,y} end}
 local Enum={ZIndexBehavior={Sibling='sibling'}}; local gethui=function() return {} end
+local env={}; local function getgenv() return env end
 local Library={UI={Faded=false,MainUI={Visible=true}}}; local callback
 function Library:Connection(_,fn) callback=fn end
 function Library:BindImage(obj,id) obj.Image=id end
@@ -290,7 +291,8 @@ local RunService={RenderStepped={}}; local UserInputService={MouseIconEnabled=fa
 ''' + cursor_source + '''
 callback(.1); assert(gui.Enabled and UserInputService.MouseIconEnabled and image.Position[1]==100 and image.Image=='rbxassetid://131488895603017')
 image.IsLoaded=true; callback(.1); assert(not UserInputService.MouseIconEnabled and image.Rotation==18)
-Library.UI.Faded=true; callback(.1); assert(not gui.Enabled and not UserInputService.MouseIconEnabled)
+Library.UI.Faded=true; env.__OvertonightIntro={alive=true,choosing=true}; callback(.1); assert(gui.Enabled and gui.DisplayOrder>10000 and not UserInputService.MouseIconEnabled)
+env.__OvertonightIntro=nil; callback(.1); assert(not gui.Enabled and not UserInputService.MouseIconEnabled)
 Library.UI.Faded=false; UserInputService.MouseIconEnabled=true; callback(.1); assert(not UserInputService.MouseIconEnabled)
 Library.OVXRestoreCursor(); assert(gui.destroyed and UserInputService.MouseIconEnabled)
 print('PASS cursor GUI loaded fallback and restoration')

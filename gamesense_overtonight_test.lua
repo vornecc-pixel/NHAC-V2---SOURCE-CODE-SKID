@@ -65,6 +65,17 @@ do
             blur = Instance.new("BlurEffect")
             blur.Name, blur.Size, blur.Parent = "OvertonightIntroBlur", 0, Lighting
         end)
+        -- Roblox cannot use a font from a screenshot. Approximate its glossy
+        -- purple lettering with a built-in heavy font, gradient, and outline.
+        local function glossyHeading(label)
+            label.Font, label.TextColor3 = Enum.Font.GothamBlack, Color3.new(1, 1, 1)
+            local gradient = Instance.new("UIGradient")
+            gradient.Color = ColorSequence.new(Color3.fromRGB(255, 234, 255), Color3.fromRGB(162, 45, 231))
+            gradient.Rotation, gradient.Parent = 90, label
+            local stroke = Instance.new("UIStroke")
+            stroke.Color, stroke.Thickness, stroke.Transparency, stroke.Parent = Color3.fromRGB(123, 49, 177), 1, 0.2, label
+        end
+        glossyHeading(title)
         local intro = {alive = true, started = os.clock()}
         pcall(function()
             intro.spin = TweenService:Create(logo, TweenInfo.new(10, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
@@ -87,23 +98,59 @@ do
             if not intro.alive or intro.choosing then return end
             intro.choosing = true
             intro.stage("Choose your version", 1)
-            title.Text = "SELECT YOUR VERSION"
-            status.Text = "Choose your feature set · V3 includes all integrated features"
-            status.TextSize = 13
+            -- Keep the brand visible and give the choice its own visual hierarchy.
+            card.Size = UDim2.new(0.92, 0, 0, 352)
+            local limit = Instance.new("UISizeConstraint")
+            limit.MaxSize, limit.Parent = Vector2.new(540, 352), card
+            card.BackgroundColor3, card.BorderColor3 = Color3.fromRGB(10, 8, 14), Color3.fromRGB(101, 52, 142)
+            shade.BackgroundTransparency = 0.12
+            glow.Size, glow.Position, glow.ImageTransparency = UDim2.fromOffset(105, 105), UDim2.new(0.5, -52, 0, 4), 0.48
+            logo.Size, logo.Position = UDim2.fromOffset(66, 66), UDim2.new(0.5, -33, 0, 18)
+            title.Size, title.Position, title.TextSize, title.Text = UDim2.new(1, -20, 0, 29), UDim2.fromOffset(10, 90), 22, "OV-X  /  OVERTONIGHT"
+            status.Size, status.Position, status.TextSize = UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 148), 13
+            status.TextColor3, status.Text = Color3.fromRGB(168, 156, 181), "Choose your feature set · V3 includes all integrated features"
             track.Visible = false
-            card.Size = UDim2.fromOffset(460, 268)
+            local heading = Instance.new("TextLabel")
+            heading.Size, heading.Position, heading.BackgroundTransparency = UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 122), 1
+            heading.Text, heading.TextSize, heading.Parent = "SELECT YOUR VERSION", 16, card
+            glossyHeading(heading)
+            local outer = Instance.new("UIStroke")
+            outer.Color, outer.Thickness, outer.Transparency, outer.Parent = Color3.fromRGB(155, 66, 237), 2, 0.25, card
+            local ambient = Instance.new("Frame")
+            ambient.Size, ambient.Position = UDim2.new(1, 14, 1, 14), UDim2.fromOffset(-7, -7)
+            ambient.BackgroundTransparency, ambient.BorderSizePixel, ambient.ZIndex, ambient.Parent = 1, 0, 1, card
+            local halo = Instance.new("UIStroke")
+            halo.Color, halo.Thickness, halo.Transparency, halo.Parent = Color3.fromRGB(116, 40, 180), 10, 0.8, ambient
             for index, spec in ipairs({
                 {"V1", "INITIAL", "Core features"},
                 {"V2", "EXPANDED", "More features"},
                 {"V3", "PERFECT", "All integrated"},
             }) do
                 local button = Instance.new("TextButton")
-                button.Size = UDim2.fromOffset(132, 62)
-                button.Position = UDim2.new(0, 23 + (index - 1) * 142, 0, 175)
-                button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(30, 25, 40), Color3.fromRGB(121, 70, 166)
-                button.TextColor3, button.Font, button.TextSize = Color3.fromRGB(235, 225, 245), Enum.Font.Code, 14
-                button.Text = spec[1] .. "  /  " .. spec[2] .. "\n" .. spec[3]
+                button.Name = "Version" .. spec[1]
+                button.Size = UDim2.new(1/3, -16, 0, 124)
+                button.Position = UDim2.new((index - 1) / 3, 12 + (index - 1) * 2, 0, 187)
+                button.AutoButtonColor, button.Text = false, ""
+                button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(23, 16, 32), Color3.fromRGB(101, 57, 136)
                 button.Parent = card
+                local line = Instance.new("Frame")
+                line.Size, line.BorderSizePixel, line.BackgroundColor3, line.Parent = UDim2.new(1, 0, 0, 2), 0, Color3.fromRGB(178, 83, 242), button
+                local name = Instance.new("TextLabel")
+                name.Size, name.Position, name.BackgroundTransparency = UDim2.new(1, -10, 0, 30), UDim2.fromOffset(5, 14), 1
+                name.Text, name.TextSize, name.Parent = spec[1], 24, button
+                glossyHeading(name)
+                local tier = Instance.new("TextLabel")
+                tier.Size, tier.Position, tier.BackgroundTransparency = UDim2.new(1, -8, 0, 22), UDim2.fromOffset(4, 50), 1
+                tier.Text, tier.TextSize, tier.Font, tier.TextColor3, tier.Parent = spec[2], 13, Enum.Font.GothamBold, Color3.fromRGB(238, 226, 248), button
+                local description = Instance.new("TextLabel")
+                description.Size, description.Position, description.BackgroundTransparency = UDim2.new(1, -8, 0, 18), UDim2.fromOffset(4, 78), 1
+                description.Text, description.TextSize, description.Font, description.TextColor3, description.Parent = spec[3], 12, Enum.Font.SourceSans, Color3.fromRGB(167, 153, 180), button
+                button.MouseEnter:Connect(function()
+                    button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(43, 24, 59), Color3.fromRGB(204, 120, 255)
+                end)
+                button.MouseLeave:Connect(function()
+                    button.BackgroundColor3, button.BorderColor3 = Color3.fromRGB(23, 16, 32), Color3.fromRGB(101, 57, 136)
+                end)
                 button.MouseButton1Click:Connect(function()
                     if not intro.alive or intro.selected then return end
                     intro.selected = spec[1]
@@ -5209,11 +5256,13 @@ do -- Library
             holder.Rotation = (holder.Rotation + math.min(dt, 0.1) * 35) % 360
             glow.ImageTransparency = 0.6 + 0.12 * math.sin(os.clock() * 2)
         end, "OV-X logo animation")
-        Library:CreateObject("TextLabel", {
+        local brandTitle = Library:CreateObject("TextLabel", {
             Name = "OVXTitle", Text = "OV-X", Position = UDim2.fromOffset(49, 1), Size = UDim2.new(1, -57, 1, -2),
             BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(236, 224, 249), TextSize = 19,
-            Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
+            Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
         })
+        Library:CreateObject("UIGradient", {Color = ColorSequence.new(Color3.fromRGB(255, 235, 255), Color3.fromRGB(176, 70, 230)), Rotation = 90, Parent = brandTitle})
+        Library:CreateObject("UIStroke", {Color = Color3.fromRGB(104, 46, 145), Thickness = 1, Transparency = 0.35, Parent = brandTitle})
         return header
     end
     function Library:Window(Options)
@@ -5352,7 +5401,7 @@ do -- Library
         local tabTitle = Library:CreateObject("TextLabel", {
             Name = "ActiveTabHeader", Position = UDim2.fromOffset(122, 0), Size = UDim2.new(1, -320, 1, 0),
             BackgroundTransparency = 1, Text = "", TextColor3 = Color3.fromRGB(196, 169, 225),
-            Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = brandHeader,
+            Font = Enum.Font.GothamBlack, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = brandHeader,
         })
         --
         -- Search real controls, not explanatory labels or duplicate proxies.
@@ -5668,6 +5717,10 @@ do -- Library
                 Parent = TabActive
             })
             --
+            local tabIndicator = Library:CreateObject("Frame", {
+                Name = "SelectedTabAccent", Size = UDim2.new(0, 3, 1, -12), Position = UDim2.fromOffset(0, 6),
+                BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(192, 93, 248), ZIndex = 4, Visible = false, Parent = TabActive,
+            })
             local Inline_1 = Library:CreateObject("Frame", {
                 Size = UDim2.new(1, 1, 1, -2),
                 Name = "Inline_1",
@@ -5675,7 +5728,7 @@ do -- Library
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 ZIndex = 2,
                 BorderSizePixel = 0,
-                BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+                BackgroundColor3 = Color3.fromRGB(82, 42, 108),
                 Parent = Outline_3
             })
             --
@@ -5686,7 +5739,7 @@ do -- Library
                 BorderColor3 = Color3.fromRGB(0, 0, 0),
                 ZIndex = 2,
                 BorderSizePixel = 0,
-                BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+                BackgroundColor3 = Color3.fromRGB(26, 16, 36),
                 Parent = Inline_1
             })
             --
@@ -5885,7 +5938,7 @@ do -- Library
                         Tab:MoveSides(true)
                         --
                         Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
-                        Outline_3.Visible = true
+                        Outline_3.Visible, tabIndicator.Visible = true, true
                         --
                         Window.CurrentTab = Tab
                         tabTitle.Text = "|  " .. string.upper(Options.Name) .. "  |"
@@ -5897,7 +5950,8 @@ do -- Library
                     if Tab.Active then
                         Tab.Active = false
                         Tab.Hovering = false
-                        Outline_3.Visible = false
+                        TabActive.BackgroundTransparency = 1
+                        Outline_3.Visible, tabIndicator.Visible = false, false
                         Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                         --
                         Tab:MoveSides(false)
@@ -5932,6 +5986,7 @@ do -- Library
                 Library:Connection(TabActive.MouseEnter, function()
                     if not Tab.Active then
                         Tab.Hovering = true
+                        TabActive.BackgroundTransparency, TabActive.BackgroundColor3 = 0.55, Color3.fromRGB(63, 34, 82)
                         Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                     end
                 end)
@@ -5939,6 +5994,7 @@ do -- Library
                 Library:Connection(TabActive.MouseLeave, function()
                     if not Tab.Active then
                         Tab.Hovering = false
+                        TabActive.BackgroundTransparency = 1
                         Library:TweenObject(Icon, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {ImageColor3 = Color3.fromRGB(255, 255, 255)})
                     end
                 end)
@@ -7743,7 +7799,7 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
     if Library.NewUI then return end
     local cursorGui = Instance.new("ScreenGui")
     cursorGui.Name, cursorGui.ResetOnSpawn, cursorGui.IgnoreGuiInset = "OVXCursor", false, true
-    cursorGui.DisplayOrder, cursorGui.ZIndexBehavior = 2000, Enum.ZIndexBehavior.Sibling
+    cursorGui.DisplayOrder, cursorGui.ZIndexBehavior = 11000, Enum.ZIndexBehavior.Sibling
     cursorGui.Parent = gethui()
     local cursor = Instance.new("ImageLabel")
     cursor.Name, cursor.Size = "OVXCursorImage", UDim2.fromOffset(32, 32)
@@ -7753,7 +7809,9 @@ local Window = Library:Window({Name = "OV-X", CloseBind = Enum.KeyCode.Insert})
     local previous, active = nil, false
     cursorGui.Enabled = false
     Library:Connection(RunService.RenderStepped, function(dt)
-        local shown = not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible
+        local intro = getgenv().__OvertonightIntro
+        local choosing = intro and intro.alive and intro.choosing
+        local shown = choosing or (not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible)
         if shown then
             if not active then previous, active = UserInputService.MouseIconEnabled, true end
             cursorGui.Enabled = true

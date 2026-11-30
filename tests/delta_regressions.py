@@ -187,11 +187,12 @@ local oldDestroyed=false
 env.__OvertonightIntro={destroy=function() oldDestroyed=true end}
 local function getgenv() return env end
 local function warn(msg) error(msg) end
-local Instance={new=function(kind) local o={kind=kind,MouseButton1Click={}}; function o.MouseButton1Click:Connect(fn) self.fn=fn end; function o:Destroy() self.destroyed=true end; table.insert(objects,o); return o end}
+local Instance={new=function(kind) local o={kind=kind,MouseButton1Click={},MouseEnter={},MouseLeave={}}; for _,signal in ipairs({o.MouseButton1Click,o.MouseEnter,o.MouseLeave}) do function signal:Connect(fn) self.fn=fn end end; function o:Destroy() self.destroyed=true end; table.insert(objects,o); return o end}
 local UDim2={fromScale=function(...) return {...} end,fromOffset=function(...) return {...} end,new=function(...) return {...} end}
 local Vector2={new=function(...) return {...} end}
 local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}
-local Enum={Font={GothamBold=1,SourceSans=2,Code=3}}
+local Enum={Font={GothamBold=1,GothamBlack=4,SourceSans=2,Code=3}}
+local ColorSequence={new=function(...) return {...} end}
 local TweenInfo={new=function(...) return {...} end}
 local TweenService={Create=function(_,_,_,_) return {Play=function() end} end}
 local Lighting={}; local function gethui() return {} end
@@ -204,7 +205,7 @@ assert(intro.choosing and intro.alive and not selected)
 for _,entry in ipairs(scheduled) do if entry.t==60 then entry.fn() end end
 assert(intro.alive)
 local buttons={}; for _,object in ipairs(objects) do if object.kind=='TextButton' then table.insert(buttons,object) end end
-assert(#buttons==3); buttons[2].MouseButton1Click.fn(); assert(selected=='V2')
+assert(#buttons==3 and buttons[2].Name=='VersionV2'); buttons[2].MouseEnter.fn(); buttons[2].MouseLeave.fn(); buttons[2].MouseButton1Click.fn(); assert(selected=='V2')
 assert(not intro.alive and env.__OvertonightIntro==nil and objects[1].destroyed)
 for _,object in ipairs(objects) do if object.kind=='BlurEffect' then assert(object.destroyed) end end
 ''')
