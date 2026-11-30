@@ -291,6 +291,8 @@ local RunService={RenderStepped={}}; local UserInputService={MouseIconEnabled=fa
 ''' + cursor_source + '''
 callback(.1); assert(gui.Enabled and UserInputService.MouseIconEnabled and image.Position[1]==100 and image.Image=='rbxassetid://131488895603017')
 image.IsLoaded=true; callback(.1); assert(not UserInputService.MouseIconEnabled and image.Rotation==18)
+Library.OVXCustomCursor=false; callback(.1); assert(not gui.Enabled and UserInputService.MouseIconEnabled)
+Library.OVXCustomCursor=true; callback(.1); assert(gui.Enabled and not UserInputService.MouseIconEnabled)
 Library.UI.Faded=true; env.__OvertonightIntro={alive=true,choosing=true}; callback(.1); assert(gui.Enabled and gui.DisplayOrder>10000 and not UserInputService.MouseIconEnabled)
 env.__OvertonightIntro=nil; callback(.1); assert(not gui.Enabled and not UserInputService.MouseIconEnabled)
 Library.UI.Faded=false; UserInputService.MouseIconEnabled=true; callback(.1); assert(not UserInputService.MouseIconEnabled)

@@ -223,7 +223,7 @@ function Library:Notify(o) table.insert(notifications,o.Message); table.insert(n
 local Instance={new=function() local s={}; function s:Play() table.insert(sounds,self) end; return s end}
 local game={GetService=function() return {} end}; local Debris={AddItem=function() end}; local hitSounds={gamesense='test-sound'}
 function Library:Connection(signal,fn) signal.fn=fn end
-local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end}
+local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback; return {} end}
 local Misc={Section=function() return section end}
 local function obj(name,children,attrs)
  local o={Name=name,children=children or {},attrs=attrs or {},Parent=true}
@@ -251,6 +251,10 @@ Workspace.DescendantAdded.fn({Parent={},Name='SupplyDropMilitary'}); assert(#not
 controls.notify_duration(4); controls.notify_join_duration(7); controls.notify_join_duration_custom(true); Players.PlayerAdded.fn(player); assert(notices[6].Delay==7)
 controls.notify_join_duration_custom(false); Players.PlayerAdded.fn(player); assert(notices[7].Delay==4)
 for _,key in ipairs({'join','leave','reports','flare','drops'}) do assert(controls['notify_'..key..'_duration_custom'] and controls['notify_'..key..'_duration'] and controls['notify_'..key..'_volume_custom'] and controls['notify_'..key..'_volume']) end
+Library.OVXVersion='V1'; controls['Test notification'](); controls['Test flashing notification'](); assert(#notices==7)
+Library.OVXVersion='V2'; controls['Test notification'](); assert(#notices==8 and not notices[8].Flashing and notices[8].Delay==4)
+controls['Test flashing notification'](); assert(#notices==9 and notices[9].Flashing and notices[9].Delay==4)
+env.Library={}; controls['Test notification'](); controls['Test flashing notification'](); assert(#notices==9)
 ''')
 
 run('freecam focus and ghost lifecycle', '''
@@ -2614,15 +2618,16 @@ local function c(flag, initial, default)
 end
 local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','bunnyhop','hud_drag_enabled'}
 local controls={}; local byFlag={}; for _,flag in ipairs(flags) do local item=c(flag,false); controls[#controls+1]=item; byFlag[flag]=item end
-local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true)
-for _,item in ipairs({advanced,unclassified,silent,espCurve}) do table.insert(controls,item) end
+local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true); local cursor=c('menu_custom_cursor',true,true); local notifyTest=c('notify_test',false)
+for _,item in ipairs({advanced,unclassified,silent,espCurve,cursor,notifyTest}) do table.insert(controls,item) end
 local Library={OVXControls=controls}; local state={featureHotkeys={byFlag={}}}
 function Library:OVXPageAllows() return true end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
 Library:OVXSelectVersion('V1')
 for _,flag in ipairs(flags) do local item=byFlag[flag]; assert(item.OVXRow.Visible and not item.OVXVersionRestricted,flag); item:Set(true); assert(item.value,flag) end
 for _,item in ipairs({advanced,unclassified,espCurve}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
-Library:OVXSelectVersion('V2'); assert(unclassified.OVXRow.Visible and silent.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible)
+assert(not cursor.OVXRow.Visible and cursor.value and not notifyTest.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); assert(cursor.OVXRow.Visible and notifyTest.OVXRow.Visible and unclassified.OVXRow.Visible and silent.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible)
 unclassified:Set(true); silent:Set(true); assert(unclassified.value and silent.value)
 Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible); advanced:Set(true); assert(advanced.value)
 Library:OVXSelectVersion('V1'); assert(not advanced.value and silent.value and not unclassified.value and byFlag.esp.value)

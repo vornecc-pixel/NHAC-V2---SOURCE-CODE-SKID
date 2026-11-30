@@ -7926,6 +7926,7 @@ do local intro = getgenv().__OvertonightIntro; if intro and intro.bindLogo then 
     cursor.ZIndex, cursor.Visible, cursor.Parent = 100, true, cursorGui
     Library:BindImage(cursor, "rbxassetid://131488895603017")
     local previous, active = nil, false
+    Library.OVXCustomCursor = true
     cursorGui.Enabled = false
     Library:Connection(RunService.RenderStepped, function(dt)
         local intro = getgenv().__OvertonightIntro
@@ -7934,8 +7935,8 @@ do local intro = getgenv().__OvertonightIntro; if intro and intro.bindLogo then 
         local shown = choosing or (not Library.UI.Faded and Library.UI.MainUI and Library.UI.MainUI.Visible)
         if shown then
             if not active then previous, active = UserInputService.MouseIconEnabled, true end
-            cursorGui.Enabled = true
-            if cursor.IsLoaded then UserInputService.MouseIconEnabled = false else UserInputService.MouseIconEnabled = true end
+            cursorGui.Enabled = Library.OVXCustomCursor ~= false
+            if cursorGui.Enabled and cursor.IsLoaded then UserInputService.MouseIconEnabled = false else UserInputService.MouseIconEnabled = true end
             local position = UserInputService:GetMouseLocation()
             cursor.Position = UDim2.fromOffset(position.X, position.Y)
             cursor.Rotation = (cursor.Rotation + math.min(dt, 0.1) * 90) % 360
@@ -13881,7 +13882,8 @@ do
     local gun = hitFeedback:Button({Name = "Test selected gun sound", Callback = function()
         playPreview(gunAudioIds[gunAudio.name], gunAudio.replacementVolume, gunAudio.replacementPitch, false)
     end})
-    hit.OVXFlag, gun.OVXFlag = "hitsound_test", "gunsound_test"
+    if hit then hit.OVXFlag = "hitsound_test" end
+    if gun then gun.OVXFlag = "gunsound_test" end
     Library:Connection(Library.UI.ScreenGUI.Destroying, function() if preview then pcall(function() preview:Destroy() end); preview = nil end end, "audio test cleanup")
 end
 
@@ -14592,6 +14594,20 @@ do
             end
         end
     end
+    -- Backtrack exposes both ordinary and flashing notification previews.
+    -- Test the global duration/sound without changing event subscriptions.
+    local normalTest = notifications:Button({Name = "Test notification", Callback = function()
+        if activeLibrary.OVXVersion == "V1" then return end
+        send("This is a test notification", "test")
+    end})
+    local flashTest = notifications:Button({Name = "Test flashing notification", Callback = function()
+        if activeLibrary.OVXVersion == "V1" then return end
+        if getgenv().Library == activeLibrary and activeLibrary.UI.ScreenGUI and activeLibrary.UI.ScreenGUI.Parent then
+            activeLibrary:Notify({Message = "This is a flashing test notification", Delay = options.duration, Flashing = true})
+        end
+    end})
+    if normalTest then normalTest.OVXFlag = "notify_test" end
+    if flashTest then flashTest.OVXFlag = "notify_test_flashing" end
     local function playerData(name)
         local players = ReplicatedStorage:FindFirstChild("Players")
         return players and players:FindFirstChild(name)
@@ -15409,6 +15425,8 @@ do
     style:Dropdown({Name = "Menu tween direction", Flag = "menu_tween_direction", Content = {"Original", "In", "Out", "InOut"}, Default = "Original", Callback = function(v) Library.UI.TweenDirection = v ~= "Original" and Enum.EasingDirection[v] or nil end})
     Library:Connection(RunService.RenderStepped, appearance.update, "menu blur")
 end
+-- Backtrack's pointer-design switch; the native cursor remains visible when off.
+style:Toggle({Name = "Custom menu cursor", Flag = "menu_custom_cursor", Default = true, Callback = function(v) Library.OVXCustomCursor = v end})
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
@@ -15939,7 +15957,7 @@ end)()
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
     local v3 = {"target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "fly", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
     local basic = {
