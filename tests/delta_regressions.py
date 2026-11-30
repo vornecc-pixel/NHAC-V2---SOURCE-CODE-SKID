@@ -614,7 +614,7 @@ local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2
 local ReplicatedStorage={FindFirstChild=function() return nil end}; local renderCallback; local Library={Errors={},Connection=function(_,_,f) renderCallback=f; f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    if state.worldEsp and state.worldEsp.enabled == false then'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
 local before=drawCount; assert(#playerShapes[good].lines==0); state.esp=false; local disabledOnly={}; overlay[disabledOnly]=objects(); renderCallback(); assert(playerShapes[disabledOnly]==nil); overlay[disabledOnly]=nil; assert(not a.name.Visible and not playerShapes[good].box.Visible and playerShapes[good].suspended and drawCount==before)
@@ -1146,7 +1146,7 @@ local client={}; local pA={Name='A',Character=c1}; local pB={Name='B',Character=
 local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(150,100) end}
 local targeting={part='Head',randomPart=false,maxDistance=1000,distanceCheck=true,useFov=true,fov=100,visibility=false,wallbang={},targetPlayers=true,sorting='Screen center'}
 local playerList={Get=function() return 'A' end}; local aimParts={}; local manipulation={enabled=false}; local state={}; local function visibleTarget() return true end
-''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
+''', fragment('local function findAimTarget(camera, infoOnly)', "state.createPacketAuto(targetingSection"), '''
 assert(findAimTarget(camera)==p2); targeting.deadCheck=false; assert(findAimTarget(camera)==p1); targeting.deadCheck=true; c1.FindFirstChildOfClass=normalFind
 assert(findAimTarget(camera)==p1); targeting.sorting='Mouse'; assert(findAimTarget(camera)==p2)
 targeting.sorting='Distance'; assert(findAimTarget(camera)==p2); targeting.prioritize=true; assert(findAimTarget(camera)==p1)
@@ -1253,7 +1253,7 @@ local head=part(100,150); local torso=part(40,105); local parts={Head=head,Upper
 local Client={}; local Players={GetPlayers=function() return {Client,{Name='Other',Character=char}} end}; local Workspace={FindFirstChild=function() end}; local UserInputService={GetMouseLocation=function() return v(100,100) end}
 local targeting={part='Head',multiParts=true,selectedParts={'Head','UpperTorso'},maxDistance=1000,useFov=true,fov=100,visibility=false,wallbang={},sorting='Screen center',targetPlayers=true}
 local state={}; local playerList={}; local aimParts={'Head','UpperTorso'}; local manipulation={enabled=false}; local function visibleTarget(_,_,p) return p~=torso end
-''', fragment('local function findAimTarget(camera, infoOnly)', "-- Pin.Reta's replicated LastVerifiedPos resolver"), '''
+''', fragment('local function findAimTarget(camera, infoOnly)', "state.createPacketAuto(targetingSection"), '''
 assert(findAimTarget(camera)==torso); targeting.visibility=true; assert(findAimTarget(camera)==head)
 targeting.visibility=false; targeting.selectedParts={'Head'}; assert(findAimTarget(camera)==head)
 targeting.selectedParts={}; assert(findAimTarget(camera)==nil); targeting.multiParts=false; assert(findAimTarget(camera)==head)
@@ -1854,4 +1854,36 @@ controls.ammo_recoil_override(true); assert(a.value==1 and b.value==1)
 a.value=9; clock=2; heartbeat(); assert(a.value==1)
 local c=item(8); children={b,c}; clock=4; heartbeat(); assert(a.value==9 and c.value==1)
 c.value=4; controls.ammo_recoil_override(false); assert(b.value==nil and c.value==4 and next(state.ammoRecoil.saved)==nil)
+''')
+
+run('packet autoshoot scoped source remote and cancellation', '''
+local state={}; local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local vec={}; vec.__index=function(v,k) if k=='Magnitude' then return math.abs(v.x) elseif k=='Unit' then return setmetatable({x=1},vec) end end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end
+local function vector(x) return setmetatable({x=x},vec) end; local CFrame={new=function(...) return {...} end}
+local calls={}; local thread; local task={spawn=function(f) thread=coroutine.create(f); assert(coroutine.resume(thread)) end}; local function tick() return 100 end; local function warn() end
+local fire={Name='FireProjectile',IsA=function(_,s) return s=='RemoteFunction' end,InvokeServer=function(_,dir,seed,time) table.insert(calls,{'invoke',dir,seed,time}); return coroutine.yield() end}
+local hit={Name='ProjectileInflict',IsA=function(_,s) return s=='RemoteEvent' end,FireServer=function(_,...) table.insert(calls,{'hit',...}) end}; local remotes={FindFirstChild=function(_,n) return n=='FireProjectile' and fire or n=='ProjectileInflict' and hit end}
+local module={}; local function require(x) assert(x==module); return {FireRate=0.25} end
+local weapon={FindFirstChild=function(_,n) return n=='SettingsModule' and module end}; local inventory={FindFirstChild=function(_,n) return n=='Rifle' and weapon end}
+local item={Name='Rifle'}; local equipped={Value=item,IsA=function(_,n) return n=='ObjectValue' end}; local vars={FindFirstChild=function(_,n) return n=='EquippedTool' and equipped end}; local status={FindFirstChild=function(_,n) return n=='GameplayVariables' and vars end}; local data={FindFirstChild=function(_,n) return n=='Inventory' and inventory or n=='Status' and status end}; local players={FindFirstChild=function(_,n) return n=='Me' and data end}
+local ReplicatedStorage={FindFirstChild=function(_,n) return n=='Players' and players or n=='Remotes' and remotes end}
+local character={FindFirstChildOfClass=function() return {Health=100} end}; local Client={Name='Me',Character=character}; local camera={CFrame={Position=vector(0)}}; local Workspace={CurrentCamera=camera}
+local parent={Parent=true}; local part={Parent=parent,Position=vector(100),IsA=function(_,n) return n=='BasePart' end,CFrame={ToObjectSpace=function(_,x) return x end}}
+local Library={UI={Faded=true},Connection=function() end}; local UserInputService={GetFocusedTextBox=function() end}; local RunService={Heartbeat={}}
+local targeting={}; local manipulation={}; local selected=true; local function selectTarget() return selected and part end; local visibility=true; local function canSee() return visibility end
+''', fragment('-- Tomboy packet autoshoot:', '-- Pin.Reta-inspired position spoofing.'), '''
+state.createPacketAuto(section,targeting,manipulation,selectTarget,canSee); local p=state.packetAuto; p.update(1); assert(#calls==0)
+controls.packet_autoshoot(true); visibility=false; p.update(1); assert(#calls==0)
+visibility=true; p.update(2); assert(#calls==1 and calls[1][1]=='invoke' and math.abs(calls[1][4]-99.9)<0.001 and p.busy)
+p.update(3); assert(#calls==1); assert(coroutine.resume(thread,true)); assert(#calls==2 and calls[2][1]=='hit' and calls[2][2]==part and calls[2][4]==calls[1][3] and not p.busy)
+p.update(4); assert(#calls==3); controls.packet_autoshoot(false); assert(coroutine.resume(thread,true)); assert(#calls==3 and not p.busy)
+controls.packet_autoshoot(true); targeting.trigger=true; p.update(5); assert(#calls==3); targeting.trigger=false; selected=false; p.update(5.2); assert(#calls==3); selected=true; targeting.autoShoot={enabled=true}; p.update(5.4); assert(#calls==3); targeting.autoShoot.enabled=false; p.update(6); assert(#calls==4); assert(coroutine.resume(thread,false)); assert(#calls==4 and not p.busy)
+''')
+
+run('world esp master clears objects and icons', '''
+local removed=0; local model={}; local iconOnly={}; local worldOverlay={[model]={Remove=function() removed+=1 end}}; local cleared={}; local state; state={worldEsp={enabled=false,icons={[model]=true,[iconOnly]=true},hideIcons=function() end,clearIcon=function(m) cleared[m]=true; state.worldEsp.icons[m]=nil end}}
+local Workspace={CurrentCamera={}}; local drawingSupported=true; local Library={Connection=function(_,_,f) f() end}; local RunService={RenderStepped={}}
+''', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end', '    local now = os.clock()\n    if drawingSupported and now - state.visualTimers.lastWorld'), '''
+end)
+assert(removed==1 and next(worldOverlay)==nil and cleared[model] and cleared[iconOnly] and next(state.worldEsp.icons)==nil)
 ''')

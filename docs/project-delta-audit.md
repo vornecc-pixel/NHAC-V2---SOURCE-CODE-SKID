@@ -436,7 +436,7 @@ fill/outline pulse, pulse speed and saturation. Existing static chams remain
 the default. This is not a complete port of Tomboy's chams (visible/occluded
 split, strobe and material passes are not included here). Backtrack remains the
 basis for ESP layout; Pin.Reta remains the basis for movement and projectile
-tracers. Tomboy packet autoshoot/hitscan, instant Mosin, item finder, other
+tracers. Tomboy hitscan, instant Mosin, item finder, other
 chams modes and other source-specific behaviors have not been fully ported or
 verified. Mock tests and compilation do not establish in-game behavior, server
 registration, executor compatibility or anti-cheat bypass; full three-source
@@ -753,8 +753,22 @@ Compiler and focused/full regression tests pass, including camera restore,
 cap ownership, audio scan cancellation and ammo attribute restoration. Live
 performance, executor API support, rendering and combat/damage remain untested.
 This is not 20 independent new mechanics and does not complete three-source
-parity. In particular Tomboy's packet shooting is not ported: its source calls
-FireProjectile/ProjectileInflict directly, while the apparent prediction and
-hitscan parameters are not actually used in that function. Importing those
-requests without a live contract would risk altering combat behavior. Existing
-known gaps, including exact ESP/crosshair/chams and particle parity, remain.
+parity. Existing known gaps, including exact ESP/crosshair/chams and particle
+parity, remain.
+
+## Packet autoshoot and world ESP master follow-up
+
+Added an opt-in experimental Tomboy-inspired packet autoshoot using the source's
+FireProjectile and ProjectileInflict calls, with bounded cadence, target and
+weapon checks, visibility option, one request in flight and cancellation of
+pending inflict on disable/unload. It pauses for triggerbot or mouse auto shoot.
+A yielding server invocation cannot be cancelled and can leave the feature busy
+until it returns. Manipulated origins are only used while recently refreshed.
+Tomboy's apparent prediction and hitscan parameters are unused in its source and
+are not implemented here. Remotes cause real game actions: server acceptance,
+damage registration and executor compatibility have not been verified.
+
+A default-on world ESP master toggle clears drawings/icons and skips background
+world rendering when disabled. Mock tests and compilation do not measure FPS or
+verify live rendering. This follow-up is not 20 independent features and does not
+complete source parity.

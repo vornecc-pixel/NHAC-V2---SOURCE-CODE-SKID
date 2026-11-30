@@ -7532,6 +7532,74 @@ function state.createAmmoRecoil(weaponMods)
         if ammo.enabled and os.clock() - ammo.lastScan >= 1 then ammo.lastScan = os.clock(); ammo.update() end
     end, "ammo recoil override")
 end
+-- Tomboy packet autoshoot: explicit opt-in, one in-flight request at a time.
+-- It sends real remotes and is not proof of server-authorized damage.
+function state.createPacketAuto(section, targeting, manipulation, selectTarget, canSee)
+    local packet = {enabled = false, generation = 0, busy = false, nextAt = 0, scanAt = 0, multiplier = 1, requireVisibility = true}
+    state.packetAuto = packet
+    function packet.setEnabled(value)
+        packet.enabled = not not value
+        packet.generation += 1
+        packet.nextAt, packet.scanAt = 0, 0
+    end
+    function packet.update(now)
+        if not packet.enabled or packet.busy or now < packet.nextAt or now < packet.scanAt then return end
+        packet.scanAt = now + 0.1
+        if not Library.UI.Faded or UserInputService:GetFocusedTextBox() then return end
+        if targeting.trigger or (targeting.autoShoot and targeting.autoShoot.enabled) then return end
+        local camera, character = Workspace.CurrentCamera, Client.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not camera or not humanoid or humanoid.Health <= 0 then return end
+        local ok, part = pcall(selectTarget, camera)
+        if not ok or not part or not part.Parent or not part:IsA("BasePart") then return end
+        local origin = camera.CFrame.Position
+        local manipulated = manipulation.enabled and manipulation.lastTarget == part and manipulation.lastScan and now - manipulation.lastScan <= 0.2 and manipulation.origin
+        if manipulated then origin = manipulated
+        elseif state.freecamOn then
+            local head = character:FindFirstChild("Head")
+            if head and head:IsA("BasePart") then origin = head.Position end
+        end
+        if packet.requireVisibility and not manipulated then
+            local visibleOk, visible = pcall(canSee, camera, part.Parent, part)
+            if not visibleOk or not visible then return end
+        end
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local vars = status and status:FindFirstChild("GameplayVariables")
+        local equipped = vars and vars:FindFirstChild("EquippedTool")
+        local item = equipped and equipped:IsA("ObjectValue") and equipped.Value
+        local inventory = data and data:FindFirstChild("Inventory")
+        local weapon = item and inventory and inventory:FindFirstChild(item.Name)
+        local settings = weapon and weapon:FindFirstChild("SettingsModule")
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local fire = remotes and remotes:FindFirstChild("FireProjectile")
+        local inflict = remotes and remotes:FindFirstChild("ProjectileInflict")
+        if not settings or not fire or not fire:IsA("RemoteFunction") or not inflict or not inflict:IsA("RemoteEvent") then return end
+        local settingsOk, values = pcall(require, settings)
+        local rate = settingsOk and type(values) == "table" and tonumber(rawget(values, "FireRate")) or nil
+        local delta = part.Position - origin
+        if not rate or rate ~= rate or rate <= 0 or delta.Magnitude < 0.001 then return end
+        local generation, targetParent = packet.generation, part.Parent
+        local seed, shotAt = math.random(-10000, 10000), tick()
+        local direction, timestamp = delta.Unit, shotAt - delta.Magnitude / 1000
+        packet.nextAt, packet.busy = now + math.clamp(rate * packet.multiplier, 0.1, 3), true
+        task.spawn(function()
+            local fired, accepted = pcall(function() return fire:InvokeServer(direction, seed, timestamp) end)
+            if fired and accepted and packet.enabled and packet.generation == generation and not targeting.trigger and not (targeting.autoShoot and targeting.autoShoot.enabled) and Client.Character == character and equipped.Value == item and part.Parent == targetParent and targetParent.Parent then
+                local sent, err = pcall(function() inflict:FireServer(part, part.CFrame:ToObjectSpace(CFrame.new(0, 0.0001, 0)), seed, tick()) end)
+                if not sent then warn("[Overtonight] Packet inflict failed: " .. tostring(err)) end
+            end
+            packet.busy = false
+        end)
+    end
+    section:Toggle({Name = "Packet auto shoot (experimental)", Flag = "packet_autoshoot", Callback = packet.setEnabled})
+    section:Slider({Name = "Packet fire interval multiplier", Flag = "packet_speed_multiplier", Min = 1, Max = 30, Default = 10, Callback = function(v) packet.multiplier = v / 10 end})
+    section:Toggle({Name = "Packet require visibility", Flag = "packet_visibility", Default = true, Callback = function(v) packet.requireVisibility = v end})
+    section:Label({Message = "Sends real projectile remotes; server acceptance and damage are unverified."})
+    section:Label({Message = "Paused while triggerbot or mouse auto shoot is enabled."})
+    Library:Connection(RunService.Heartbeat, function() packet.update(os.clock()) end, "packet auto shoot")
+end
 -- Pin.Reta-inspired position spoofing. This is feature-specific and is not a
 -- general anti-cheat bypass. The metamethod hook remains installed but inert
 -- after unload: removing a global hook can overwrite another script's hook.
@@ -8841,6 +8909,7 @@ local function findAimTarget(camera, infoOnly)
     end end end
     return best
 end
+state.createPacketAuto(targetingSection, targeting, manipulation, findAimTarget, visibleTarget)
 -- Pin.Reta's replicated LastVerifiedPos resolver and hitbox lifting. Only
 -- restore a transform if it still matches our last local write, so a new
 -- replication update is not overwritten during cleanup.
@@ -9363,7 +9432,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
     end
     local focused = UserInputService:GetFocusedTextBox() ~= nil
     local cameraAim = targeting.enabled and not focused and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target)) and findAimTarget(camera) or nil
+    local part = (cameraAim or targeting.silent or targeting.trigger or targeting.indicator or targeting.line or targeting.status or targeting.textStatus.enabled or instantHitState or (state.peek and state.peek.target) or (state.packetAuto and state.packetAuto.enabled and manipulation.enabled)) and findAimTarget(camera) or nil
     targeting.currentTarget = part
     if bulletHook then bulletHook.target, bulletHook.hitChance = part, targeting.hitChance end
     if targeting.wallbang.manager then targeting.wallbang.manager.target = targeting.silent and part or nil end
@@ -10987,10 +11056,11 @@ do
         exit = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
         heli = {enabled = false, name = true, distance = false, outline = true, color = Color3.new(1, 1, 1), opacity = 1},
     }
-    state.worldEsp = {styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), selfOpacity = 1, selfIconColor = Color3.fromRGB(255, 98, 127), selfIconOpacity = 1, highlightSelf = false, icons = {}}
+    state.worldEsp = {enabled = true, styles = styles, range = 1000, selfColor = Color3.fromRGB(255, 98, 127), selfOpacity = 1, selfIconColor = Color3.fromRGB(255, 98, 127), selfIconOpacity = 1, highlightSelf = false, icons = {}}
     function state.worldEsp.textStyle(style, fallbackFont, fallbackSize)
         return style.font ~= nil and style.font or fallbackFont, style.fontSize or fallbackSize
     end
+    section:Toggle({Name = "World ESP master", Flag = "world_esp_master", Default = true, Callback = function(v) state.worldEsp.enabled = v end})
     section:Slider({Name = "World render distance", Flag = "world_esp_range", Min = 50, Max = 5000, Default = 1000, Callback = function(v) state.worldEsp.range = v end})
     for _, spec in ipairs({{"Corpse", "corpse"}, {"Dropped item", "item"}, {"Vehicle", "vehicle"}, {"Exit", "exit"}, {"Helicopter", "heli"}}) do
         local label, key = spec[1], spec[2]
@@ -13652,6 +13722,7 @@ Library.Unload = function(self)
     if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
     cleanupGunFrameworks()
     if state.ammoRecoil then state.ammoRecoil.enabled = false; state.ammoRecoil.clear() end
+    if state.packetAuto then state.packetAuto.setEnabled(false) end
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end
     if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
@@ -14065,6 +14136,15 @@ Library:Connection(RunService.RenderStepped, function()
     if not camera or not drawingSupported then
         if state.worldEsp then state.worldEsp.hideIcons() end
         for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end
+        return
+    end
+    if state.worldEsp and state.worldEsp.enabled == false then
+        for model, object in pairs(worldOverlay) do
+            pcall(function() object:Remove() end)
+            worldOverlay[model] = nil
+            state.worldEsp.clearIcon(model)
+        end
+        for model in pairs(state.worldEsp.icons) do state.worldEsp.clearIcon(model) end
         return
     end
     local now = os.clock()
