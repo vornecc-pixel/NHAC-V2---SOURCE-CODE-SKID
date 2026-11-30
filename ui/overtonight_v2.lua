@@ -522,22 +522,33 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		if not ctx.hidden and not ctx.noMode then Lib.Flags[flag .. "_mode"] = mode Lib._set[flag .. "_mode"] = setMode end
 	end
 	k.MouseButton1Click:Connect(function()
+		if Lib._capture then Lib._capture.cancel() end
 		k.Text = "[...]" k.TextColor3 = T().Accent
 		Lib._binding = true
-		local c
+		local c, capture
+		capture = {cancel = function()
+			if c then c:Disconnect(); c = nil end
+			show() k.TextColor3 = T().Dim
+			if Lib._capture == capture then Lib._capture = nil; Lib._binding = false end
+		end}
+		Lib._capture = capture
 		c = UIS.InputBegan:Connect(function(i)
 			local n
 			if i.UserInputType == Enum.UserInputType.Keyboard then
+				if i.KeyCode == Enum.KeyCode.Unknown then return end
 				n = (i.KeyCode == Enum.KeyCode.Escape) and "" or i.KeyCode.Name
-			elseif i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
-			elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
-			elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
+			elseif not ctx.keyboardOnly then
+				if i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
+				elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
+				elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
+			end
 			if n == nil then return end
-			c:Disconnect()
+			c:Disconnect(); c = nil
+			Lib._capture = nil
 			cur = n show() k.TextColor3 = T().Dim
 			if flag then Lib.Flags[flag] = n end
 			if cb then cb(n) end
-			task.defer(function() Lib._binding = false end)
+			task.defer(function() if not Lib._capture then Lib._binding = false end end)
 		end)
 	end)
 	k.MouseButton2Click:Connect(function()
@@ -925,7 +936,7 @@ function Lib._group(colFrame, title, tabRec, order0)
 		reg(r, text)
 		label({Text = text, Size = UDim2.new(1, -60, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
 		local holder = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
-		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode})
+		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly})
 	end
 
 	function G:Label(text)
@@ -1433,6 +1444,7 @@ end
 function Lib:Destroy() -- full unload: connections, GUIs, cursor, hooks, state
 	if self.Unloaded then return end
 	self.Unloaded = true
+	if self._capture then self._capture.cancel() end
 	self.AutoSave = false
 	for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
 	table.clear(self._conns)

@@ -840,3 +840,16 @@ library's list is represented as a dropdown. Test menu navigation, resizing,
 search, keybinds, color pickers, dynamic player/item lists, save/load, unload and
 combat interactions in-game before using this experimental build. There is no
 claim of complete organization, full parity, or performance targets.
+
+### Feature hotkey capture follow-up
+
+In the experimental new-UI build, all existing feature hotkey key selectors
+now use the same click-to-bind key style as the menu key instead of a list.
+Escape clears a feature key; mouse inputs are ignored for these keyboard-only
+bindings. Toggle/Hold mode remains a separate selector. Existing feature-key
+flags, config values, hotkey ordering and release behavior are retained. The
+new UI allows additional keyboard keys, while duplicate bindings still use the
+first action. Starting another capture cancels the prior capture, and unload
+cancels a pending capture. The original Gamesense fallback is unchanged.
+Mock tests cover capture, replacement, clearing and saved flag setters, but
+input behavior and config round trips still require live executor testing.

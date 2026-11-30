@@ -7852,22 +7852,33 @@ function Lib._keybind(parent, default, flag, cb, ctx)
 		if not ctx.hidden and not ctx.noMode then Lib.Flags[flag .. "_mode"] = mode Lib._set[flag .. "_mode"] = setMode end
 	end
 	k.MouseButton1Click:Connect(function()
+		if Lib._capture then Lib._capture.cancel() end
 		k.Text = "[...]" k.TextColor3 = T().Accent
 		Lib._binding = true
-		local c
+		local c, capture
+		capture = {cancel = function()
+			if c then c:Disconnect(); c = nil end
+			show() k.TextColor3 = T().Dim
+			if Lib._capture == capture then Lib._capture = nil; Lib._binding = false end
+		end}
+		Lib._capture = capture
 		c = UIS.InputBegan:Connect(function(i)
 			local n
 			if i.UserInputType == Enum.UserInputType.Keyboard then
+				if i.KeyCode == Enum.KeyCode.Unknown then return end
 				n = (i.KeyCode == Enum.KeyCode.Escape) and "" or i.KeyCode.Name
-			elseif i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
-			elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
-			elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
+			elseif not ctx.keyboardOnly then
+				if i.UserInputType == Enum.UserInputType.MouseButton1 then n = "MB1"
+				elseif i.UserInputType == Enum.UserInputType.MouseButton2 then n = "MB2"
+				elseif i.UserInputType == Enum.UserInputType.MouseButton3 then n = "MB3" end
+			end
 			if n == nil then return end
-			c:Disconnect()
+			c:Disconnect(); c = nil
+			Lib._capture = nil
 			cur = n show() k.TextColor3 = T().Dim
 			if flag then Lib.Flags[flag] = n end
 			if cb then cb(n) end
-			task.defer(function() Lib._binding = false end)
+			task.defer(function() if not Lib._capture then Lib._binding = false end end)
 		end)
 	end)
 	k.MouseButton2Click:Connect(function()
@@ -8255,7 +8266,7 @@ function Lib._group(colFrame, title, tabRec, order0)
 		reg(r, text)
 		label({Text = text, Size = UDim2.new(1, -60, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = r}, "Dim")
 		local holder = new("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = r})
-		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode})
+		Lib._keybind(holder, default, o.Flag, o.Callback, {name = text, hidden = o.Hidden, noMode = o.NoMode, keyboardOnly = o.KeyboardOnly})
 	end
 
 	function G:Label(text)
@@ -8763,6 +8774,7 @@ end
 function Lib:Destroy() -- full unload: connections, GUIs, cursor, hooks, state
 	if self.Unloaded then return end
 	self.Unloaded = true
+	if self._capture then self._capture.cancel() end
 	self.AutoSave = false
 	for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
 	table.clear(self._conns)
@@ -8890,7 +8902,34 @@ return function(native, legacy)
             if o.Default ~= nil then callback(o, widget.Value) end
             return control
         end
-        function section:Dropdown(o) return dropdown(o, false) end
+        function section:Dropdown(o)
+            -- Keep the existing feature-key flags/config format and hotkey engine,
+            -- but capture a keyboard key directly instead of showing a dropdown.
+            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" and o.Flag:sub(1, 17) ~= "feature_key_mode_" then
+                local flag = nextFlag(o)
+                local value = o.Default or "None"
+                local control = register(flag, {})
+                local function changed(name)
+                    value = name == "" and "None" or name
+                    callback(o, value)
+                end
+                group:Keybind(o.Name or "Key", value == "None" and "" or value, {
+                    Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed,
+                })
+                function control:Get() return value end
+                function control:Set(v)
+                    if type(v) ~= "string" then return end
+                    if v ~= "None" and v ~= "" then
+                        local ok, key = pcall(function() return Enum.KeyCode[v] end)
+                        if not ok or not key or v == "Unknown" or v == "Escape" then return end
+                    end
+                    if native._set[flag] then native._set[flag]((v == "None" and "") or v) end
+                end
+                if o.Default ~= nil then callback(o, value) end
+                return control
+            end
+            return dropdown(o, false)
+        end
         function section:MultiBox(o) return dropdown(o, true) end
         function section:List(o) return dropdown({Name = o.Name or "Select player", Flag = o.Flag, Content = {}, Default = "Select"}, false) end
         function section:TextBox(o)
@@ -15440,7 +15479,7 @@ style:Button({Name = "Unload", Callback = function() Library:Unload() end})
     section:Toggle({Name = "Show feature hotkey HUD", Flag = "feature_hotkeys_hud", Callback = function(v) binds.showPanel = v; binds.lastUpdate = 0; if not v then panel.Visible = false end end})
     section:Toggle({Name = "Only show active hotkeys", Flag = "feature_hotkeys_active_only", Callback = function(v) binds.activeOnly = v; binds.lastUpdate = 0 end})
     section:Toggle({Name = "Hide empty hotkey HUD", Flag = "feature_hotkeys_hide_empty", Callback = function(v) binds.hideEmpty = v; binds.lastUpdate = 0 end})
-    section:Label({Message = "Unbound by default. Duplicate keys use the first action."})
+    section:Label({Message = "Click a key to bind; Escape clears it. Duplicate keys use the first action."})
     Library:Connection(UserInputService.InputBegan, binds.begin, "feature hotkeys")
     Library:Connection(UserInputService.InputEnded, function(input) if input.UserInputType == Enum.UserInputType.Keyboard then binds.release(input.KeyCode) end end, "feature hotkey release")
     Library:Connection(UserInputService.WindowFocusReleased, binds.releaseAll, "feature hotkey focus release")

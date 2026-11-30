@@ -41,6 +41,8 @@ do
     Window = createBridge(native, Library).window(window)
 end'''
 once('local Window = Library:Window({Name = "Overtonight", CloseBind = Enum.KeyCode.Insert})',setup)
+once('Unbound by default. Duplicate keys use the first action.',
+     'Click a key to bind; Escape clears it. Duplicate keys use the first action.')
 once('Callback = function(key) Library.UI.CloseBind = key end})',
      'Callback = function(key) Library.UI.CloseBind = key; if Library.NewUI then Library.NewUI:SetMenuKey(key.Name) end end})')
 controls='''local style = Settings:Section({Name = "Style", Fill = true})

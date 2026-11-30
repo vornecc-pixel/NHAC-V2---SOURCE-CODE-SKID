@@ -40,7 +40,7 @@ function group:Slider(n,o) return widget(n,o) end
 function group:Dropdown(n,items,o) local w=widget(n,o); w.items=items; return w end
 function group:Textbox(n,o) local w=widget(n,o); function w:Set(v) self.Value=v end; return w end
 function group:ColorPicker(n,default,o) o.Value=default; return widget(n,o) end
-function group:Keybind(n,default,o) native._set[o.Flag]=function(v) o.Callback(v) end end
+function group:Keybind(n,default,o) controls[n]={default=default,options=o}; native._set[o.Flag]=function(v) o.Callback(v) end end
 function group:Label() end
 function group:Button(n,cb) controls[n]=cb end
 '''
@@ -55,6 +55,9 @@ local list=section:List({Flag='player'}); list:AddValue('P'); list:Set('P'); ass
 local text=section:TextBox({Name='Text',Flag='text',Default='x',Callback=function(v) values.text=v end}); text:Set('hello'); assert(text:Get()=='hello' and values.text=='hello')
 local label=section:Label({Message='Color'}); local c=label:ColorPicker({Flag='col',Default=Color3.fromHSV(0,1,1),Callback=function(v) values.color=v end}); c:Set({.1,.2,.3,.4}); assert(c:Get().Transparency==.4 and values.color.h==.1)
 local key=label:Keybind({Flag='key',Default=Enum.KeyCode.J,Callback=function(v) values.key=v end}); key:Set('K'); assert(key:Get()=='K' and values.key==Enum.KeyCode.K)
+local hk=section:Dropdown({Name='Rapid fire key',Flag='feature_key_gun_rapid',Content={'None','J','K'},Default='None',Callback=function(v) values.hotkey=v end}); assert(hk:Get()=='None' and values.hotkey=='None' and controls['Rapid fire key'].options.KeyboardOnly and controls['Rapid fire key'].default=='')
+controls['Rapid fire key'].options.Callback('J'); assert(hk:Get()=='J' and values.hotkey=='J'); hk:Set('K'); assert(hk:Get()=='K' and values.hotkey=='K'); hk:Set('not-a-key'); assert(hk:Get()=='K'); hk:Set('None'); assert(hk:Get()=='None' and values.hotkey=='None')
+local mode=section:Dropdown({Name='Rapid fire key mode',Flag='feature_key_mode_gun_rapid',Content={'Toggle','Hold'},Default='Toggle',Callback=function(v) values.mode=v end}); assert(mode:Get()=='Toggle' and controls['Rapid fire key mode'].items); mode:Set('Hold'); assert(values.mode=='Hold')
 print('PASS staged UI adapter control semantics')
 '''
 with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
@@ -65,3 +68,35 @@ try:
 finally:
     os.unlink(path)
 print('PASS staged UI source checks')
+
+keybind_source = ui[ui.index('function Lib._keybind('):ui.index('local function pushRecent', ui.index('function Lib._keybind('))]
+prelude_keybind = '''
+local function signal()
+ local s={listeners={}}; function s:Connect(fn) local conn={connected=true}; function conn:Disconnect() self.connected=false end; table.insert(self.listeners,{conn,fn}); return conn end
+ function s:fire(v) for _,e in ipairs(self.listeners) do if e[1].connected then e[2](v) end end end; return s
+end
+local keys={}; local Lib={_keys={},Flags={},_set={},Modes={'Toggle','Hold','Always'}}
+local UIS={InputBegan=signal()}; local task={defer=function(fn) fn() end}; local Enum={AutomaticSize={X='X'},KeyCode={Escape={Name='Escape'},Unknown={Name='Unknown'}},UserInputType={Keyboard='Keyboard',MouseButton1='MouseButton1',MouseButton2='MouseButton2',MouseButton3='MouseButton3'}}
+local UDim2={fromOffset=function() return {} end}; local function T() return {Accent='accent',Dim='dim'} end
+local function new(_,props) local obj=props; obj.MouseButton1Click=signal(); obj.MouseButton2Click=signal(); table.insert(keys,obj); return obj end
+local function style() end; local function tip() end
+'''
+post_keybind = '''
+local changed={}; Lib._keybind({},'', 'a',function(v) table.insert(changed,{'a',v}) end,{hidden=true,keyboardOnly=true})
+Lib._keybind({},'', 'b',function(v) table.insert(changed,{'b',v}) end,{hidden=true,keyboardOnly=true})
+keys[1].MouseButton1Click:fire(); assert(Lib._binding and keys[1].Text=='[...]')
+UIS.InputBegan:fire({UserInputType='MouseButton1'}); assert(#changed==0 and Lib._binding)
+UIS.InputBegan:fire({UserInputType='Keyboard',KeyCode=Enum.KeyCode.Unknown}); assert(#changed==0)
+keys[2].MouseButton1Click:fire(); assert(keys[1].Text=='[none]' and keys[2].Text=='[...]')
+UIS.InputBegan:fire({UserInputType='Keyboard',KeyCode={Name='F5'}}); assert(#changed==1 and changed[1][1]=='b' and changed[1][2]=='F5' and not Lib._binding and keys[2].Text=='[F5]')
+keys[2].MouseButton1Click:fire(); UIS.InputBegan:fire({UserInputType='Keyboard',KeyCode=Enum.KeyCode.Escape}); assert(changed[2][2]=='' and keys[2].Text=='[none]')
+keys[1].MouseButton1Click:fire(); Lib._capture.cancel(); UIS.InputBegan:fire({UserInputType='Keyboard',KeyCode={Name='J'}}); assert(#changed==2 and not Lib._binding)
+print('PASS native key capture cancellation, unbind and keyboard-only behavior')
+'''
+with tempfile.NamedTemporaryFile('w', suffix='.luau', delete=False) as f:
+    f.write(prelude_keybind + '\n' + keybind_source + '\n' + post_keybind)
+    path = f.name
+try:
+    subprocess.run([luau, path], check=True)
+finally:
+    os.unlink(path)

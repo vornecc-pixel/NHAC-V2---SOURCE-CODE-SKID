@@ -99,7 +99,34 @@ return function(native, legacy)
             if o.Default ~= nil then callback(o, widget.Value) end
             return control
         end
-        function section:Dropdown(o) return dropdown(o, false) end
+        function section:Dropdown(o)
+            -- Keep the existing feature-key flags/config format and hotkey engine,
+            -- but capture a keyboard key directly instead of showing a dropdown.
+            if type(o.Flag) == "string" and o.Flag:sub(1, 12) == "feature_key_" and o.Flag:sub(1, 17) ~= "feature_key_mode_" then
+                local flag = nextFlag(o)
+                local value = o.Default or "None"
+                local control = register(flag, {})
+                local function changed(name)
+                    value = name == "" and "None" or name
+                    callback(o, value)
+                end
+                group:Keybind(o.Name or "Key", value == "None" and "" or value, {
+                    Flag = flag, Hidden = true, NoMode = true, KeyboardOnly = true, Callback = changed,
+                })
+                function control:Get() return value end
+                function control:Set(v)
+                    if type(v) ~= "string" then return end
+                    if v ~= "None" and v ~= "" then
+                        local ok, key = pcall(function() return Enum.KeyCode[v] end)
+                        if not ok or not key or v == "Unknown" or v == "Escape" then return end
+                    end
+                    if native._set[flag] then native._set[flag]((v == "None" and "") or v) end
+                end
+                if o.Default ~= nil then callback(o, value) end
+                return control
+            end
+            return dropdown(o, false)
+        end
         function section:MultiBox(o) return dropdown(o, true) end
         function section:List(o) return dropdown({Name = o.Name or "Select player", Flag = o.Flag, Content = {}, Default = "Select"}, false) end
         function section:TextBox(o)
