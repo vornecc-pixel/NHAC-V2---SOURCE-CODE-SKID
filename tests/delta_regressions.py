@@ -2561,6 +2561,28 @@ controls.world_clouds(true); b.Enabled=true; state.clouds.update(); assert(not b
 object=nil; controls.world_clouds(true); assert(state.clouds.current==nil); controls.world_clouds(false)
 ''')
 
+run('legacy keybind captures and matches side mouse buttons', '''
+local Enum={UserInputType={},KeyCode={},EasingStyle={Exponential='exp'},EasingDirection={Out='out'}}
+for _,name in ipairs({'Keyboard','MouseButton1','MouseButton2','MouseButton3','MouseButton4','MouseButton5'}) do Enum.UserInputType[name]={Name=name,EnumType=Enum.UserInputType} end
+Enum.KeyCode.J={Name='J',EnumType=Enum.KeyCode}
+local Keybind={Hiding=false,RegKeybind=nil,Keybind='[-]'}; local KeybindObject={TextBounds={X=20}}
+local callbacks={}; local Options={Blacklisted={},Flag='legacy_key',Callback=function(v) table.insert(callbacks,v) end}
+local Library={UI={Keys={},TweenSpeed=0},Flags={}}
+function Library:TweenObject() end
+local UserInputService={GetStringForKeyCode=function(_,key) return key.Name end}
+local UDim2={new=function(...) return {...} end}; local TweenInfo={new=function() return {} end}; local Color3={fromRGB=function(...) return {...} end}
+local function typeof(value) return type(value)=='table' and value.EnumType and 'EnumItem' or type(value) end
+''', fragment('        local UserInputTypeBinds = {"MouseButton1", "MouseButton2", "MouseButton3"}', '            function Keybind:Toggle(Bool)') + fragment('            function Keybind:Get()', '            function Keybind:Active()') + '\n        end', '''
+Keybind:Set(Enum.UserInputType.MouseButton4)
+assert(Keybind.Keybind=='MB4' and Keybind:Get()=='MouseButton4' and legacyKeybindMatches(Keybind.RegKeybind,{UserInputType={Name='MouseButton4'},KeyCode={Name='Unknown'}}))
+Keybind:Set('XButton2')
+assert(Keybind.Keybind=='MB5' and Keybind:Get()=='MouseButton5' and legacyKeybindMatches(Keybind.RegKeybind,{UserInputType=Enum.UserInputType.Keyboard,KeyCode={Name='XButton2'}}))
+Enum.UserInputType.MouseButton4=nil; Keybind:Set('MB4')
+assert(Keybind.Keybind=='MB4' and Keybind:Get()=='MouseButton4' and legacyKeybindMatches(Keybind.RegKeybind,{UserInputType={Name='MouseButton4'}}))
+Keybind:Set('MouseButton1'); assert(Keybind.Keybind=='M1' and legacyKeybindMatches(Keybind.RegKeybind,{UserInputType=Enum.UserInputType.MouseButton1}))
+Keybind:Set(Enum.KeyCode.J); assert(Keybind.Keybind=='J' and Keybind:Get()=='J' and legacyKeybindMatches(Keybind.RegKeybind,{UserInputType=Enum.UserInputType.Keyboard,KeyCode=Enum.KeyCode.J}))
+''')
+
 run('restored inline bindings capture modes and config flags', '''
 local state={organizeSection=function(_,s) return s end}; local controls={}; local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end

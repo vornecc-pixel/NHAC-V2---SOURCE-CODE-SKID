@@ -1973,6 +1973,35 @@ do -- Library
         })
         --
         local UserInputTypeBinds = {"MouseButton1", "MouseButton2", "MouseButton3"}
+        local MouseInputAliases = {
+            MouseButton1 = "M1", MouseButton2 = "M2", MouseButton3 = "MMB",
+            MouseButton4 = "MB4", MouseButton5 = "MB5", XButton1 = "MB4", XButton2 = "MB5",
+            Button4 = "MB4", Button5 = "MB5", BrowserBack = "MB4", BrowserForward = "MB5",
+            MB1 = "M1", M1 = "M1", MB2 = "M2", M2 = "M2", MB3 = "MMB", MMB = "MMB",
+            MB4 = "MB4", M4 = "MB4", MB5 = "MB5", M5 = "MB5",
+        }
+        local CanonicalMouseInputType = {M1 = "MouseButton1", M2 = "MouseButton2", MMB = "MouseButton3", MB4 = "MouseButton4", MB5 = "MouseButton5"}
+        local function inputName(value)
+            if type(value) == "string" then return value end
+            local ok, name = pcall(function() return value.Name end)
+            return ok and type(name) == "string" and name or nil
+        end
+        local function mouseAlias(value)
+            local name = inputName(value)
+            return name and MouseInputAliases[name]
+        end
+        local function legacyKeybindMatches(regKeybind, input)
+            if not input then return false end
+            local inputType = input.UserInputType
+            local actualMouse = mouseAlias(inputType) or mouseAlias(input.KeyCode)
+            local boundMouse = mouseAlias(regKeybind)
+            if actualMouse or boundMouse then return actualMouse ~= nil and actualMouse == boundMouse end
+            if not regKeybind then return false end
+            if inputType == Enum.UserInputType.Keyboard or inputName(inputType) == "Keyboard" then
+                return input.KeyCode == regKeybind or inputName(input.KeyCode) == inputName(regKeybind)
+            end
+            return inputType == regKeybind
+        end
         --
         do -- Functions
             function Keybind:SetVisible(Bool)
@@ -1996,7 +2025,15 @@ do -- Library
                 if Keybind.Hiding then return end
                 if typeof(Key) == "boolean" then return end
                 --
-                if typeof(Key) == "EnumItem" then
+                local alias = mouseAlias(Key)
+                if alias then
+                    if type(Key) == "string" then
+                        local enumName = CanonicalMouseInputType[alias]
+                        local ok, inputType = pcall(function() return Enum.UserInputType[enumName] end)
+                        Key = ok and inputType or enumName
+                    end
+                    Keybind.RegKeybind = Key
+                elseif typeof(Key) == "EnumItem" then
                     Keybind.RegKeybind = Key
                 elseif typeof(Key) == "string" then
                     if table.find(UserInputTypeBinds, Key) then
@@ -2006,6 +2043,8 @@ do -- Library
                         Keybind.RegKeybind = Enum.KeyCode[Key]
                         Key = Enum.KeyCode[Key]
                     end
+                elseif Key then
+                    Keybind.RegKeybind = Key
                 end
                 --
                 if typeof(Key) == "string" then
@@ -2020,11 +2059,14 @@ do -- Library
                 local KeyString = ""
                 --
                 if table.find(Options.Blacklisted, Key) then
-                    Key = nil
+                    Key, Keybind.RegKeybind = nil, nil
                 end
                 --
                 if Key then
-                    if ((Key.EnumType == Enum.KeyCode and UserInputService:GetStringForKeyCode(Key) ~= "") or Library.UI.Keys[Key]) then
+                    local mouseKey = mouseAlias(Key)
+                    if mouseKey then
+                        ValidKey, KeyString = true, mouseKey
+                    elseif (Key.EnumType == Enum.KeyCode and UserInputService:GetStringForKeyCode(Key) ~= "") or Library.UI.Keys[Key] then
                         ValidKey = true
                         KeyString = Library.UI.Keys[Key] or UserInputService:GetStringForKeyCode(Key)
                     end
@@ -2037,7 +2079,7 @@ do -- Library
                     Options.Callback(Key)
                     Library.Flags[Options.Flag] = Keybind
                 else
-                    Keybind.Keybind = "[-]"
+                    Keybind.Keybind, Keybind.RegKeybind = "[-]", nil
                     KeybindObject.Text = Keybind.Keybind
                 end
                 --
@@ -2080,9 +2122,7 @@ do -- Library
             --
             function Keybind:Get()
                 if not Keybind.RegKeybind then return nil end
-                local KeyString = Keybind.RegKeybind.EnumType == Enum.KeyCode and tostring(Keybind.RegKeybind):match("^Enum%.KeyCode%.(.+)$") or tostring(Keybind.RegKeybind):match("^Enum%.UserInputType%.(.+)$")
-                --
-                return KeyString
+                return inputName(Keybind.RegKeybind)
             end
             --
             function Keybind:Active()
@@ -2417,7 +2457,8 @@ do -- Library
                 Library:TweenObject(KeybindObject, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {TextColor3 = Color3.fromRGB(255, 0, 0)})
                 --
                 Keybind.Connection = Library:Connection(UserInputService.InputBegan, function(Input)
-                    Keybind:Set(Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode or Input.UserInputType)
+                    local alias = mouseAlias(Input.UserInputType) or mouseAlias(Input.KeyCode)
+                    Keybind:Set(alias or ((Input.UserInputType == Enum.UserInputType.Keyboard or inputName(Input.UserInputType) == "Keyboard") and Input.KeyCode or Input.UserInputType))
                     --
                     if Keybind.Connection then
                         Keybind.Connection:Disconnect()
@@ -2433,7 +2474,7 @@ do -- Library
             Library:Connection(UserInputService.InputBegan, function(Input, Proccessed)
                 if Proccessed then return end
                 --
-                if (Input.UserInputType == Enum.UserInputType.Keyboard and Keybind.Keybind ~= "[-]" and Input.KeyCode == Keybind.RegKeybind) or (Input.UserInputType == Enum.UserInputType.MouseButton1 and Keybind.Keybind == "MB1") or (Input.UserInputType == Enum.UserInputType.MouseButton2 and Keybind.Keybind == "MB2") or (Input.UserInputType == Enum.UserInputType.MouseButton3 and Keybind.Keybind == "MMB") then
+                if legacyKeybindMatches(Keybind.RegKeybind, Input) then
                     if Keybind.Mode == "Always on" then
                         Keybind:Toggle(true)
                     else
@@ -2446,7 +2487,7 @@ do -- Library
                 if Proccessed then return end
                 --
                 if Keybind.Mode == "On hotkey" then
-                    if (Input.UserInputType == Enum.UserInputType.Keyboard and Keybind.Keybind ~= "[-]" and Input.KeyCode == Keybind.RegKeybind) or (Input.UserInputType == Enum.UserInputType.MouseButton1 and Keybind.Keybind == "MB1") or (Input.UserInputType == Enum.UserInputType.MouseButton2 and Keybind.Keybind == "MB2") or (Input.UserInputType == Enum.UserInputType.MouseButton3 and Keybind.Keybind == "MMB") then
+                    if legacyKeybindMatches(Keybind.RegKeybind, Input) then
                         Keybind:Toggle()
                     end
                 end
