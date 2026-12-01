@@ -27,7 +27,7 @@ MIRRORED_SNIPPETS = (
 )
 DECLARED_FLAGS = (
     "aim_npcs", "aim_part", "aim_parts", "aim_vehicles", "aim_multi_parts", "aim_random_part", "aim_wallbang",
-    "instant_hit", "instant_bullet", "fov_enabled", "camera_fov", "zoom", "zoom_fov",
+    "instant_hit", "instant_bullet", "gun_rapid", "gun_delay", "gun_fire_modes", "gun_force_auto", "gun_muzzle_attribute", "fov_enabled", "camera_fov", "zoom", "zoom_fov",
     "aim_fov_fill", "aim_fov_gradient", "aim_fov_gradient_spin", "aim_fov_outline", "aim_fov_glow", "aim_fov_glow_gradient",
     "target_status", "target_status_width", "target_status_height", "target_status_offset",
     "bunnyhop", "bunnyhop_power", "bunnyhop_custom_enabled", "bunnyhop_custom_key",
@@ -60,6 +60,11 @@ EXPECTED = {
     "aim_wallbang": 3,
     "instant_hit": 3,
     "instant_bullet": 3,
+    "gun_rapid": 2,
+    "gun_delay": 2,
+    "gun_fire_modes": 2,
+    "gun_force_auto": 2,
+    "gun_muzzle_attribute": 2,
     "fov_enabled": 2,
     "camera_fov": 2,
     "zoom": 2,
@@ -250,6 +255,15 @@ for filename in PAYLOADS:
         assert f'Flag = "{flag}"' in source, f"{filename}: expected control flag {flag}"
 
 assert sources[PAYLOADS[0]] == sources[PAYLOADS[1]], "payload files must remain exact mirrors"
+
+# Rapid-fire remains a direct delay in seconds; the wider upper bound covers
+# Backtrack's reciprocal FireRate outputs without changing the default.
+delay_slider = re.search(
+    r'weaponMods:Slider\(\{Name = "Fire delay \(seconds\)", Flag = "gun_delay", Min = ([\d.]+), Max = ([\d.]+), Decimal = ([\d.]+), Default = ([\d.]+)',
+    sources[PAYLOADS[0]],
+)
+assert delay_slider, "missing V2 rapid-fire delay slider"
+assert tuple(map(float, delay_slider.groups())) == (0.01, 1.0, 0.01, 0.05), "rapid-fire delay range/default changed"
 
 comparison = (ROOT / "docs/source-feature-comparison.md").read_text(encoding="utf-8")
 literal_flags = set(re.findall(r'\bFlag\s*=\s*"([^"]+)"', sources[PAYLOADS[0]]))

@@ -8764,7 +8764,7 @@ end, "anti-aim look tilt")
 -- Project Delta FPS updateClient settings, adapted from Pin.Reta.
 -- Applied lazily and only to existing settings fields; unavailable executors
 -- leave these options off instead of installing an unverified global hook.
-local gunSettings = {rapid = false, delay = 0.05, instantAim = false, fireModes = false, obstruction = false}
+local gunSettings = {rapid = false, delay = 0.05, instantAim = false, forceAuto = false, fireModes = false, obstruction = false}
 local wrappedFrameworks = {}
 local savedGunFields = setmetatable({}, {__mode = "k"})
 local function restoreGunFields()
@@ -8802,6 +8802,7 @@ local function installGunFrameworks()
                         local ok, err = pcall(function()
                             if gunSettings.rapid then setExisting("FireRate", gunSettings.delay) end
                             if gunSettings.instantAim then setExisting("AimInSpeed", 0); setExisting("AimOutSpeed", 0) end
+                            if gunSettings.forceAuto then setExisting("FireMode", "Auto") end
                             if gunSettings.fireModes then setExisting("FireModes", {"Auto", "Semi"}) end
                             if gunSettings.obstruction then
                                 for _, key in ipairs({"TouchWallPosY", "TouchWallPosZ", "TouchWallRotX", "TouchWallRotY"}) do setExisting(key, 0) end
@@ -8831,7 +8832,8 @@ local function setGunOption(flag, name, value)
 end
 state.createAmmoRecoil(weaponMods)
 weaponMods:Toggle({Name = "Rapid fire", Flag = "gun_rapid", Callback = function(v) setGunOption("gun_rapid", "rapid", v) end})
-weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 0.5, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
+weaponMods:Slider({Name = "Fire delay (seconds)", Flag = "gun_delay", Min = 0.01, Max = 1.0, Decimal = 0.01, Default = 0.05, Callback = function(v) gunSettings.delay = v end})
+weaponMods:Toggle({Name = "Force auto fire mode", Flag = "gun_force_auto", Callback = function(v) setGunOption("gun_force_auto", "forceAuto", v) end})
 weaponMods:Toggle({Name = "Instant aim", Flag = "gun_instant_aim", Callback = function(v) setGunOption("gun_instant_aim", "instantAim", v) end})
 weaponMods:Toggle({Name = "Unlock fire modes", Flag = "gun_fire_modes", Callback = function(v) setGunOption("gun_fire_modes", "fireModes", v) end})
 -- Pin.Reta/Tomboy advance camera viewmodel Equip tracks; do not alter other tracks.
@@ -8916,27 +8918,34 @@ end
 
 -- Pin.Reta's AccuracyDeviation override; inactive after unload.
 local noSpreadHook
+do
+    local prior = getgenv().__gamesense_delta_attribute_hook_v2
+    if type(prior) == "table" then
+        prior.enabled, prior.blockADS, prior.noSprint, prior.sprinting, prior.suppressMuzzleAttribute = false, false, false, nil, false
+    end
+end
 local function installNoSpreadHook()
-    local key = "__gamesense_delta_attribute_hook_v2"
+    local key = "__gamesense_delta_attribute_hook_v3"
     local env = getgenv()
     if type(env[key]) == "table" and env[key].installed then return env[key] end
     if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(checkcaller) ~= "function" or type(getnamecallmethod) ~= "function" then
-        return nil, "No-spread requires namecall hook APIs"
+        return nil, "Weapon attribute overrides require namecall hook APIs"
     end
-    local manager = {enabled = false, blockADS = false, noSprint = false, sprinting = nil, installed = false}
+    local manager = {enabled = false, blockADS = false, noSprint = false, suppressMuzzleAttribute = false, sprinting = nil, installed = false}
     local original
     local ok, result = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
-            if (manager.enabled or manager.blockADS or manager.noSprint) and not checkcaller() and getnamecallmethod() == "GetAttribute" then
+            if (manager.enabled or manager.blockADS or manager.noSprint or manager.suppressMuzzleAttribute) and not checkcaller() and getnamecallmethod() == "GetAttribute" then
                 local attribute = select(1, ...)
                 if manager.enabled and attribute == "AccuracyDeviation" then return 0 end
                 if manager.blockADS and attribute == "BlockADS" then return false end
                 if manager.noSprint and manager.sprinting and object == manager.sprinting and attribute == "Value" then return false end
+                if manager.suppressMuzzleAttribute and attribute == "MuzzleEffect" then return false end
             end
             return original(object, ...)
         end))
     end)
-    if not ok or type(result) ~= "function" then return nil, "Could not install no-spread hook: " .. tostring(result) end
+    if not ok or type(result) ~= "function" then return nil, "Could not install weapon attribute hook: " .. tostring(result) end
     original, manager.installed = result, true
     env[key] = manager
     return manager
@@ -8950,8 +8959,8 @@ weaponMods:Toggle({Name = "No spread", Flag = "gun_no_spread", Callback = functi
     if noSpreadHook then noSpreadHook.enabled = v end
 end})
 
--- Backtrack's two additional weapon options, separately controlled from
--- spread. Sprint masking is restricted to the local replicated Sprinting value.
+-- Backtrack's attribute-based weapon controls stay separate from visual
+-- muzzle-effect suppression; sprint masking is restricted to local Sprinting.
 weaponMods:Toggle({Name = "Remove weapon obstruction", Flag = "gun_no_obstruction", Callback = function(v)
     if v then
         local manager, err = installNoSpreadHook()
@@ -8980,6 +8989,14 @@ Library:Connection(RunService.Heartbeat, function()
     local variables = status and status:FindFirstChild("GameplayVariables")
     noSpreadHook.sprinting = variables and variables:FindFirstChild("Sprinting") or nil
 end, "sprint animation target")
+weaponMods:Toggle({Name = "MuzzleEffect attribute override", Flag = "gun_muzzle_attribute", Callback = function(v)
+    if v then
+        local manager, err = installNoSpreadHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.gun_muzzle_attribute:Set(false); return end
+        noSpreadHook = manager
+    end
+    if noSpreadHook then noSpreadHook.suppressMuzzleAttribute = v end
+end})
 
 -- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.
 -- Wrap table members only while enabled; cached function references may not be affected.
@@ -16427,7 +16444,8 @@ if Library then Library.OVXStage = "interface organization" end
         {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
         {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
         {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Instant bullet (Backtrack)", "instant_bullet"}, {"Double tap", "gun_double_tap"},
-        {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
+        {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"},
+        {"Force auto fire mode", "gun_force_auto"}, {"MuzzleEffect attribute", "gun_muzzle_attribute"}, {"Instant equip", "gun_instant_equip"},
         {"Bunnyhop", "bunnyhop"}, {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
         {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
         {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
@@ -17165,7 +17183,7 @@ Library.Unload = function(self)
     if state.streamRequests then state.streamRequests.setEnabled(false) end
     instantEquip = false; restoreEquipTracks()
     if state.rapidKnife then state.rapidKnife.clear() end
-    if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting = false, false, false, nil end
+    if noSpreadHook then noSpreadHook.enabled, noSpreadHook.blockADS, noSpreadHook.noSprint, noSpreadHook.sprinting, noSpreadHook.suppressMuzzleAttribute = false, false, false, nil, false end
     springState.recoil, springState.bob = false, false
     cleanupSprings()
     if state.weaponSpring then state.weaponSpring.sway, state.weaponSpring.lean = false, false; state.weaponSpring.clear() end

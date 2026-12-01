@@ -179,23 +179,40 @@ run('inventory viewer', 'local t=100\nlocal os={clock=function() return t end}\n
 
 run("skin rollback", 'local skinState={painted={},library={},method="Reference"}\nlocal part={Color="old",Material="oldMaterial",Reflectance=0.2,TextureID="original"}\nfunction part:IsA(c) return c=="BasePart" or c=="MeshPart" end\nlocal model={Parent=true}; part.Parent=model\nfunction model:GetDescendants() return {part} end\nlocal reference={}\n', fragment("local function snapshotSkinModel", "local function cleanupSkins()") + fragment("local function applySelectedSkin", 'hitFeedback:Dropdown({Name = "Skin update method"'), 'skinState.original=function(self, ref, target, skin)\n assert(ref==reference and target==model)\n if skin=="bad" then part.TextureID=""; part.Color="white"\n elseif skin=="error" then part.TextureID=""; error("failed")\n else part.TextureID="skin texture"; part.Color="new" end\nend\nlocal ok=applySelectedSkin(model,reference,"bad"); assert(not ok and part.TextureID=="original" and part.Color=="old")\nok=applySelectedSkin(model,reference,"error"); assert(not ok and part.TextureID=="original")\nok=applySelectedSkin(model,reference,"good"); assert(ok and part.TextureID=="skin texture")\nok=applySelectedSkin(model,reference,nil); assert(ok and part.TextureID=="original" and part.Color=="old" and not skinState.painted[model]); print("skin application rollback and reference mock passed")\n')
 
-run('attribute hooks remain independent', '''
-local env, wrapped, method, caller={},nil,'GetAttribute',false
+run('attribute hooks remain independent and MuzzleEffect override is V2-scoped', '''
+local oldSprint={}; local legacy={installed=true,enabled=true,blockADS=true,noSprint=true,sprinting=oldSprint}
+local env={__gamesense_delta_attribute_hook_v2=legacy}; local wrapped, method, caller=nil,'GetAttribute',false
 local function getgenv() return env end
 local function hookmetamethod(_,_,fn) wrapped=fn; return function() return 'original' end end
 local function newcclosure(fn) return fn end
 local function getnamecallmethod() return method end
 local function checkcaller() return caller end
-local game={}
-''', fragment('local function installNoSpreadHook()', 'weaponMods:Toggle({Name = "No spread'), '''
+local game={}; local definitions={}; local weaponMods={}
+function weaponMods:Toggle(options) definitions[options.Flag]=options.Callback end
+local Library={Flags={},Connection=function() end}
+local RunService={Heartbeat={}}; local ReplicatedStorage={}; local Client={Name='me'}
+''', fragment('local noSpreadHook', '-- The Pin.Reta recoil/no-bob controls operate on spring shove/update tables.'), '''
 local manager=assert(installNoSpreadHook()); local sprint, other={},{}
+assert(not legacy.enabled and not legacy.blockADS and not legacy.noSprint and legacy.sprinting==nil and not legacy.suppressMuzzleAttribute)
+assert(manager~=legacy and manager.suppressMuzzleAttribute==false)
+assert(env.__gamesense_delta_attribute_hook_v3==manager)
 manager.enabled=true; assert(wrapped(other,'AccuracyDeviation')==0)
 manager.blockADS=true; assert(wrapped(other,'BlockADS')==false)
 manager.noSprint=true; manager.sprinting=sprint
 assert(wrapped(sprint,'Value')==false and wrapped(other,'Value')=='original')
+assert(wrapped(other,'MuzzleEffect')=='original')
+manager.suppressMuzzleAttribute=true; assert(wrapped(other,'MuzzleEffect')==false)
 manager.enabled=false; assert(wrapped(other,'AccuracyDeviation')=='original' and wrapped(other,'BlockADS')==false)
-manager.blockADS=false; manager.noSprint=false; assert(wrapped(other,'BlockADS')=='original')
-manager.enabled=true; caller=true; assert(wrapped(other,'AccuracyDeviation')=='original')
+assert(wrapped(other,'MuzzleEffect')==false)
+manager.blockADS=false; manager.noSprint=false; manager.suppressMuzzleAttribute=false
+assert(wrapped(other,'BlockADS')=='original' and wrapped(other,'MuzzleEffect')=='original')
+manager.enabled=true; caller=true; manager.suppressMuzzleAttribute=true
+assert(wrapped(other,'AccuracyDeviation')=='original' and wrapped(other,'MuzzleEffect')=='original')
+manager.enabled=false; caller=false; manager.suppressMuzzleAttribute=false
+assert(type(definitions.gun_muzzle_attribute)=='function')
+definitions.gun_muzzle_attribute(true); assert(noSpreadHook==manager and manager.suppressMuzzleAttribute)
+assert(wrapped(other,'MuzzleEffect')==false)
+definitions.gun_muzzle_attribute(false); assert(not manager.suppressMuzzleAttribute and wrapped(other,'MuzzleEffect')=='original')
 ''')
 
 run('idempotent toggle set', '''
@@ -545,6 +562,35 @@ angle,alpha=state.pinCrosshairAdvance(0.7); assert(alpha<0.0001 and state.crossh
 angle,alpha=state.pinCrosshairAdvance(0.3); assert(alpha==0 and not state.crosshairPinReverse)
 state.crosshairPinAngle=89; angle=state.pinCrosshairAdvance(1); assert(angle==0)
 local before=state.crosshairPinAngle; state.pinCrosshairAdvance(-1); assert(state.crosshairPinAngle==before)
+''')
+
+run('Pin and Tomboy rapid delay plus Force Auto settings are guarded and restored', '''
+local seen={}; local settings={FireRate=0.4,FireMode='Semi',AimInSpeed=0.2,AimOutSpeed=0.3,FireModes={'Semi'}}
+local owner={updateClient=function(values) seen.fireRate=values.FireRate; seen.fireMode=values.FireMode; return 'ok' end}
+local wrappedFrameworks={}; local savedGunFields=setmetatable({}, {__mode='k'})
+local function getgc() return {owner} end
+local warnings={}; local function warn(message) table.insert(warnings,message) end
+local definitions={}; local weaponMods={}
+function weaponMods:Toggle(options) definitions[options.Flag]=options.Callback end
+function weaponMods:Slider(options) definitions[options.Flag]=options end
+local Combat={Section=function() return weaponMods end}
+local state={createAmmoRecoil=function() end}; local Library={Flags={}}
+''', fragment('local gunSettings = {rapid = false', '-- Pin.Reta/Tomboy advance camera viewmodel Equip tracks;'), '''
+assert(#wrappedFrameworks==0)
+local delay=definitions.gun_delay
+assert(delay.Min==0.01 and delay.Max==1.0 and delay.Decimal==0.01 and delay.Default==0.05)
+delay.Callback(0.05); definitions.gun_rapid(true); definitions.gun_force_auto(true)
+assert(#wrappedFrameworks==1)
+owner.updateClient(settings); assert(seen.fireRate==0.05 and seen.fireMode=='Auto')
+delay.Callback(0.12); owner.updateClient(settings); assert(seen.fireRate==0.12 and seen.fireMode=='Auto')
+definitions.gun_force_auto(false)
+assert(settings.FireRate==0.4 and settings.FireMode=='Semi')
+owner.updateClient(settings); assert(seen.fireRate==0.12 and seen.fireMode=='Semi')
+definitions.gun_rapid(false)
+assert(settings.FireRate==0.4 and settings.FireMode=='Semi')
+owner.updateClient(settings); assert(seen.fireRate==0.4 and seen.fireMode=='Semi')
+local missing={FireRate=0.25}; definitions.gun_force_auto(true); owner.updateClient(missing); assert(missing.FireMode==nil)
+definitions.gun_force_auto(false); assert(missing.FireRate==0.25 and missing.FireMode==nil)
 ''')
 
 run('targeted Backtrack weapon spring overrides', '''
@@ -2112,7 +2158,7 @@ local function flag(initial)
 end
 Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false); Library.Flags.resolve_sit=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
-local h=state.featureHotkeys; assert(#h.entries==66); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==68); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
 controls.feature_key_resolve_sit('D'); h.begin({UserInputType='keyboard',KeyCode='D'},false); assert(Library.Flags.resolve_sit:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='D'}); Library.Flags.resolve_sit:Set(false)
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
@@ -2276,7 +2322,7 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 66 and len(set(actions)) == 66
+assert len(actions) == 68 and len(set(actions)) == 68
 assert set(actions) - toggles == {'transform_position', 'transform_rotation', 'world_esp_item', 'world_esp_vehicle', 'world_esp_heli', 'world_esp_exit'}
 print('PASS hotkey actions reference registered toggles')
 
