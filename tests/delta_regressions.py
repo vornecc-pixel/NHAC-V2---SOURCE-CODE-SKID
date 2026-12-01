@@ -69,7 +69,7 @@ events={}; Library.OVXRestrictedFlags={a_toggle=true,setting=true}; Library:Load
 assert(#events==3 and events[1]=='bad:bad' and events[2]=='textbox:hello' and events[3]=='z:true')
 ''')
 
-run('wallbang scope', '''
+run('Backtrack Force Hit wallbang result hook stays scoped to Bullet raycasts', '''
 local environment = {}; local function getgenv() return environment end
 local hooked, calls, method, caller, trace = nil, 0, 'Raycast', false, 'Bullet module'
 local function hookmetamethod(_,_,fn) hooked=fn; return function(...) calls+=1; return 'original' end end
@@ -97,6 +97,48 @@ callback(false); assert(hooked(Workspace,Vector3.new(2))=='original' and manager
 ''')
 
 run('bullet tracer origin', 'local env = {}\nlocal function getgenv() return env end\nlocal function newcclosure(fn) return fn end\nlocal fired = nil\nlocal function old(self, ...) fired = {...}; for _,v in ipairs(fired) do if type(v)=="table" and v.Name=="AimPart" then fired.frame=v.CFrame end end; return "ok", 2 end\nlocal wrapped\nlocal function hookfunction(fn, replacement) wrapped = replacement; return fn end\nlocal ReplicatedStorage = {FindFirstChild=function(_, name)\n if name == "Modules" then return {FindFirstChild=function() return {FindFirstChild=function() return {} end} end} end\n if name == "AmmoTypes" then return {FindFirstChild=function(_, n) return n == "BulletType" end} end\nend}\nlocal function require(_) return {CreateBullet=old} end\nlocal CFrame = {new=function(origin,target) return {origin=origin,target=target} end}\nlocal function typeof(v) return type(v) == "table" and v.Name and "Instance" or type(v) end\nlocal toggles = {}; local sliders = {}\nlocal targetingSection = {}\nfunction targetingSection:Toggle(o) toggles[o.Flag] = o end\nfunction targetingSection:Slider(o) sliders[o.Flag] = o end\nlocal targeting = {silent=false, trigger=false, hitChance=100}\nlocal Library = {Flags={}}\nfor _, n in ipairs({"silent_aim", "triggerbot"}) do Library.Flags[n] = {Set=function(_, v) toggles[n].Callback(v) end} end\nlocal function mouse1press() end\nlocal function mouse1release() end\nlocal function warn(msg) error(msg) end\n', fragment('-- Opt-in CreateBullet hook', '-- Pin.Reta instant-hit timestamp adjustment'), '\nlocal manager = assert(installBulletHook())\nlocal captured\nmanager.onBullet=function(p,t,o) captured={p,t,o} end\nlocal part={Name="AimPart",Position="origin",CFrame={original=true,LookVector="look"},IsA=function() return true end}\nlocal oldFrame=part.CFrame\nassert(wrapped({},"BulletType",part)=="ok" and captured[1]==part and captured[2]==nil)\nmanager.enabled=true; manager.target={Parent=true,Position="enemy"}; manager.hitChance=100\nassert(wrapped({},"BulletType",part)=="ok" and captured[2]==manager.target and part.CFrame==oldFrame)\nmanager.origin="manipulated"; local old = part.CFrame\nassert(wrapped({},"BulletType",part)=="ok" and part.CFrame==old and fired.frame.origin=="manipulated" and captured[3]=="manipulated")\nmanager.origin=nil; manager.onBullet=nil; manager.enabled=false\nassert(wrapped({},"BulletType",part)=="ok" and installBulletHook()==manager)\nprint("current bullet tracer and silent hook mock passed")\n')
+
+run('Backtrack Instant Bullet correlates and bounds projectile timestamps', '''
+local legacy={enabled=true,instant=true,target={},origin={},onFire=function() end,projectileTickEnabled=true,firedProjectiles={[1]={timestamp=1}},projectileCount=1}
+local env={__gamesense_delta_instant_hit_v2=legacy}; local function getgenv() return env end; local function newcclosure(fn) return fn end
+local hooked, method, caller, now, forwarded=nil,"InvokeServer",true,0,{}
+local function getnamecallmethod() return method end
+local function setnamecallmethod(value) method=value end
+local function checkcaller() return caller end
+local function hookmetamethod(_,_,replacement)
+ hooked=replacement
+ return function(object,...)
+  local args=table.pack(...); table.insert(forwarded,{object=object,method=method,args=args}); return "sent",args.n
+ end
+end
+local remotes={}; local fire={Name="FireProjectile",Parent=remotes}; local inflict={Name="ProjectileInflict",Parent=remotes}; local unrelated={Name="ProjectileInflict",Parent={}}
+local ReplicatedStorage={FindFirstChild=function(_,name) if name=="Remotes" then return remotes end end}
+local function typeof(value) if type(value)=="table" and value.Name then return "Instance" end return type(value) end
+local os={clock=function() return now end}; local Workspace={}; local game={}
+local callbacks={}; local targetingSection={Toggle=function(_,options) callbacks[options.Flag]=options.Callback end,Label=function() return {} end}
+local Library={Flags={instant_bullet={Set=function(_,v) callbacks.instant_bullet(v) end},instant_hit={Set=function(_,v) callbacks.instant_hit(v) end}}}
+local manipulation={enabled=false}; local function warn(message) error(message) end
+''', fragment('-- Pin.Reta instant-hit timestamp adjustment and Backtrack', 'targetingSection:Toggle({Name = "Manipulation"'), '''
+callbacks.instant_bullet(true); local manager=instantHitHook
+assert(not legacy.enabled and not legacy.instant and not legacy.projectileTickEnabled and legacy.projectileCount==0 and next(legacy.firedProjectiles)==nil)
+assert(manager.enabled and manager.projectileTickEnabled and manager.projectileTickOffset==5)
+method="InvokeServer"; local direction={}; hooked(fire,direction,41,12.5)
+assert(manager.firedProjectiles[41].timestamp==12.5 and manager.projectileCount==1)
+method="FireServer"; hooked(inflict,"part","position",41,-99)
+assert(forwarded[#forwarded].args[4]==17.5 and forwarded[#forwarded].args.n==4)
+hooked(inflict,"part","position",99,-99); assert(forwarded[#forwarded].args[4]==-99)
+method="InvokeServer"; hooked(fire,direction,42,"bad"); hooked(fire,direction,math.huge,14)
+assert(manager.firedProjectiles[42]==nil and manager.firedProjectiles[math.huge]==nil)
+method="FireServer"; hooked(unrelated,"part","position",41,-98); assert(forwarded[#forwarded].args[4]==-98)
+now=11; hooked(inflict,"part","position",41,-97); assert(forwarded[#forwarded].args[4]==-97 and manager.projectileCount==0)
+method="InvokeServer"; now=12
+for id=1,140 do hooked(fire,direction,id,id) end
+assert(manager.projectileCount==128 and manager.firedProjectiles[1]==nil and manager.firedProjectiles[140].timestamp==140)
+callbacks.instant_bullet(false); assert(not manager.projectileTickEnabled and not manager.enabled and manager.projectileCount==0)
+callbacks.instant_hit(true); callbacks.instant_bullet(true); callbacks.instant_hit(false)
+assert(manager.enabled and manager.projectileTickEnabled); callbacks.instant_bullet(false); assert(not manager.enabled)
+print("Backtrack FireProjectile/ProjectileInflict correlation, expiry, capacity and shared-hook lifecycle passed")
+''')
 
 run('target HUD', 'local m={}; m.__index=function(v,k) if k=="Magnitude" then return math.abs(v.x) end end; m.__sub=function(a,b) return setmetatable({x=a.x-b.x},m) end\nlocal camera={CFrame={Position=setmetatable({x=0},m)}}; local Workspace={CurrentCamera=camera}\nlocal function box() return {} end\nlocal targetInfo,targetTitle,targetDetails,targetWeapon,targetHealth,targetAvatar,targetBar=box(),box(),box(),box(),box(),box(),box()\nlocal targetAvatarId=0\nlocal target=nil\nlocal targeting={indicator=true,infoX=20,infoY=40}\nlocal humanoid={Health=75,MaxHealth=100}\nlocal char={Name="Alice"}; function char:FindFirstChildOfClass(c) if c=="Humanoid" then return humanoid end end\nlocal part={Parent=char,Position=setmetatable({x=30},m)}\nlocal Players={GetPlayerFromCharacter=function() return nil end}\nlocal ReplicatedStorage={FindFirstChild=function() end}\nlocal UDim2={fromOffset=function(x,y) return {x,y} end,new=function(...) return {...} end}\nlocal Library={Theme={Default={Accent="green"}},Connection=function(_,signal,fn) signal.fn=fn end}\nlocal function findAimTarget(_,infoOnly) assert(infoOnly); return target end\nlocal function visibleTarget() return true end\nlocal RunService={RenderStepped={}}\n', fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not targeting.indicator then\n        targetInfo.Visible', '\n-- Timed teleport-above-target'), '\nRunService.RenderStepped.fn(); assert(targetInfo.Visible and targetTitle.Text=="Target info" and targetDetails.Text=="No target in view")\ntarget=part; RunService.RenderStepped.fn(); assert(targetTitle.Text=="Alice" and targetHealth.Text=="75 / 100 HP")\ntargeting.indicator=false; RunService.RenderStepped.fn(); assert(not targetInfo.Visible); print("target HUD waiting, fallback and hide mock passed")')
 
@@ -362,19 +404,89 @@ removeShapes(player); for _,o in ipairs(created) do assert(o.removed) end
 assert(playerShapes[player]==nil)
 ''')
 
-run('ESP segmented health gradient', '''
+run('ESP segmented health gradient and V3 layer count', '''
 local function value(x) return {x=x,Lerp=function(self,other,t) return value(self.x+(other.x-self.x)*t) end} end
 local Color3={fromRGB=function(r,g,b) return value(g/255) end}
-local state={espHealthThickness=2,espSeparateColors=false}; local created={}
+local Library={OVXVersion='V2'}
+local state={espHealthThickness=2,espSeparateColors=false,espHealthGradientLayers=4}; local created={}
 local function drawing(kind,props) table.insert(created,props); return props end
 local shapes={healthBar={From=value(0),To=value(50)}}
-''', fragment('function state.updateHealthGradient(', '\nlocal function removePlayer(player)'), '''
+''', fragment('function state.healthGradientLayerCount()', '\nlocal function removePlayer(player)') + '\n' + fragment('    function state.healthBarPalette(isNpc)', '    function health.ratio('), '''
+assert(state.healthGradientLayerCount()==10)
 state.updateHealthGradient(shapes,true,0.5); assert(#created==10)
 for i=1,5 do assert(created[i].Visible and math.abs(created[i].To.x-i*10)<0.0001) end
 for i=6,10 do assert(not created[i].Visible) end
 assert(created[1].Color.x < created[5].Color.x)
 state.updateHealthGradient(shapes,true,0.5); assert(#created==10)
+Library.OVXVersion='V3'
+state.updateHealthGradient(shapes,true,0.5); assert(#created==10 and state.healthGradientLayerCount()==4)
+assert(created[1].Visible and created[2].Visible)
+for i=3,10 do assert(not created[i].Visible) end
+state.espHealthGradientLayers=20
+state.updateHealthGradient(shapes,true,0.5); assert(#created==20)
+for i=1,10 do assert(created[i].Visible) end
+for i=11,20 do assert(not created[i].Visible) end
+state.espHealthGradientLayers=0
+state.updateHealthGradient(shapes,true,1); assert(state.healthGradientLayerCount()==1)
+assert(created[1].Visible); for i=2,20 do assert(not created[i].Visible) end
 state.updateHealthGradient(shapes,false,0); for _,line in ipairs(created) do assert(not line.Visible) end
+''')
+
+run('ESP preview mirrors health gradient layers and NPC outline/glow', '''
+local function value(x) return {x=x,Lerp=function(self,other,t) return value(self.x+(other.x-self.x)*t) end} end
+local Color3={fromRGB=function(r,g,b) return value(g/255) end}
+local UDim2={fromOffset=function(x,y) return {X=x,Y=y} end}
+local Library={OVXVersion='V3'}
+local npcStyle={bottom=value(0.2),top=value(0.8),middle=value(0.9),background='npc background',outline='npc outline',glow='npc glow',thickness=4,backgroundEnabled=true,outlineEnabled=true,glowEnabled=true}
+local state={espHealthThickness=2,espSeparateColors=false,espHealthGradient=true,espHealthGradientLayers=4,espHealthGlow=false,espGlowSize=6,
+    espStyles={healthBottom={color=value(0)},healthTop={color=value(1)}},
+    healthOptions={background=true,backgroundColor='shared background',outline=false,outlineColor='shared outline',glowColorEnabled=false,glowColor='shared glow',color=function(low,high,t,middle)
+        local center=middle or value(0.5)
+        if t<=0.5 then return low:Lerp(center,t*2) end
+        return center:Lerp(high,(t-0.5)*2)
+    end},
+    botEsp={healthBarPresentation=function() return false,'Left' end,healthPresentation=function() return false,'Left' end,
+        healthBarStyleFor=function(isNpc) return isNpc and npcStyle or nil end}}
+local objects, renderHealth={}, nil
+local function register(id,name,fn) if id=='health' then renderHealth=fn end end
+local function text() end
+local function makeContext()
+    local ctx={entity={EntityType='Player',Humanoid={Health=100,MaxHealth=100},Model={}},
+        bounds={x=10,y=20,w=20,h=100},memory=nil,now=0}
+    function ctx.object(key,class)
+        if not objects[key] then objects[key]={Class=class,Visible=false} end
+        return objects[key]
+    end
+    return ctx
+end
+local settings={espHealthBar=true,health=false,distance=false,weapon=false}
+''', fragment('function state.healthGradientLayerCount()', '\nlocal function removePlayer(player)') + '\n' + fragment('    function state.healthBarPalette(isNpc)', '    function health.ratio(') + '\n' + fragment('    register("health", "Health", function(ctx, settings)', '    register("weapon", "Weapon", function(ctx, settings)'), '''
+local ctx=makeContext(); renderHealth(ctx,settings)
+assert(not objects.bar.Visible and objects.background.BackgroundColor3=='shared background' and objects.bar.Size.X==2)
+for i=1,4 do assert(objects['bar_segment_'..i].Visible) end
+for i=5,20 do assert(not objects['bar_segment_'..i].Visible) end
+assert(objects.bar_segment_1.BackgroundColor3.x < objects.bar_segment_4.BackgroundColor3.x)
+state.healthOptions.background=false; objects.background.Visible=true; renderHealth(ctx,settings); assert(not objects.background.Visible)
+state.healthOptions.background=true; renderHealth(ctx,settings); assert(objects.background.Visible and objects.background.BackgroundColor3=='shared background')
+ctx.entity.EntityType='NPC'
+for _,object in pairs(objects) do object.Visible=false end
+renderHealth(ctx,settings)
+assert(not objects.bar.Visible and objects.background.BackgroundColor3=='npc background' and objects.bar.Size.X==4)
+assert(objects.bar_segment_1.Size.X==4 and objects.bar_segment_1.BackgroundColor3.x < objects.bar_segment_4.BackgroundColor3.x)
+assert(math.abs(objects.bar_segment_2.BackgroundColor3.x-0.725)<0.001)
+assert(objects.outline.Visible and objects.outline.BackgroundColor3=='npc outline' and objects.outline.ZIndex==202)
+assert(objects.glow.Visible and objects.glow.BackgroundColor3=='npc glow' and objects.glow.ZIndex==201)
+npcStyle.backgroundEnabled=false; objects.background.Visible=true; renderHealth(ctx,settings); assert(not objects.background.Visible and objects.outline.Visible and objects.glow.Visible)
+npcStyle.backgroundEnabled=true; npcStyle.outlineEnabled=false; npcStyle.glowEnabled=false
+for _,object in pairs(objects) do object.Visible=false end; renderHealth(ctx,settings); assert(not objects.outline.Visible and not objects.glow.Visible)
+npcStyle.outlineEnabled=true; npcStyle.glowEnabled=true
+ctx.entity.EntityType='Player'; Library.OVXVersion='V2'; state.espHealthGradientLayers=1
+for _,object in pairs(objects) do object.Visible=false end
+renderHealth(ctx,settings)
+assert(not objects.bar.Visible and objects.background.BackgroundColor3=='shared background' and objects.bar.Size.X==2)
+assert(not objects.outline.Visible and not objects.glow.Visible)
+for i=1,10 do assert(objects['bar_segment_'..i].Visible) end
+for i=11,20 do assert(not objects['bar_segment_'..i].Visible) end
 ''')
 
 run('player material chams reversible lifecycle', '''
@@ -405,6 +517,14 @@ controls.esp_material_chams(false); assert(body.Material=='cloth' and body.Color
 controls.esp_material_chams(true); r.apply(player,character); body.Color='other-feature'; r.clear(); assert(body.Color=='other-feature' and body.Material=='cloth')
 r.apply(player,character); body.tool=true; r.apply(player,character); assert(body.Material=='cloth' and body.Color=='other-feature')
 body.tool=false; r.apply(player,character); removing.fn(player); assert(body.Material=='cloth' and body.Color=='other-feature')
+''')
+
+run('Tomboy crosshair stays static and optional local name is safe', '''
+local state={crosshairGeometry='Tomboy',crosshairSpeed=6,crosshairLocalName=true}; local Client={Name='Alice'}; local display={Dropdown=function() end}
+''', fragment('function state.crosshairAngularSpeed()', 'function state.crosshairCenter(camera)'), '''
+assert(state.crosshairAngularSpeed()==0 and state.crosshairLocalNameText()=='Alice')
+state.crosshairGeometry='Gamesense'; assert(state.crosshairAngularSpeed()==6)
+state.crosshairLocalName=false; assert(state.crosshairLocalNameText()=='')
 ''')
 
 run('Pin.Reta crosshair geometry', '''
@@ -539,7 +659,7 @@ local state={espBoxGradientTop=color(0),espBoxGradientBottom=color(1),espFillGra
 local Vector2={new=function(x,y) return {X=x,Y=y} end}; local made={}
 local function drawing(kind,props) props.kind=kind; function props:Remove() self.removed=true end; table.insert(made,props); return props end
 local player={}; local shapes={lines={}}; local playerShapes={[player]=shapes}
-''', fragment('function state.espGradientOpacity(', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
+''', fragment('function state.espGradientColors(kind, isNpc)', '\nlocal function removePlayer(player)') + '\n' + fragment('local function removeShapes(player)', '\nlocal worldOverlay = {}'), '''
 state.updateEspBoxGradient(shapes,true,true,{X=10,Y=20},{X=24,Y=48}); assert(#made==38 and #shapes.boxGradient==26 and #shapes.fillGradient==12)
 assert(shapes.boxGradient[1].Visible and shapes.boxGradient[1].From.X==10 and shapes.boxGradient[2].From.X==34)
 assert(shapes.fillGradient[1].Color.x < shapes.fillGradient[12].Color.x and shapes.fillGradient[1].Transparency==0.4)
@@ -550,6 +670,28 @@ assert(shapes.fillGradient[1].Transparency>shapes.fillGradient[12].Transparency 
 state.boxGradientOpacity.enabled=false; assert(state.espGradientOpacity('box',0)==0.7)
 state.updateEspBoxGradient(shapes,false,false,nil,nil); for _,o in ipairs(made) do assert(not o.Visible) end
 removeShapes(player); for _,o in ipairs(made) do assert(o.removed) end
+''')
+
+run('NPC box and fill gradient endpoints stay isolated from players', '''
+local function color(x) return {x=x,Lerp=function(self,other,t) return color(self.x+(other.x-self.x)*t) end} end
+local state={espBoxGradientTop=color(0),espBoxGradientBottom=color(1),espFillGradientTop=color(10),espFillGradientBottom=color(11),espBoxAlpha=0.8,espFillAlpha=0.4}
+state.boxGradientOpacity={enabled=true,top=1,bottom=0.5}; state.fillGradientOpacity={enabled=false,top=0,bottom=0}
+local npcColors={box={color(2),color(3)},fill={color(4),color(5)}}
+local stateBot={gradientColorsFor=function(kind,top,bottom) local o=npcColors[kind]; return o and o[1] or top,o and o[2] or bottom end,gradientOpacityFor=function(kind,t) return kind=='box' and (0.25+0.5*t) or (0.5-0.25*t) end}
+state.botEsp=stateBot
+local Vector2={new=function(x,y) return {X=x,Y=y} end}; local made={}
+local function drawing(kind,props) props.kind=kind; function props:Remove() self.removed=true end; table.insert(made,props); return props end
+''', fragment('function state.espGradientColors(kind, isNpc)', '\nfunction state.updateEspBoxGlow'), '''
+local npc={}; state.updateEspBoxGradient(npc,true,true,{X=10,Y=20},{X=24,Y=48},true)
+assert(npc.boxGradient[25].Color.x==2 and npc.boxGradient[26].Color.x==3)
+assert(npc.fillGradient[1].Color.x>4 and npc.fillGradient[1].Color.x<5 and npc.fillGradient[12].Color.x<5)
+assert(math.abs(npc.boxGradient[25].Transparency-0.2)<0.001 and math.abs(npc.boxGradient[26].Transparency-0.3)<0.001)
+assert(npc.boxGradient[1].Transparency<npc.boxGradient[23].Transparency and npc.fillGradient[1].Transparency>npc.fillGradient[12].Transparency)
+local player={}; state.updateEspBoxGradient(player,true,true,{X=10,Y=20},{X=24,Y=48},false)
+assert(player.boxGradient[25].Color.x==0 and player.boxGradient[26].Color.x==1 and player.fillGradient[1].Color.x>10 and player.fillGradient[12].Color.x<11)
+assert(math.abs(player.boxGradient[25].Transparency-0.8)<0.001 and math.abs(player.boxGradient[26].Transparency-0.4)<0.001)
+state.updateEspBoxGradient(npc,false,false,nil,nil,true)
+assert(not npc.boxGradient[1].Visible and not npc.fillGradient[1].Visible)
 ''')
 
 run('ESP box glow cleanup', '''
@@ -596,7 +738,7 @@ children={bot}; r.update(); state.npcs=false; r.update(); assert(#added==2 and #
 ''')
 
 run('independent NPC ESP controls', '''
-local Color3={fromRGB=function(...) return {...} end}; local state={botEsp={}}; local controls={}
+local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}; local state={botEsp={}}; local controls={}
 local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
 ''', fragment('do\n    local bot = state.botEsp\n    bot.settings =', '\n-- A local, illustrative preview:'), '''
 assert(state.botEsp.settings.names and not state.botEsp.settings.espBox)
@@ -617,7 +759,101 @@ controls.npc_health_options_enabled(true); controls.npc_health_options_damaged(f
 damaged,pos=bot.healthPresentation(true); assert(not damaged and pos=='Left'); damaged,pos=bot.healthPresentation(false); assert(damaged and pos=='Center')
 controls.npc_health_options_damaged(true); controls.npc_health_options_position('Center'); damaged,pos=bot.healthPresentation(true); assert(damaged and pos=='Center')
 controls.npc_separate(false); state.espHealthDamagedOnly=false; state.healthOptions.position='Left'; damaged,pos=bot.healthPresentation(true); assert(not damaged and pos=='Left')
+controls.npc_separate(true)
+local boxTop,fillBottom={},{}; controls.npc_gradient_box_top_color(boxTop); controls.npc_gradient_fill_bottom_color(fillBottom)
+assert(not bot.useGradientColors); controls.npc_gradient_colors_enabled(true)
+local top,bottom=bot.gradientColorsFor('box','shared-top','shared-bottom'); assert(top==boxTop and bottom==bot.gradientColors.box.bottom)
+top,bottom=bot.gradientColorsFor('fill','shared-top','shared-bottom'); assert(top==bot.gradientColors.fill.top and bottom==fillBottom)
+controls.npc_gradient_opacity_box_top(25); controls.npc_gradient_opacity_box_bottom(75); controls.npc_gradient_opacity_fill_bottom(0); controls.npc_gradient_opacity_enabled(true)
+assert(math.abs(bot.gradientOpacityFor('box',0)-0.25)<0.001 and math.abs(bot.gradientOpacityFor('box',1)-0.75)<0.001 and math.abs(bot.gradientOpacityFor('fill',1)-0)<0.001)
+controls.npc_separate(false); top,bottom=bot.gradientColorsFor('box','shared-top','shared-bottom'); assert(top=='shared-top' and bottom=='shared-bottom' and bot.gradientOpacityFor('box',0)==1)
 
+''')
+
+run('NPC health-bar animation override inherits player settings', '''
+local state={botEsp={separate=true}}; local bot=state.botEsp; local controls={}
+local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {} end}
+local health={animate=true,duration=0.2,curve=false,easing='Circular',direction='InOut'}
+local Enum={EasingStyle={Quad='quad',Circular='circular'},EasingDirection={Out='out',InOut='inout'}}; local eased
+local TweenService={GetValue=function(_,p,style,direction) eased={style,direction}; return p*p end}
+''', fragment('-- Backtrack also configures player/bot health-bar animation separately.', '\n\nend\n-- Share the replicated') + fragment('    function health.ratio(shapes, character, target, now, override)', '    function health.testAnimation'), '''
+assert(not bot.healthBarOverride and not bot.healthBarOptions.animate and bot.healthBarOptions.duration==0.2)
+assert(bot.healthBarPresentation(true)==nil and bot.healthBarPresentation(false)==nil)
+local character={}; local shared={}
+assert(health.ratio(shared,character,1,0,bot.healthBarPresentation(true))==1)
+assert(health.ratio(shared,character,0,1,bot.healthBarPresentation(true))==1)
+assert(math.abs(health.ratio(shared,character,0,1.1,bot.healthBarPresentation(true))-0.5)<0.001)
+controls.npc_health_bar_options_enabled(true); controls.npc_health_bar_animate(false)
+local disabled=bot.healthBarPresentation(true); assert(disabled==bot.healthBarOptions and not disabled.animate)
+local noAnimation={}; assert(health.ratio(noAnimation,character,1,2,disabled)==1 and health.ratio(noAnimation,character,0,2.1,disabled)==0)
+controls.npc_health_bar_animate(true); controls.npc_health_bar_animation_time(0.4); controls.npc_health_bar_curve(true)
+controls.npc_health_bar_curve_style('Quad'); controls.npc_health_bar_curve_direction('Out')
+local npc=bot.healthBarPresentation(true); assert(npc.animate and npc.duration==0.4 and npc.curve and npc.easing=='Quad' and npc.direction=='Out')
+local npcShapes={}; assert(health.ratio(npcShapes,character,1,3,npc)==1 and health.ratio(npcShapes,character,0,3,npc)==1)
+assert(math.abs(health.ratio(npcShapes,character,0,3.2,npc)-0.75)<0.001 and eased[1]=='quad' and eased[2]=='out')
+local playerShapes={}; assert(health.ratio(playerShapes,character,1,4,bot.healthBarPresentation(false))==1)
+assert(health.ratio(playerShapes,character,0,4,bot.healthBarPresentation(false))==1)
+assert(math.abs(health.ratio(playerShapes,character,0,4.1,bot.healthBarPresentation(false))-0.5)<0.001)
+bot.separate=false; assert(bot.healthBarPresentation(true)==nil)
+''')
+
+run('NPC health-bar appearance override requires separate NPC settings', '''
+local Color3={new=function(...) return {...} end,fromRGB=function(...) return {...} end}
+local state={botEsp={separate=true}}; local controls={}; local bot=state.botEsp
+local visual={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,
+    Label=function() return {ColorPicker=function(_,o) controls[o.Flag]=o.Callback end} end}
+''', fragment('    -- Backtrack exposes health-bar colors and thickness separately per ESP category.', '    -- Backtrack also configures player/bot health-bar animation separately.'), '''
+local style=bot.healthBarStyle
+assert(not bot.healthBarStyleOverride and bot.healthBarStyleFor(true)==nil and bot.healthBarStyleFor(false)==nil)
+local bottom,top,middle,background,outline,glow={},{},{},{},{},{}
+assert(style.backgroundEnabled and not style.outlineEnabled and not style.glowEnabled)
+controls.npc_health_bar_style_enabled(true)
+controls.npc_health_bar_background_enabled(false); controls.npc_health_bar_outline_enabled(true); controls.npc_health_bar_glow_enabled(true)
+controls.npc_health_bar_bottom_color(bottom); controls.npc_health_bar_top_color(top); controls.npc_health_bar_middle_color(middle)
+controls.npc_health_bar_background_color(background); controls.npc_health_bar_outline_color(outline); controls.npc_health_bar_glow_color(glow)
+controls.npc_health_bar_thickness(7)
+assert(bot.healthBarStyleFor(true)==style and style.bottom==bottom and style.top==top and style.middle==middle)
+assert(style.background==background and style.outline==outline and style.glow==glow and style.thickness==7)
+assert(not style.backgroundEnabled and style.outlineEnabled and style.glowEnabled)
+assert(bot.healthBarStyleFor(false)==nil)
+bot.separate=false; assert(bot.healthBarStyleFor(true)==nil)
+bot.separate=true; controls.npc_health_bar_style_enabled(false); assert(bot.healthBarStyleFor(true)==nil)
+''')
+
+run('NPC health-bar palette, gradient, outline and glow stay isolated', '''
+local function color(x) return {x=x,Lerp=function(self,other,t) return color(self.x+(other.x-self.x)*t) end} end
+local Color3={fromRGB=function(r,g,b) return color(g/255) end}
+local Library={OVXVersion='V3'}
+local style={bottom=color(2),top=color(10),middle=color(8),background='npc background',outline='npc outline',glow='npc glow',thickness=4,backgroundEnabled=false,outlineEnabled=true,glowEnabled=true}
+local state={espSeparateColors=false,espHealthThickness=2,espHealthGradientLayers=4,espGlowSize=6,
+    espStyles={healthBottom={color=color(0)},healthTop={color=color(1)}},
+    botEsp={healthBarStyleFor=function(isNpc) return isNpc and style or nil end}}
+local health={middleEnabled=true,middleColor=color(0.5),outline=true,outlineColor='shared outline',glowColorEnabled=false}
+function health.color(low,high,t,middle)
+    local center=middle or health.middleColor
+    if not health.middleEnabled then return low:Lerp(high,t) end
+    if t<=0.5 then return low:Lerp(center,t*2) end
+    return center:Lerp(high,(t-0.5)*2)
+end
+state.healthOptions=health
+local made={}
+local function drawing(kind,props) props.kind=kind; table.insert(made,props); return props end
+''', fragment('function state.updateHealthGlow(shapes, enabled, ratio, isNpc)', '\n-- Reusable health-bar segments') + '\n' + fragment('function state.healthGradientLayerCount()', '\nfunction state.espGradientColors(') + '\n' + fragment('    function state.healthBarPalette(isNpc)', '    function health.ratio(') + '\n' + fragment('    function health.updateOutline(shapes, visible, style)', '    visual:Toggle({Name = "Animate health bar"'), '''
+local npcLow,npcHigh,npcMiddle,npcStyle=state.healthBarPalette(true)
+assert(npcLow==style.bottom and npcHigh==style.top and npcMiddle==style.middle and npcStyle==style)
+local playerLow,playerHigh,playerMiddle,playerStyle=state.healthBarPalette(false)
+assert(playerStyle==nil and playerLow.x==0 and playerHigh.x==1 and playerMiddle.x==0.5)
+local npc={healthBar={From=color(0),To=color(100),Color='npc bar'},healthBack={From='top',To='bottom'}}
+state.updateHealthGradient(npc,true,1,true); assert(#npc.healthSegments==4 and npc.healthSegments[1].Thickness==4)
+assert(npc.healthSegments[1].Color.x<npc.healthSegments[4].Color.x and math.abs(npc.healthSegments[2].Color.x-6.5)<0.001)
+health.updateOutline(npc,true,npcStyle); assert(npc.healthOutline.Visible and npc.healthOutline.Color=='npc outline' and npc.healthOutline.Thickness==8)
+npcStyle.outlineEnabled=false; health.updateOutline(npc,true,npcStyle); assert(not npc.healthOutline.Visible); npcStyle.outlineEnabled=true
+state.updateHealthGlow(npc,true,1,true); assert(npc.healthGlow[1][1].Color=='npc glow' and npc.healthGlow[1][2].Color=='npc glow')
+local player={healthBar={From=color(0),To=color(100),Color='player bar'},healthBack={From='top',To='bottom'}}
+state.updateHealthGradient(player,true,1,false); assert(#player.healthSegments==4 and player.healthSegments[1].Thickness==2)
+assert(player.healthSegments[1].Color.x==0.125 and player.healthSegments[4].Color.x==0.875)
+health.updateOutline(player,true,nil); assert(player.healthOutline.Color=='shared outline' and player.healthOutline.Thickness==6)
+state.updateHealthGlow(player,true,1,false); assert(player.healthGlow[1][1].Color=='player bar')
 ''')
 
 run('ESP weapon icon visibility and source lookup', '''
@@ -695,6 +931,13 @@ local style={opacity=1,outline=true,outlineColor='black',visibleOutlineColor='bl
 local styles={name=style,secondaryName=style,distance=style,weapon=style,health=style,flagKd={enabled=false,opacity=1,outline=true},flagVisible={enabled=false,opacity=1,outline=true},flagDesync={enabled=false,opacity=1,outline=true},flagTransparent={enabled=false,opacity=1,outline=true},boxOutline=style,skeleton=style}
 local state={visualTimers={lastUpdate=0},refresh=0,esp=true,npcs=false,botEsp={},names=true,distance=true,health=true,weapon=true,outline=true,espStyles=styles,espFont=0,fontSize=14,maxDistance=1000,espBox=true,espHealthBar=true,espHealthThickness=2,espBoxAlpha=1,espFillAlpha=0.5,espColor=function() return 'color' end,formatEspDistance=function() return '10' end,updateWeaponIcon=function() end,updateEspBoxGradient=function() end,updateEspBoxGlow=function() end,updateHealthGlow=function() end,updateHealthGradient=function() end}
 state.botEsp.healthPresentation=function(isNpc) return isNpc and state.botEsp.onlyDamaged or false, isNpc and state.botEsp.position or 'Left' end
+state.healthOptions={background=true,backgroundColor='shared health background',outline=false,ratio=function(_,_,ratio) return ratio end}
+function state.healthOptions.updateOutline(shapes,visible,style)
+    local enabled=state.healthOptions.outline
+    if style and style.outlineEnabled~=nil then enabled=style.outlineEnabled end
+    shapes.testOutlineVisible=visible and enabled
+end
+state.updateHealthGlow=function(shapes,enabled) shapes.testHealthGlowVisible=enabled end
 state.espWeaponName=function() return nil end
 state.skeletonLinksFor=function() return skeletonLinks end
 local camera={CFrame={Position=v},WorldToViewportPoint=function(_,p) return {X=100,Y=(p==v and 100 or 110),Z=10},true end}; local Workspace={CurrentCamera=camera}
@@ -703,7 +946,7 @@ local i=0; function camera:WorldToViewportPoint(p) i+=1; return {X=100,Y=(i%3==2
 local ReplicatedStorage={FindFirstChild=function() return nil end}; local renderCallback; local Library={Errors={},Connection=function(_,_,f) renderCallback=f; f() end}; local RunService={RenderStepped={}}
 local drawingSupported=true; local function playerHighKd() return false end; local function visibleTarget() return true end; local function typeof() return 'nil' end
 local function warn(msg) print(msg) end
-''', fragment('function state.renderSkeleton(', '-- Pin.Reta\'s health glow') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    if state.worldEsp and state.worldEsp.enabled == false then'), '''
+''', fragment('    function state.healthBarPalette(isNpc)', '    function health.ratio(') + '\n' + fragment('function state.renderSkeleton(', '-- Pin.Reta\'s health glow') + '\n' + fragment('Library:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.boxChams then for _, shapes in pairs(playerShapes) do pcall(state.boxChams.clear, shapes) end end\n        return\n    end\n    local now = os.clock()\n    if now - state.visualTimers.lastUpdate', '\nLibrary:Connection(RunService.RenderStepped, function()\n    local camera = Workspace.CurrentCamera\n    if not camera or not drawingSupported then\n        if state.worldEsp then state.worldEsp.hideIcons() end\n        for _, object in pairs(worldOverlay) do pcall(function() object.Visible = false end) end\n        return\n    end\n    if state.worldEsp and state.worldEsp.enabled == false then'), '''
 assert(a.name.Visible and a.name.Text=='Good'); assert(a.distance.Visible and a.health.Text=='75')
 assert(playerShapes[good].box.Visible and playerShapes[good].healthBar.Visible); assert(next(Library.Errors)~=nil)
 local before=drawCount; assert(#playerShapes[good].lines==0); state.esp=false; local disabledOnly={}; overlay[disabledOnly]=objects(); renderCallback(); assert(playerShapes[disabledOnly]==nil); overlay[disabledOnly]=nil; assert(not a.name.Visible and not playerShapes[good].box.Visible and playerShapes[good].suspended and drawCount==before)
@@ -717,7 +960,18 @@ state.botEsp.onlyDamaged=true; state.botEsp.position='Center'; hum.Health=100; r
 state.botEsp.rangeEnabled=false; state.infiniteRange=false; state.maxDistance=5; renderCallback(); assert(not npcObjects.name.Visible and not a.name.Visible)
 state.infiniteRange=true; renderCallback(); assert(npcObjects.name.Visible and a.name.Visible)
 state.botEsp.separate=true; state.botEsp.settings=state; state.botEsp.color='baseNpc'; state.botEsp.opacityFor=function(_,fallback) return fallback end; state.botEsp.fontFor=function(_,fallback) return fallback end; state.botEsp.colorFor=function(key,fallback) return ({name='npcName',box='npcBox',skeleton='npcSkeleton'})[key] or fallback end
+local npcHealthColor={Lerp=function() return 'npc health bar' end}
+state.botEsp.healthBarStyleOverride=true
+state.botEsp.healthBarStyle={bottom=npcHealthColor,top=npcHealthColor,middle=npcHealthColor,background='npc health background',outline='npc health outline',glow='npc health glow',thickness=4,backgroundEnabled=false,outlineEnabled=true,glowEnabled=true}
+state.botEsp.healthBarStyleFor=function(isNpc) return isNpc and state.botEsp.separate and state.botEsp.healthBarStyleOverride and state.botEsp.healthBarStyle or nil end
+state.espHealthGlow=false
 state.espSkeleton=true; renderCallback(); assert(npcObjects.name.Color=='npcName' and playerShapes[npc].box.Color=='npcBox' and playerShapes[npc].lines[1].Color=='npcSkeleton' and a.name.Color=='color')
+assert(not playerShapes[npc].healthBack.Visible and playerShapes[npc].healthBack.Color=='npc health background' and playerShapes[npc].testOutlineVisible and playerShapes[npc].testHealthGlowVisible)
+assert(playerShapes[good].healthBack.Visible and playerShapes[good].healthBack.Color=='shared health background' and not playerShapes[good].testOutlineVisible and not playerShapes[good].testHealthGlowVisible)
+state.botEsp.healthBarStyleOverride=false; state.healthOptions.background=false; state.healthOptions.outline=true; state.espHealthGlow=true; renderCallback()
+assert(not playerShapes[npc].healthBack.Visible and playerShapes[npc].testOutlineVisible and playerShapes[npc].testHealthGlowVisible)
+state.botEsp.healthBarStyleOverride=true; state.healthOptions.background=true; state.healthOptions.outline=false; state.espHealthGlow=false; renderCallback()
+assert(not playerShapes[npc].healthBack.Visible and playerShapes[npc].testOutlineVisible and playerShapes[npc].testHealthGlowVisible)
 state.botEsp.opacityFor=function(key,fallback) return ({name=0,box=0.3,boxFill=0.2,skeleton=0.4})[key] or fallback end; renderCallback(); assert(npcObjects.name.Transparency==0 and playerShapes[npc].box.Transparency==0.3 and playerShapes[npc].boxFill.Transparency==0.2 and playerShapes[npc].lines[1].Transparency==0.4 and a.name.Transparency==1)
 state.botEsp.opacityFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Transparency==1 and playerShapes[npc].box.Transparency==1)
 state.botEsp.fontFor=function(key,fallback) return key=='name' and 2 or fallback end; renderCallback(); assert(npcObjects.name.Font==2 and a.name.Font==0); state.botEsp.fontFor=function(_,fallback) return fallback end; renderCallback(); assert(npcObjects.name.Font==0)
@@ -905,6 +1159,30 @@ values.Grass='external'; controls.terrain_override_Grass(false); assert(values.G
 controls.terrain_override_Grass(true); assert(values.Grass=='blue'); p.clear(); assert(values.Grass=='external' and next(p.saved)==nil)
 ''')
 
+run('Pin.Reta and Tomboy leaf surfaces hide and restore only owned transparency', '''
+local surface={}
+local function part(name,transparency,hasSurface,class)
+ local o={Name=name,Transparency=transparency,Parent=true,hasSurface=hasSurface,class=class or 'BasePart'}
+ function o:IsA(kind) return self.class==kind end
+ function o:FindFirstChildOfClass(kind) if kind=='SurfaceAppearance' and self.hasSurface then return surface end end
+ return o
+end
+local leaf=part('leaf',0.25,true); local ordinary=part('branch',0.4,false); local decal=part('decal',0.3,true,'Decal')
+local foliage={items={leaf,ordinary,decal}}; function foliage:GetDescendants() return self.items end
+local zones={FindFirstChild=function(_,name) if name=='Foliage' then return foliage end end}
+local Workspace={FindFirstChild=function(_,name) if name=='SpawnerZones' then return zones end end}
+local worldState={leafSurfaces=false}; local control
+local world={Toggle=function(_,o) if o.Flag=='world_leaf_surfaces' then control=o.Callback end end}
+''', fragment('-- Pin.Reta and Tomboy target SurfaceAppearance-backed parts in Foliage.', 'local world = Misc:Section({Name = "World"') + '\n' + fragment('world:Toggle({Name = "Hide leaf surfaces"', 'world:Toggle({Name = "Hide trees"'), '''
+assert(control and not worldState.leafSurfaces)
+control(true); assert(worldState.leafSurfaces and leaf.Transparency==1 and ordinary.Transparency==0.4 and decal.Transparency==0.3)
+leaf.Transparency=0.55; control(false); assert(not worldState.leafSurfaces and leaf.Transparency==0.55)
+control(true); leaf.Transparency=0.7; refreshLeafSurfaces(); assert(leaf.Transparency==1)
+local newLeaf=part('new leaf',0.6,true); table.insert(foliage.items,newLeaf); refreshLeafSurfaces(); assert(newLeaf.Transparency==1)
+table.remove(foliage.items,1); refreshLeafSurfaces(); assert(leaf.Transparency==0.7 and not leafSurfaceOriginal[leaf])
+control(false); assert(newLeaf.Transparency==0.6 and ordinary.Transparency==0.4)
+''')
+
 run('foliage and tree categories restore independently', '''
 local state={}; local worldState={foliage=true,trees=true}; local foliageOriginal={}; local foliageTick=0
 local Color3={fromRGB=function() return 'tree' end}; local tree={Color='tree',Parent=true,LocalTransparencyModifier=0.2,IsA=function(_,s) return s=='MeshPart' end}; local leaf={Color='leaf',Parent=true,LocalTransparencyModifier=0.4,IsA=tree.IsA}
@@ -1064,7 +1342,7 @@ end
 local occupied=vehicle(1,{}); local near,seat=vehicle(3,nil); local far=vehicle(20,nil); local vehicles={GetChildren=function() return {occupied,far,near} end}; local Workspace={FindFirstChild=function() return vehicles end}
 local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Button=function(_,o) controls[o.Name]=o.Callback end,Label=function() end}; local Misc={Section=function() return section end}
 local notices={}; local Library={Notify=function(_,o) table.insert(notices,o.Message) end}; local task={spawn=function(f) f() end,wait=function() end}
-''', fragment('-- Backtrack vehicle interaction sequence.', '\n-- Pin.Reta UG resolver'), '''
+''', fragment('-- Backtrack vehicle interaction sequence.', '\n-- Backtrack\'s Sit on Resolve is an opt-in'), '''
 local u=state.uazUtility; assert(u.select(root).model==near); controls.uaz_selection('Farthest'); assert(u.select(root).model==far); controls.uaz_selection('Nearest')
 u.run(); assert(#events==5 and events[1]=='Enter' and events[2]=='Enter' and events[3]=='exit' and events[4]=='Exit' and events[5]=='exit' and not u.busy and notices[1]:find('unknown'))
 ''')
@@ -1224,6 +1502,19 @@ callbacks.aim_fov_fill(false); s.update('new',200,true); assert(not s.fillObject
 s.hide(); assert(not s.outlineObject.Visible); s.clear(); assert(created[1].removed and created[2].removed and not s.fillObject)
 ''')
 
+run('camera FOV override and zoom prioritize correctly and restore startup FOV', '''
+local controls={}; local camera={FieldOfView=90}; local state={zoom=false,fovEnabled=false,zoomSize=30,fov=70,zoomKey='Z'}
+local initialFov=90; local Workspace={CurrentCamera=camera}; local Enum={KeyCode={Z='Z'}}
+local display={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Slider=function(_,o) controls[o.Flag]=o.Callback end,Label=function() return {Keybind=function(_,o) controls.zoom_key=o.Callback end} end}
+''', fragment('display:Toggle({Name = "Override FOV"', 'local deltaVisuals = Misc:Section') + '\nlocal function step()\n' + fragment('    if state.zoom or state.fovEnabled then camera.FieldOfView = state.zoom and state.zoomSize or state.fov end', '\n    local humanoid = Client.Character') + '\nend\n', '''
+controls.fov_enabled(true); controls.camera_fov(110); step(); assert(camera.FieldOfView==110)
+controls.zoom(true); controls.zoom_fov(25); step(); assert(camera.FieldOfView==25)
+controls.camera_fov(100); step(); assert(camera.FieldOfView==25)
+controls.zoom(false); assert(camera.FieldOfView==25); step(); assert(camera.FieldOfView==100)
+controls.fov_enabled(false); assert(camera.FieldOfView==initialFov)
+camera.FieldOfView=105; step(); assert(camera.FieldOfView==105)
+''')
+
 run('snapline gradient and outline reuse and hide', '''
 local vec={}; vec.__add=function(a,b) return setmetatable({x=a.x+b.x},vec) end; vec.__sub=function(a,b) return setmetatable({x=a.x-b.x},vec) end; vec.__mul=function(a,b) return setmetatable({x=a.x*b},vec) end
 local function v(x) return setmetatable({x=x},vec) end
@@ -1239,7 +1530,7 @@ s.update(line,v(10),v(130)); assert(#created==13 and s.segments[1].From.x==10)
 s.hide(); assert(not s.segments[1].Visible and not s.outlineObject.Visible); s.clear(); assert(created[1].removed and created[13].removed)
 ''')
 
-run('target player selection sorting and distance guard', '''
+run('target selection players NPCs vehicles and distance guard', '''
 local vec={}; vec.__index=function(t,k) if k=='Magnitude' then return math.sqrt(t.x*t.x+t.y*t.y) end end
 vec.__sub=function(a,b) return setmetatable({x=a.x-b.x,y=a.y-b.y},vec) end; vec.__div=function(a,b) return setmetatable({x=a.x/b,y=a.y/b},vec) end
 local function v(x,y) return setmetatable({x=x,y=y or 0},vec) end
@@ -1269,6 +1560,45 @@ c1.FindFirstChild=function(_,name) if name=='HeadTopHitbox' then return p1 end e
 assert(findAimTarget(camera)==p1); targeting.multiParts=true; targeting.selectedParts={'HeadTopHitBox'}; assert(findAimTarget(camera)==p1)
 targeting.multiParts=false; targeting.randomPart=true; aimParts[1]='HeadTopHitBox'; assert(findAimTarget(camera)==p1)
 c1.FindFirstChild=function(_,name) if name=='HeadTopHitBox' then return p1 end end; targeting.randomPart=false; targeting.part='HeadTopHitbox'; assert(findAimTarget(camera)==p1)
+local function aiModel(name,x,screen,isVehicle)
+ local position=v(x,0); position.screen=screen
+ local part={Position=position,IsA=function(_,class) return class=='BasePart' end}
+ local model={Name=name}
+ function model:FindFirstChildOfClass(class) if not isVehicle and class=='Humanoid' then return {Health=100} end end
+ function model:FindFirstChild(child) if isVehicle and child=='CollisionPilot' then return part elseif not isVehicle and child=='Head' then return part end end
+ part.Parent=model; return model,part
+end
+local npcModel,npcPart=aiModel('AiTarget',20,101,false); local heliModel,heliPart=aiModel('MI24V',30,100,true); local btrModel,btrPart=aiModel('BTR80',35,120,true)
+local aiZone={GetChildren=function() return {npcModel,heliModel,btrModel} end}; local aiZones={GetChildren=function() return {aiZone} end}
+function Workspace:FindFirstChild(name) if name=='AiZones' then return aiZones end end
+targeting.targetPlayers=false; targeting.part='Head'; targeting.randomPart=false; targeting.multiParts=false; targeting.selectedParts=nil
+targeting.npcs=true; targeting.helicopters=false; assert(findAimTarget(camera)==npcPart)
+targeting.npcs=false; assert(findAimTarget(camera)==nil)
+targeting.helicopters=true; assert(findAimTarget(camera)==heliPart)
+aiZone.GetChildren=function() return {btrModel} end; assert(findAimTarget(camera)==btrPart)
+aiZone.GetChildren=function() return {npcModel,heliModel,btrModel} end
+targeting.npcs=true; assert(findAimTarget(camera)==heliPart)
+''')
+
+run('crosshair target-status bar reflects visibility and usable origin', '''
+local vector={}
+local function v(x,y) return setmetatable({X=x,Y=y},vector) end
+vector.__add=function(a,b) return v(a.X+b.X,a.Y+b.Y) end
+vector.__sub=function(a,b) return v(a.X-b.X,a.Y-b.Y) end
+vector.__div=function(a,b) return v(a.X/b,a.Y/b) end
+local Vector2={new=v}; local Color3={new=function(r,g,b) return {R=r,G=g,B=b} end}
+local camera={ViewportSize=v(200,200)}; local statusBg,statusFill={},{}
+local targeting={status=true,statusWidth=100,statusHeight=6,statusOffset=32}; local part={}
+local visible,usableOrigin=true,false
+local function frameVisible() return visible end
+''', "local function renderStatus()\n" + fragment('    if statusBg then\n        local showStatus', '    if targeting.textStatus.enabled then') + "\nend", '''
+renderStatus(); assert(statusBg.Visible and statusFill.Visible)
+assert(statusBg.Position.X==49 and statusBg.Position.Y==157 and statusBg.Size.X==102 and statusBg.Size.Y==8)
+assert(statusFill.Position.X==50 and statusFill.Position.Y==158 and statusFill.Size.X==100 and statusFill.Size.Y==6)
+assert(statusFill.Color.G==1 and statusFill.Color.R==0 and statusFill.Color.B==0)
+visible=false; usableOrigin=true; renderStatus(); assert(statusFill.Color.R==1 and statusFill.Color.G==1 and statusFill.Color.B==0)
+usableOrigin=false; renderStatus(); assert(statusFill.Color.R==0 and statusFill.Color.G==0 and statusFill.Color.B==0)
+targeting.status=false; renderStatus(); assert(not statusBg.Visible and not statusFill.Visible)
 ''')
 
 run('Pin.Reta target panel appearance is opt-in and reversible', '''
@@ -1315,17 +1645,23 @@ cf.__add=function(a,b) return setmetatable({p=a.p+b},cf) end; cf.__mul=function(
 local CFrame={new=function(p) return setmetatable({p=p},cf) end}
 local char={}; local root={Parent=char}; local old=setmetatable({p=Vector3.new(0,0,0)},cf)
 setmetatable(root,{__index=function(t,k) if k=='Position' then return t.CFrame.Position end end}); root.CFrame=old
-local hum={Health=100}; function char:FindFirstChild(n) if n=='HumanoidRootPart' then return root end end; function char:FindFirstChildOfClass() return hum end
+local hum={Health=100,StateCalls=0}; function hum:ChangeState(value) self.State=value; self.StateCalls+=1 end
+function char:FindFirstChild(n) if n=='HumanoidRootPart' then return root end end; function char:FindFirstChildOfClass() return hum end
 local Client={Character=char}; local target={Parent=true,Position=Vector3.new(0,100,0)}; local targeting={currentTarget=target}
-local Enum={KeyCode={Z='Z',V='V'}}; local state={}; local callbacks={}; local movement={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {Keybind=function() end} end}
-local Library={Connection=function() end}; local RunService={Heartbeat={}}; local underground={}; local tpKill={}; local manipulation={}; local UserInputService={}
+local sitOwners={}; local state={resolverRunningState=false,resolveSit={acquire=function(owner,hum) sitOwners[owner]=hum; return true end,release=function(owner) sitOwners[owner]=nil end}}; local Enum={KeyCode={Z='Z',V='V'},HumanoidStateType={Running='Running'}}; local callbacks={}; local movement={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Slider=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {Keybind=function() end} end}
+local Library={OVXVersion='V3',Connection=function() end}; local RunService={Heartbeat={}}; local underground={}; local tpKill={}; local manipulation={}; local UserInputService={}
 ''', fragment('-- Backtrack peek pulses, with hold keys', '-- Pin.Reta uses the normal Roblox zoom camera'), '''
-local p=state.peek; callbacks.sky_peek(true); p.update(1,true,false,false); assert(p.active and root.Position.y==30)
+local p=state.peek; callbacks.sky_peek(true); p.update(1,true,false,false); assert(p.active and root.Position.y==30 and sitOwners.peek==hum)
 p.update(1.05,true,false,false); assert(root.CFrame==old); p.update(1.2,true,false,false); assert(root.Position.y==30)
-p.update(2.1,true,false,false); assert(not p.active and root.CFrame==old); p.update(3,true,false,false); assert(not p.active)
-p.update(3,false,false,false); callbacks.target_peek(true); p.update(4,false,true,false); assert(root.Position.y==150)
-p.update(4.1,false,true,true); assert(not p.active and root.CFrame==old)
-p.update(5,false,false,false); p.update(6,true,false,false); root.CFrame=CFrame.new(Vector3.new(0,99,0)); p.stop(); assert(root.Position.y==99)
+p.update(2.1,true,false,false); assert(not p.active and root.CFrame==old and sitOwners.peek==nil); p.update(3,true,false,false); assert(not p.active)
+p.update(3,false,false,false); callbacks.target_peek(true); p.update(4,false,true,false); assert(root.Position.y==150 and sitOwners.peek==hum)
+p.update(4.1,false,true,true); assert(not p.active and root.CFrame==old and sitOwners.peek==nil)
+p.update(5,false,false,false); p.update(6,true,false,false); root.CFrame=CFrame.new(Vector3.new(0,99,0)); p.stop(); assert(root.Position.y==99 and sitOwners.peek==nil)
+root.CFrame=old; p.update(6.1,false,false,false); callbacks.peek_alternate_offset(true); state.resolverRunningState=true
+p.update(7,true,false,false); assert(root.Position.y==35 and hum.State=='Running' and hum.StateCalls==1)
+p.update(7.05,true,false,false); assert(root.CFrame==old)
+p.update(7.2,true,false,false); assert(root.Position.y==30 and hum.StateCalls==2)
+p.update(7.3,false,false,false); assert(root.CFrame==old and sitOwners.peek==nil)
 ''')
 
 run('Backtrack tracer curves texture opacity and bounded cleanup', '''
@@ -1741,6 +2077,30 @@ health.testAnimation(10); assert(health.ratio(other,character,0.5,10)==0); asser
 
 ''')
 
+run('transparent-body signal is opt-in and covers the R15 right lower leg', '''
+local now=0; local os={clock=function() return now end}; local controls={}; local heartbeat; local notices={}
+local head={Name='Head',Transparency=0,LocalTransparencyModifier=1}; function head:IsA(kind) return kind=='BasePart' end
+local rightLowerLeg={Name='RightLowerLeg',Transparency=0}; function rightLowerLeg:IsA(kind) return kind=='BasePart' end
+local character={GetChildren=function() return {head,rightLowerLeg} end}
+local player={Name='Target',UserId=2,Character=character}
+local gameplay={GetAttribute=function() return nil end}; local status={FindFirstChild=function(_,name) if name=='GameplayVariables' then return gameplay end end}
+local replicatedPlayer={FindFirstChild=function(_,name) if name=='Status' then return status end end}
+local playersFolder={FindFirstChild=function(_,name) if name=='Target' then return replicatedPlayer end end}
+local reportList={FindFirstChild=function() return nil end}
+local ReplicatedStorage={FindFirstChild=function(_,name) if name=='Players' then return playersFolder elseif name=='ReportList' then return reportList end end}
+local Client={Name='Local'}; local Players={PlayerRemoving={},GetPlayers=function() return {player} end}
+local section={Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
+local Settings={Section=function() return section end}
+local RunService={Heartbeat={}}
+local Library={Notify=function(_,o) table.insert(notices,o) end,Connection=function(_,signal,fn) signal.callback=fn; if signal==RunService.Heartbeat then heartbeat=fn end end}
+''', fragment('-- Pin.Reta streaming and detector checks use replicated UAC/status data only.', 'if Library then Library.OVXStage = "ESP" end'), '''
+controls.mod_detector(true); now=3; heartbeat(); assert(#notices==0)
+controls.mod_detector_invisible_parts(true); now=6; heartbeat(); assert(#notices==0)
+rightLowerLeg.Transparency=1; now=9; heartbeat(); assert(#notices==1 and notices[1].Message:find('fully transparent body part') and notices[1].Message:find('unverified'))
+controls.mod_detector(false); now=12; heartbeat(); assert(#notices==1)
+controls.mod_detector_invisible_parts(false); now=15; heartbeat(); assert(#notices==1)
+''')
+
 run('master feature hotkeys toggle hold and safe release', '''
 local state={organizeSection=function(_,section) return section end}; local controls={}; local section={Dropdown=function(_,o) controls[o.Flag]=o.Callback end,Toggle=function(_,o) controls[o.Flag]=o.Callback end,Label=function() end}
 local panel,header,text={},{},{}; local function createHudPanel() return panel,header,text end; local UDim2={fromOffset=function(x,y) return {x,y} end}
@@ -1750,9 +2110,10 @@ local UserInputService={InputBegan='began',InputEnded='ended',WindowFocusRelease
 local function flag(initial)
  local o={value=initial,changes=0}; function o:Get() return self.value end; function o:Set(v) self.value=v; self.changes+=1 end; return o
 end
-Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false)
+Library.Flags.aim_enabled=flag(false); Library.Flags.silent_aim=flag(false); Library.Flags.esp=flag(true); Library.Flags.gun_no_recoil=flag(false); Library.Flags.resolve_sit=flag(false)
 ''', fragment('-- Backtrack provides configurable binds for individual features.', '-- Install the core organization before optional config'), '''
-local h=state.featureHotkeys; assert(#h.entries==64); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+local h=state.featureHotkeys; assert(#h.entries==66); for _,e in ipairs(h.entries) do assert(e.key=='None' and e.mode=='Toggle') end
+controls.feature_key_resolve_sit('D'); h.begin({UserInputType='keyboard',KeyCode='D'},false); assert(Library.Flags.resolve_sit:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='D'}); Library.Flags.resolve_sit:Set(false)
 controls.feature_key_aim_enabled('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); h.begin({UserInputType='keyboard',KeyCode='A'},true); assert(not Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.UI.Faded=false; h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false); Library.UI.Faded=true
 controls.feature_key_gun_no_recoil('C'); h.begin({UserInputType='keyboard',KeyCode='C'},false); assert(Library.Flags.gun_no_recoil:Get())
 controls.feature_key_silent_aim('A'); h.begin({UserInputType='keyboard',KeyCode='A'},false); assert(Library.Flags.aim_enabled:Get() and not Library.Flags.silent_aim:Get()); callbacks.ended({UserInputType='keyboard',KeyCode='A'}); Library.Flags.aim_enabled:Set(false)
@@ -1915,7 +2276,7 @@ hotkey_block = fragment('local actions = {', '    function binds.release(key)')
 actions = re.findall(r'\{\"[^\"]+\", \"([^\"]+)\"\}', hotkey_block)
 toggles = set(re.findall(r':Toggle\(\{Name = \"[^\"]+\", Flag = \"([^\"]+)\"', SOURCE))
 # Position and rotation flags are generated from the source axis options.
-assert len(actions) == 64 and len(set(actions)) == 64
+assert len(actions) == 66 and len(set(actions)) == 66
 assert set(actions) - toggles == {'transform_position', 'transform_rotation', 'world_esp_item', 'world_esp_vehicle', 'world_esp_heli', 'world_esp_exit'}
 print('PASS hotkey actions reference registered toggles')
 
@@ -1957,6 +2318,7 @@ run('disabled crosshair skips geometry and hides once while preserving angle', '
 local writes=0; local values={Visible=true}; local draw=setmetatable({}, {__index=values,__newindex=function(_,k,v) writes+=1; values[k]=v end})
 local crosshair={draw}; local outlineLines={}; local hidden=0
 local state={crosshair=false,crosshairSpeed=180,crosshairDrawActive=true,visualTimers={crosshairAngle=0},crosshairGradient={hide=function() hidden+=1 end}}
+function state.crosshairAngularSpeed() return state.crosshairSpeed end
 local drawingSupported=true
 local function update(dt)
 ''', fragment('    if drawingSupported and not state.crosshair then\n        state.visualTimers.crosshairAngle', '    local center = camera.ViewportSize / 2\n    if drawingSupported then\n        state.crosshairDrawActive = true'), '''
@@ -2081,6 +2443,50 @@ callbacks.esp_force_stream(false); assert(coroutine.resume(pending)); stream.upd
 callbacks.esp_force_stream(true); callbacks.esp_force_stream_range(25); stream.update(5); assert(#requests==2)
 callbacks.esp_force_stream_range(12000); a.Character={FindFirstChild=function() return root end}; positions.B=v(0/0); stream.update(6); assert(#requests==2)
 positions.B=v(100); stream.update(7); assert(#requests==3); callbacks.esp_force_stream(false); callbacks.esp_force_stream(true); stream.update(8); assert(#requests==3); assert(coroutine.resume(pending)); list={Client}; stream.update(10); assert(next(stream.cooldown)==nil)
+''')
+
+run('replicated-position marker validates source data and cleans up', '''
+local state={freecamOn=false}; local callbacks={}; local heartbeat
+local section={}
+function section:Toggle(o) callbacks[o.Flag]=o.Callback end
+function section:Slider(o) callbacks[o.Flag]=o.Callback end
+function section:Dropdown(o) callbacks[o.Flag]=o.Callback end
+function section:Label() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end
+local function vector(x,y,z) return {X=x,Y=y,Z=z,kind='Vector3'} end
+local function typeof(value) return type(value)=='table' and value.kind or type(value) end
+local Vector3={new=vector}
+local replicatedPosition=vector(10,20,30)
+local uac={GetAttribute=function(_,name) assert(name=='LastVerifiedPos'); return replicatedPosition end}
+local status={FindFirstChild=function(_,name) return name=='UAC' and uac or nil end}
+local userData={FindFirstChild=function(_,name) return name=='Status' and status or nil end}
+local playersData={FindFirstChild=function(_,name) return name=='Me' and userData or nil end}
+local ReplicatedStorage={FindFirstChild=function(_,name) return name=='Players' and playersData or nil end}
+local root={Size=vector(2,2,1),IsA=function(_,name) return name=='BasePart' end}
+local humanoid={Health=100}
+local character={FindFirstChild=function(_,name) return name=='HumanoidRootPart' and root or nil end,FindFirstChildOfClass=function(_,name) return name=='Humanoid' and humanoid or nil end}
+local Client={Name='Me',Character=character}; local thirdPerson={enabled=false}; local Workspace={}
+local objects={}; local Instance={new=function(class) local object={ClassName=class}; function object:Destroy() self.destroyed=true; self.Parent=nil end; table.insert(objects,object); return object end}
+local Color3={fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end}
+local Enum={AdornShading={XRay='xray',Default='flat',XRayShaded='shaded'}}
+local now=1; local os={clock=function() return now end}; local Library={Connection=function(_,_,fn) heartbeat=fn end}; local RunService={Heartbeat={}}
+''', fragment("-- Backtrack's visualizer follows the local player's replicated", "state.createServerPositionVisualizer(deltaVisuals)"), '''
+state.createServerPositionVisualizer(section); local marker=state.serverPositionVisualizer
+assert(not marker.enabled and #objects==0 and callbacks.server_position_visualizer)
+callbacks.server_position_visualizer(true); heartbeat(); assert(marker.enabled and marker.part.Position==replicatedPosition and marker.adornment.Visible)
+local part, adornment=marker.part,marker.adornment
+assert(part.Parent==Workspace and part.Anchored and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Transparency==1)
+assert(adornment.Parent==part and adornment.Adornee==part and adornment.AlwaysOnTop and adornment.Size==root.Size and adornment.Color3==marker.color)
+local color=Color3.fromRGB(10,20,30); callbacks.server_position_visualizer_color(color); assert(adornment.Color3==color)
+callbacks.server_position_visualizer_alpha(50); assert(marker.transparency==0.5 and adornment.Transparency==0.5)
+callbacks.server_position_visualizer_material('Flat'); assert(adornment.Shading=='flat')
+callbacks.server_position_third_person_only(true); now=1.11; heartbeat(); assert(not adornment.Visible)
+thirdPerson.enabled=true; now=1.22; heartbeat(); assert(adornment.Visible)
+state.freecamOn=true; now=1.33; heartbeat(); assert(not adornment.Visible); state.freecamOn=false
+replicatedPosition=nil; now=1.44; heartbeat(); assert(not adornment.Visible)
+replicatedPosition=vector(0/0,0,0); now=1.55; heartbeat(); assert(not adornment.Visible)
+replicatedPosition=vector(40,50,60); now=1.66; heartbeat(); assert(adornment.Visible and part.Position==replicatedPosition)
+humanoid.Health=0; now=1.77; heartbeat(); assert(not adornment.Visible)
+callbacks.server_position_visualizer(false); assert(not marker.enabled and marker.part==nil and marker.adornment==nil and part.destroyed and adornment.destroyed)
 ''')
 
 run('Tomboy sky presets restore ownership and follow replacements', '''
@@ -2350,18 +2756,22 @@ local function c(flag, default)
  return o
 end
 local esp, silent, manipulation, packet, unflagged = c('esp'), c('silent_aim'), c('aim_manipulation'), c('packet_autoshoot'), c(nil)
-local npcHealth=c('npc_health_options_enabled'); local hopKey=c('bunnyhop_custom_enabled'); local npcFonts=c('npc_font_enabled'); local npcOpacity=c('npc_opacity_enabled'); local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
+local aimNpc, aimPartControl, aimPartsControl, aimVehicles, aimMultiParts, aimRandomPart = c('aim_npcs'), c('aim_part'), c('aim_parts'), c('aim_vehicles'), c('aim_multi_parts'), c('aim_random_part')
+local targetStatus, targetStatusWidth, targetStatusHeight, targetStatusOffset = c('target_status'), c('target_status_width'), c('target_status_height'), c('target_status_offset')
+local npcHealth=c('npc_health_options_enabled'); local npcHealthBar=c('npc_health_bar_options_enabled'); local npcHealthBarAnimate=c('npc_health_bar_animate'); local npcHealthBarAnimationTime=c('npc_health_bar_animation_time'); local npcHealthBarCurve=c('npc_health_bar_curve'); local npcHealthBarCurveStyle=c('npc_health_bar_curve_style'); local npcHealthBarCurveDirection=c('npc_health_bar_curve_direction'); local npcHealthBarStyle=c('npc_health_bar_style_enabled'); local npcHealthBarBackground=c('npc_health_bar_background_enabled'); local npcHealthBarOutline=c('npc_health_bar_outline_enabled'); local npcHealthBarGlow=c('npc_health_bar_glow_enabled'); local npcGradientColors=c('npc_gradient_colors_enabled'); local npcGradientOpacity=c('npc_gradient_opacity_enabled'); local hopKey=c('bunnyhop_custom_enabled'); local npcFonts=c('npc_font_enabled'); local npcOpacity=c('npc_opacity_enabled'); local npcComponents=c('npc_component_enabled'); local npcRange=c('npc_range_enabled'); local tracerFade=c('tracer_hold_fade'); local vmMultiplier=c('vm_highlight_multiplier_enabled'); local ugLimit=c('ug_limit_enabled'); local multiMarker=c('hitmarker_world_multi'); local opacityFeature=c('esp_box_gradient_opacity_enabled');
 local targetNumber=c('target_health_number_animate'); local targetNames=c('target_info_dual_name'); local healthCurve=c('esp_health_curve'); local pinTiming=c('crosshair_pin_timing'); local weaponIcons=c('target_info_weapon_icons'); local uiSound=c('ui_sound_enabled'); local hudSnap=c('hud_snap'); local hudStyle=c('target_info_style_custom'); local hudDrag=c('hud_drag_enabled',true)
-local Library={OVXControls={esp,silent,manipulation,packet,unflagged,npcHealth,hopKey,npcFonts,npcOpacity,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames}}
+local worldMaster=c('world_esp_master',true); local worldRange=c('world_esp_range'); local corpse=c('corpse_esp'); local worldItem=c('world_esp_item')
+local Library={OVXControls={esp,silent,manipulation,packet,unflagged,aimNpc,aimPartControl,aimPartsControl,aimVehicles,aimMultiParts,aimRandomPart,targetStatus,targetStatusWidth,targetStatusHeight,targetStatusOffset,npcHealth,npcHealthBar,npcHealthBarAnimate,npcHealthBarAnimationTime,npcHealthBarCurve,npcHealthBarCurveStyle,npcHealthBarCurveDirection,npcHealthBarStyle,npcHealthBarBackground,npcHealthBarOutline,npcHealthBarGlow,npcGradientColors,npcGradientOpacity,hopKey,npcFonts,npcOpacity,npcComponents,npcRange,tracerFade,vmMultiplier,ugLimit,multiMarker,opacityFeature,pinTiming,weaponIcons,uiSound,hudSnap,hudStyle,hudDrag,healthCurve,targetNumber,targetNames,worldMaster,worldRange,corpse,worldItem}}
 local state={featureHotkeys={byFlag={esp={},silent_aim={},aim_manipulation={},packet_autoshoot={}}}}
 function Library:OVXPageAllows(control) return not control.OVXVersionHidden end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
-Library:OVXSelectVersion('V1'); assert(not npcHealth.value and not npcHealth.OVXRow.Visible and not hopKey.value and not hopKey.OVXRow.Visible and not npcFonts.value and not npcFonts.OVXRow.Visible and not npcOpacity.value and not npcOpacity.OVXRow.Visible and not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible)
+Library:OVXSelectVersion('V1'); assert(not npcHealth.value and not npcHealth.OVXRow.Visible and not npcHealthBar.value and not npcHealthBar.OVXRow.Visible and not npcHealthBarAnimate.value and not npcHealthBarAnimate.OVXRow.Visible and not npcHealthBarAnimationTime.value and not npcHealthBarAnimationTime.OVXRow.Visible and not npcHealthBarCurve.value and not npcHealthBarCurve.OVXRow.Visible and not npcHealthBarCurveStyle.value and not npcHealthBarCurveStyle.OVXRow.Visible and not npcHealthBarCurveDirection.value and not npcHealthBarCurveDirection.OVXRow.Visible and not npcHealthBarStyle.value and not npcHealthBarStyle.OVXRow.Visible and not npcHealthBarBackground.value and not npcHealthBarBackground.OVXRow.Visible and not npcHealthBarOutline.value and not npcHealthBarOutline.OVXRow.Visible and not npcHealthBarGlow.value and not npcHealthBarGlow.OVXRow.Visible and not npcGradientColors.value and not npcGradientColors.OVXRow.Visible and not npcGradientOpacity.value and not npcGradientOpacity.OVXRow.Visible and not hopKey.value and not hopKey.OVXRow.Visible and not npcFonts.value and not npcFonts.OVXRow.Visible and not npcOpacity.value and not npcOpacity.OVXRow.Visible and not npcComponents.value and not npcComponents.OVXRow.Visible and not npcRange.value and not npcRange.OVXRow.Visible and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.OVXRow.Visible and not ugLimit.value and not multiMarker.OVXRow.Visible and not multiMarker.value and not opacityFeature.value); assert(esp.OVXRow.Visible and silent.OVXRow.Visible and manipulation.OVXRow.Visible and not packet.OVXRow.Visible and unflagged.OVXRow.Visible and worldMaster.OVXRow.Visible and worldRange.OVXRow.Visible and corpse.OVXRow.Visible and not worldItem.OVXRow.Visible and not hudDrag.OVXRow.Visible and hudDrag.value)
+assert(aimNpc.OVXRow.Visible and aimPartControl.OVXRow.Visible and not aimPartsControl.OVXRow.Visible and not aimVehicles.OVXRow.Visible and not aimMultiParts.OVXRow.Visible and not aimRandomPart.OVXRow.Visible and not targetStatus.OVXRow.Visible and not targetStatusWidth.OVXRow.Visible and not targetStatusHeight.OVXRow.Visible and not targetStatusOffset.OVXRow.Visible)
 assert(silent.value and manipulation.value and not packet.value and not Library.OVXRestrictedFlags.silent_aim)
-silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and hudDrag.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); assert(hopKey.OVXRow.Visible and npcRange.OVXRow.Visible); hopKey:Set(true); npcRange:Set(true); assert(npcRange.value); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
-Library:OVXSelectVersion('V3'); assert(npcHealth.OVXRow.Visible and npcFonts.OVXRow.Visible and npcOpacity.OVXRow.Visible and npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcHealth:Set(true); npcFonts:Set(true); npcOpacity:Set(true); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
-Library:OVXSelectVersion('V2'); assert(hopKey.value and npcRange.value and not npcHealth.value and not npcFonts.value and not npcOpacity.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
+silent:Set(true); assert(silent.value and not pinTiming.value and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not uiSound.value and not hudSnap.value and not hudStyle.value and not healthCurve.value and not targetNumber.value and not targetNames.value and hudDrag.value and not hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); assert(not npcHealthBar.OVXRow.Visible and not npcHealthBarAnimate.OVXRow.Visible and not npcHealthBarAnimationTime.OVXRow.Visible and not npcHealthBarCurve.OVXRow.Visible and not npcHealthBarCurveStyle.OVXRow.Visible and not npcHealthBarCurveDirection.OVXRow.Visible and not npcHealthBarStyle.OVXRow.Visible and not npcHealthBarBackground.OVXRow.Visible and not npcHealthBarOutline.OVXRow.Visible and not npcHealthBarGlow.OVXRow.Visible and not npcGradientColors.OVXRow.Visible and not npcGradientOpacity.OVXRow.Visible and hopKey.OVXRow.Visible and npcRange.OVXRow.Visible and hudDrag.OVXRow.Visible and worldItem.OVXRow.Visible); assert(aimNpc.OVXRow.Visible and aimPartControl.OVXRow.Visible and aimPartsControl.OVXRow.Visible and aimVehicles.OVXRow.Visible and aimMultiParts.OVXRow.Visible and aimRandomPart.OVXRow.Visible and targetStatus.OVXRow.Visible and targetStatusWidth.OVXRow.Visible and targetStatusHeight.OVXRow.Visible and targetStatusOffset.OVXRow.Visible); hopKey:Set(true); npcRange:Set(true); assert(npcRange.value); assert(not ugLimit.OVXRow.Visible and not multiMarker.OVXRow.Visible and not opacityFeature.OVXRow.Visible); silent:Set(true); uiSound:Set(true); hudSnap:Set(true); hudDrag:Set(false); manipulation:Set(true); assert(not hudDrag.value and hudDrag.OVXRow.Visible and uiSound.value and hudSnap.value and silent.value and manipulation.value and not packet.OVXRow.Visible and not pinTiming.OVXRow.Visible and not weaponIcons.OVXRow.Visible and not hudStyle.OVXRow.Visible and not healthCurve.OVXRow.Visible and not targetNumber.OVXRow.Visible and not targetNames.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(npcHealth.OVXRow.Visible and npcHealthBar.OVXRow.Visible and npcHealthBarAnimate.OVXRow.Visible and npcHealthBarAnimationTime.OVXRow.Visible and npcHealthBarCurve.OVXRow.Visible and npcHealthBarCurveStyle.OVXRow.Visible and npcHealthBarCurveDirection.OVXRow.Visible and npcHealthBarStyle.OVXRow.Visible and npcHealthBarBackground.OVXRow.Visible and npcHealthBarOutline.OVXRow.Visible and npcHealthBarGlow.OVXRow.Visible and npcGradientColors.OVXRow.Visible and npcGradientOpacity.OVXRow.Visible and npcFonts.OVXRow.Visible and npcOpacity.OVXRow.Visible and npcComponents.OVXRow.Visible and tracerFade.OVXRow.Visible and vmMultiplier.OVXRow.Visible); npcHealth:Set(true); npcHealthBar:Set(true); npcHealthBarAnimate:Set(true); npcHealthBarAnimationTime:Set(true); npcHealthBarCurve:Set(true); npcHealthBarCurveStyle:Set(true); npcHealthBarCurveDirection:Set(true); npcHealthBarStyle:Set(true); npcHealthBarBackground:Set(true); npcHealthBarOutline:Set(true); npcHealthBarGlow:Set(true); npcGradientColors:Set(true); npcGradientOpacity:Set(true); npcFonts:Set(true); npcOpacity:Set(true); npcComponents:Set(true); tracerFade:Set(true); vmMultiplier:Set(true); assert(vmMultiplier.value); assert(ugLimit.OVXRow.Visible and multiMarker.OVXRow.Visible and opacityFeature.OVXRow.Visible); opacityFeature:Set(true); multiMarker:Set(true); assert(multiMarker.value); ugLimit:Set(true); assert(ugLimit.value); targetNumber:Set(true); targetNames:Set(true); assert(targetNumber.value and targetNames.value); healthCurve:Set(true); assert(healthCurve.value and healthCurve.OVXRow.Visible); manipulation:Set(true); packet:Set(true); pinTiming:Set(true); weaponIcons:Set(true); hudStyle:Set(true); assert(hudStyle.value and weaponIcons.value and pinTiming.value and silent.OVXRow.Visible and manipulation.OVXRow.Visible and packet.OVXRow.Visible and manipulation.value and packet.value)
+Library:OVXSelectVersion('V2'); assert(hopKey.value and npcRange.value and not npcHealth.value and not npcHealthBar.value and not npcHealthBarAnimate.value and not npcHealthBarAnimationTime.value and not npcHealthBarCurve.value and not npcHealthBarCurveStyle.value and not npcHealthBarCurveDirection.value and not npcHealthBarStyle.value and not npcHealthBarBackground.value and not npcHealthBarOutline.value and not npcHealthBarGlow.value and not npcGradientColors.value and not npcGradientOpacity.value and not npcFonts.value and not npcOpacity.value and not npcComponents.value and not tracerFade.value and not tracerFade.OVXRow.Visible and not vmMultiplier.value and not vmMultiplier.OVXRow.Visible); assert(not ugLimit.value and not multiMarker.value and not opacityFeature.value and not targetNumber.value and not targetNames.value and not healthCurve.value)
 Library:OVXSelectVersion('V1'); assert(not hopKey.value and not hopKey.OVXRow.Visible)
 ''')
 
@@ -2372,6 +2782,22 @@ local x,y=state.snapHudPosition(6,389,200,100,1000,900,12); assert(x==0 and y==4
 x,y=state.snapHudPosition(795,799,200,100,1000,900,12); assert(x==800 and y==800)
 x,y=state.snapHudPosition(312,250,200,100,1000,900,12); assert(x==312 and y==250)
 x,y=state.snapHudPosition(-50,2000,1200,1000,1000,900,12); assert(x==0 and y==0)
+''')
+
+run('HUD snap ghost previews targets and cleans up', '''
+local state={hudSnap=true,hudDragEnabled=true}; local object
+local Instance={new=function(kind) object={ClassName=kind}; function object:Destroy() self.destroyed=true end; return object end}
+local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}
+local Library={UI={ScreenGUI={}},Theme={Default={Accent='purple'}}}
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment("-- Backtrack-style ghost outline previews a HUD panel's snapped destination.", "-- Backtrack's session-data panel adapted"), '''
+local ghost=assert(state.hudSnapGhost)
+state.updateHudSnapPreview(5,10,200,100,1000,800,12); assert(ghost.Visible and ghost.Position.x==0 and ghost.Position.y==0 and ghost.Size.x==200 and ghost.Size.y==100)
+state.updateHudSnapPreview(20,200,200,100,1000,800,12); assert(not ghost.Visible)
+state.hudSnap=false; state.updateHudSnapPreview(5,10,200,100,1000,800,12); assert(not ghost.Visible)
+state.hudSnap=true; state.hudDragEnabled=false; state.updateHudSnapPreview(5,10,200,100,1000,800,12); assert(not ghost.Visible)
+state.hudDragEnabled=true; state.updateHudSnapPreview(5,10,200,100,1000,800,12); assert(ghost.Visible)
+state.hideHudSnapPreview(); assert(not ghost.Visible); state.updateHudSnapPreview(5,10,200,100,1000,800,12); state.destroyHudSnapPreview()
+assert(object.destroyed and state.hudSnapGhost==nil)
 ''')
 
 run('menu click sound opt-in asset validation bounds and throttle', '''
@@ -2408,31 +2834,38 @@ local Instance={new=function(kind) local o={kind=kind,InputBegan=signal(),Absolu
 local UDim2={fromOffset=function(x,y) return {x=x,y=y} end,new=function(...) return {...} end}
 local Vector2={}; local Color3={fromRGB=function(...) return {...} end}; local Enum={TextXAlignment={Left=1},TextYAlignment={Top=1},AutomaticSize={Y=1},UserInputType={MouseButton1='down',MouseMovement='move'}}
 local UserInputService={InputChanged=signal(),InputEnded=signal()}
-local Library={UI={ScreenGUI={},NewFont='font'},Theme={Default={Accent='purple'}}}
+local Library={OVXUIManagementEnabled=true,OVXUIManagementEpoch=0,UI={ScreenGUI={},NewFont='font'},Theme={Default={Accent='purple'}}}
 function Library:AddTheme() end
 function Library:Connection(signal,fn) signal.fn=fn end
 local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
 ''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('local function createHudPanel(title, x, y, onMove)', "-- Backtrack's session-data panel adapted"), '''
 local moved={}; local frame,header=createHudPanel('Test',0,0,function(x,y) table.insert(moved,{x,y}) end)
 header.InputBegan.fn({UserInputType='down',Position=vec(0,0)})
-UserInputService.InputChanged.fn({UserInputType='move',Position=vec(10,0)}); assert(#moved==1 and moved[1][1]==16)
-state.hudDragEnabled=false; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); clock=1; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==1)
-state.hudDragEnabled=true; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=2; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==2 and moved[2][1]==0 and moved[2][2]==350)
+UserInputService.InputChanged.fn({UserInputType='move',Position=vec(10,0)}); assert(#moved==1 and moved[1][1]==16 and not state.hudSnapGhost.Visible)
+clock=0.8; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(5,0)}); assert(#moved==2 and state.hudSnapGhost.Visible and state.hudSnapGhost.Position.x==0 and state.hudSnapGhost.Position.y==350)
+state.hudDragEnabled=false; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); clock=1; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==2 and not state.hudSnapGhost.Visible)
+state.hudDragEnabled=true; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=2; UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==3 and moved[3][1]==0 and moved[3][2]==350 and not state.hudSnapGhost.Visible)
+Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=1; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); UserInputService.InputChanged.fn({UserInputType='move',Position=vec(30,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==3)
+Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=2; header.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=3; Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=4; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(30,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(#moved==3)
 ''')
 
 run('target panel dragging follows the V2 HUD snap setting', '''
 local clock=0; local os={clock=function() return clock end}; local state={hudSnap=true}
+local previewUpdates=0; function state.updateHudSnapPreview() previewUpdates+=1 end; function state.hideHudSnapPreview() end
 local camera={ViewportSize={X=1000,Y=800}}; local Workspace={CurrentCamera=camera}
 local targetInfo={InputBegan={},AbsolutePosition={X=6,Y=350},AbsoluteSize={X=200,Y=100}}
 local targeting={infoX=6,infoY=350}; local UserInputService={InputChanged={},InputEnded={}}
 local Enum={UserInputType={MouseButton1='down',MouseMovement='move'}}
-local Library={}; function Library:Connection(signal,fn) signal.fn=fn end
+local Library={OVXUIManagementEnabled=true,OVXUIManagementEpoch=0}; function Library:Connection(signal,fn) signal.fn=fn end
 local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
-''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('state.hudDragEnabled = true\nlocal targetDrag', 'local targetAvatarId = 0'), '''
+''', fragment('function state.snapHudPosition(', '-- Shared Gamesense-style HUD panels.') + fragment('state.hudDragEnabled, state.hudDragEpoch = true, 0\nlocal targetDrag', 'local targetAvatarId = 0'), '''
 targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=0.5; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
 targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=1.3; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==0 and targeting.infoY==350)
+targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=2.1; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(1,0)}); assert(previewUpdates==1 and targeting.infoX==7); UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==0)
 targeting.infoX=6; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); state.hudDragEnabled=false; clock=3; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(20,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
 state.hudDragEnabled=true; state.hudSnap=false; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); clock=4; UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
+Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=1; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); UserInputService.InputChanged.fn({UserInputType='move',Position=vec(30,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
+Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=2; targetInfo.InputBegan.fn({UserInputType='down',Position=vec(0,0)}); Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=3; Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=4; UserInputService.InputChanged.fn({UserInputType='move',Position=vec(30,0)}); UserInputService.InputEnded.fn({UserInputType='down'}); assert(targeting.infoX==6)
 ''')
 
 run('watermark FPS averages frame intervals and resets when hidden', '''
@@ -2508,14 +2941,20 @@ run('ESP preview adapters read current settings and reuse objects', '''
 local registered={}; local preview={}; function preview:RegisterFeature(spec) registered[spec.id]=spec end
 local UDim2={fromOffset=function(x,y) return {x=x,y=y} end}; local Color3={new=function() return 'black' end,fromRGB=function(r,g,b) return {r,g,b} end}
 local Enum={Font={SourceSans='font',Arial='arial',Code='code'},TextXAlignment={Right='right',Center='center'},ResamplerMode={Default='default',Pixelated='pixel'}}; local skeletonLinks={}; local state={color='purple',fontSize=14,espBoxAlpha=1,espFillAlpha=0.5,espStyles={name={opacity=1,outline=true,outlineColor='black'},secondaryName={opacity=1},distance={opacity=1},health={opacity=1},weapon={opacity=1}},formatEspCase=function(x) return x end,formatEspDistance=function() return '100m' end}
-local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true}
+local function paletteColor(value) return {value=value,Lerp=function(self,other,t) return paletteColor(self.value+(other.value-self.value)*t) end} end
+state.espSeparateColors=false; state.espHealthThickness=2; state.espHealthGradient=false; state.espStyles.healthBottom={color=paletteColor(0)}; state.espStyles.healthTop={color=paletteColor(1)}; state.healthOptions={background=true,backgroundColor='shared background'}
+local objects={}; local settings={names=true,espBox=true,espBoxFill=false,outline=true,distance=true,espHealthBar=true}
 local ctx={settings=settings,bounds={x=10,y=20,w=40,h=80},entity={DisplayName='Alice',Model={Name='Alice'}},object=function(key,class) objects[key]=objects[key] or {class=class}; return objects[key] end}
-''', fragment('function state.espGradientOpacity(', 'function state.updateEspBoxGradient(') + '\n' + fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
+''', fragment('function state.espGradientColors(kind, isNpc)', 'function state.updateEspBoxGradient(') + '\n' + fragment('    function state.healthBarPalette(isNpc)', '    function health.ratio(') + '\n' + fragment('    local function colorFor(ctx, key)', '    function preview:Destroy()'), '''
 assert(registered.name and registered.box and registered.distance and registered.health and registered.skeleton and registered.weapon)
 state.botEsp={healthPresentation=function(isNpc) if isNpc then return true,'Center' end return false,'Left' end}; ctx.entity.Humanoid={Health=50,MaxHealth=100}; ctx.entity.EntityType='Player'; settings.health=true
 registered.health.renderPreview(ctx,settings); assert(objects.health.Visible and objects.health.TextXAlignment=='right' and objects.health.Position.x==10-8-160)
 ctx.entity.EntityType='NPC'; registered.health.renderPreview(ctx,settings); assert(objects.health.TextXAlignment=='center' and objects.health.Position.x==10-5-80)
 ctx.entity.Humanoid.Health=100; objects.health.Visible=false; registered.health.renderPreview(ctx,settings); assert(not objects.health.Visible); ctx.entity.Humanoid.Health=50
+local npcStyle={bottom=paletteColor(0.2),top=paletteColor(0.8),middle=paletteColor(0.5),background='npc background',outline='npc outline',glow='npc glow',thickness=4}
+state.botEsp.healthBarStyleFor=function(isNpc) return isNpc and npcStyle or nil end
+registered.health.renderPreview(ctx,settings)
+assert(objects.bar.Visible and objects.bar.Size.x==4 and objects.background.BackgroundColor3=='npc background' and math.abs(objects.bar.BackgroundColor3.value-0.5)<0.001)
 
 registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.Text=='Alice' and objects.name.TextColor3=='purple')
 state.color='green'; registered.name.renderPreview(ctx,registered.name.getSettings(ctx)); assert(objects.name.TextColor3=='green')
@@ -2569,7 +3008,9 @@ local fill=control('esp_box_fill',holder,true); local gBox=control('esp_box_grad
 local chams=control('esp_chams',holder,true); local chamsPulse=control('esp_chams_pulse',holder,true); local healthbar=control('esp_health_bar',holder,true); local healthGlow=control('esp_health_glow',holder,true); local weaponIcon=control('esp_weapon_icon',holder,true); local iconColor=control('esp_weapon_icon_color',holder)
 local wrong=control('esp_component_name',other); local global=control('esp_separate_colors',holder,true)
 local npcHealth=control('npc_style_health',npcSection,true); local npcHealthOverride=control('npc_health_options_enabled',npcSection); local npcHealthPosition=control('npc_health_options_position',npcSection);
-local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcOpacity=control('npc_opacity_name',npcSection); local npcFont=control('npc_font_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection)
+local npcHealthBar=control('npc_style_espHealthBar',npcSection,true); local npcHealthBarStyle=control('npc_health_bar_style_enabled',npcSection); local npcHealthBarBackground=control('npc_health_bar_background_enabled',npcSection); local npcHealthBarOutline=control('npc_health_bar_outline_enabled',npcSection); local npcHealthBarGlow=control('npc_health_bar_glow_enabled',npcSection); local npcHealthBarTop=control('npc_health_bar_top_color',npcSection); local npcHealthBarThickness=control('npc_health_bar_thickness',npcSection)
+local npcMaster=control('npc_esp',npcSection,true); local npcGradientColors=control('npc_gradient_colors_enabled',npcSection); local npcGradientOpacity=control('npc_gradient_opacity_enabled',npcSection)
+local npcName=control('npc_style_names',npcSection,true); local npcColor=control('npc_component_name',npcSection); local npcOpacity=control('npc_opacity_name',npcSection); local npcFont=control('npc_font_name',npcSection); local npcBox=control('npc_style_espBox',npcSection,true); local npcBoxColor=control('npc_component_box',npcSection); local npcGradientBox=control('npc_gradient_box_top_color',npcSection); local npcGradientBoxOpacity=control('npc_gradient_opacity_box_bottom',npcSection); local npcFill=control('npc_style_espBoxFill',npcSection,true); local npcGradientFill=control('npc_gradient_fill_bottom_color',npcSection); local npcGradientFillOpacity=control('npc_gradient_opacity_fill_top',npcSection)
 ''', fragment('-- Explicit ownership for ESP appearance rows.', '-- Install the core organization before optional config'), '''
 assert(color.OVXOwner=='esp_names' and opacity.OVXOwner=='esp_names' and font.OVXOwner=='esp_names')
 assert(name.OVXGear and #name.OVXGroup.children==3 and color.Hiding and color.OVXRow.LayoutOrder>name.OVXRow.LayoutOrder and color.OVXRow.LayoutOrder<box.OVXRow.LayoutOrder)
@@ -2578,6 +3019,9 @@ assert(gBox.OVXOwner=='esp_boxes' and gBoxTop.OVXOwner=='esp_boxes' and gFill.OV
 assert(chamsPulse.OVXOwner=='esp_chams' and chamsPulse.Hiding and healthGlow.OVXOwner=='esp_health_bar' and healthGlow.Hiding and iconColor.OVXOwner=='esp_weapon_icon' and iconColor.Hiding)
 assert(npcHealthOverride.OVXOwner=='npc_style_health' and npcHealthPosition.OVXOwner=='npc_style_health' and npcHealth.OVXGear and npcHealthPosition.Hiding)
 assert(npcOpacity.OVXOwner=='npc_style_names' and npcOpacity.Hiding and npcFont.OVXOwner=='npc_style_names' and npcFont.Hiding); assert(npcColor.OVXOwner=='npc_style_names' and npcColor.Hiding and npcName.OVXGear and npcBoxColor.OVXOwner=='npc_style_espBox' and npcBox.OVXGear)
+assert(npcHealthBarStyle.OVXOwner=='npc_style_espHealthBar' and npcHealthBarBackground.OVXOwner=='npc_style_espHealthBar' and npcHealthBarOutline.OVXOwner=='npc_style_espHealthBar' and npcHealthBarGlow.OVXOwner=='npc_style_espHealthBar' and npcHealthBarTop.OVXOwner=='npc_style_espHealthBar' and npcHealthBarThickness.OVXOwner=='npc_style_espHealthBar' and npcHealthBar.OVXGear and npcHealthBarStyle.Hiding and npcHealthBarBackground.Hiding and npcHealthBarOutline.Hiding and npcHealthBarGlow.Hiding)
+assert(npcGradientColors.OVXOwner=='npc_esp' and npcGradientOpacity.OVXOwner=='npc_esp' and npcGradientColors.Hiding and npcGradientOpacity.Hiding and npcMaster.OVXGear)
+assert(npcGradientBox.OVXOwner=='npc_style_espBox' and npcGradientBoxOpacity.OVXOwner=='npc_style_espBox' and npcGradientFill.OVXOwner=='npc_style_espBoxFill' and npcGradientFillOpacity.OVXOwner=='npc_style_espBoxFill' and npcFill.OVXGear)
 assert(not wrong.OVXOwner and not global.OVXOwner and not global.Hiding)
 ''')
 
@@ -2670,21 +3114,21 @@ local function c(flag, initial, default)
     function o:Set(v) if v and self.OVXVersionRestricted then return end; self.value=v end
     return o
 end
-local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','bunnyhop','bunnyhop_power','hud_drag_enabled'}
+local flags={'aim_enabled','aim_visibility','aim_fov','esp','esp_names','esp_boxes','esp_health_bar','npc_esp','npc_separate','npc_style_espBox','crosshair','crosshair_gap','move_speed','walk_speed','bunnyhop','bunnyhop_power'}
 local controls={}; local byFlag={}; for _,flag in ipairs(flags) do local item=c(flag,false); controls[#controls+1]=item; byFlag[flag]=item end
-local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true); local cursor=c('menu_custom_cursor',true,true); local notifyTest=c('notify_test',false)
-for _,item in ipairs({advanced,unclassified,silent,espCurve,cursor,notifyTest}) do table.insert(controls,item) end
+local advanced=c('esp_chams',true); local unclassified=c('no_drown',true); local silent=c('silent_aim',true); local espCurve=c('esp_health_curve',true); local resolveSit=c('resolve_sit',true); local cursor=c('menu_custom_cursor',true,true); local notifyTest=c('notify_test',false); local hudDrag=c('hud_drag_enabled',true,true)
+for _,item in ipairs({advanced,unclassified,silent,espCurve,resolveSit,cursor,notifyTest,hudDrag}) do table.insert(controls,item) end
 local Library={OVXControls=controls}; local state={featureHotkeys={byFlag={}}}
 function Library:OVXPageAllows() return true end
 ''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
 Library:OVXSelectVersion('V1')
 for _,flag in ipairs(flags) do local item=byFlag[flag]; assert(item.OVXRow.Visible and not item.OVXVersionRestricted,flag); item:Set(true); assert(item.value,flag) end
-for _,item in ipairs({advanced,unclassified,espCurve}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
-assert(not cursor.OVXRow.Visible and cursor.value and not notifyTest.OVXRow.Visible)
-Library:OVXSelectVersion('V2'); assert(cursor.OVXRow.Visible and notifyTest.OVXRow.Visible and unclassified.OVXRow.Visible and silent.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible)
+for _,item in ipairs({advanced,unclassified,espCurve,resolveSit}) do assert(not item.OVXRow.Visible and item.OVXVersionRestricted and not item.value); item:Set(true); assert(not item.value) end
+assert(not cursor.OVXRow.Visible and cursor.value and not notifyTest.OVXRow.Visible and hudDrag.value and not hudDrag.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); assert(cursor.OVXRow.Visible and notifyTest.OVXRow.Visible and unclassified.OVXRow.Visible and silent.OVXRow.Visible and hudDrag.OVXRow.Visible and not advanced.OVXRow.Visible and not espCurve.OVXRow.Visible and not resolveSit.OVXRow.Visible)
 unclassified:Set(true); silent:Set(true); assert(unclassified.value and silent.value)
-Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible); advanced:Set(true); assert(advanced.value)
-Library:OVXSelectVersion('V1'); assert(not advanced.value and silent.value and not unclassified.value and byFlag.esp.value)
+Library:OVXSelectVersion('V3'); assert(advanced.OVXRow.Visible and espCurve.OVXRow.Visible and resolveSit.OVXRow.Visible and not resolveSit.OVXVersionRestricted); advanced:Set(true); resolveSit:Set(true); assert(advanced.value and resolveSit.value)
+Library:OVXSelectVersion('V1'); assert(not advanced.value and not resolveSit.value and silent.value and not unclassified.value and byFlag.esp.value and hudDrag.value and not hudDrag.OVXRow.Visible)
 ''')
 
 run('muzzle effects share a camera snapshot with bounded staleness', '''
@@ -2693,6 +3137,38 @@ local state={}; local count=0; local a={GetDescendants=function() count+=1; retu
 assert(state.getMuzzleSnapshot(a,1)[1]==1); assert(state.getMuzzleSnapshot(a,1.01)[1]==1 and count==1)
 assert(state.getMuzzleSnapshot(a,1.1)[1]==2 and count==2); assert(state.getMuzzleSnapshot(b,1.11)[1]==3 and count==3)
 assert(state.getMuzzleSnapshot(a,0)[1]==4 and count==4)
+''')
+
+run('Pin.Reta muzzle tint scopes camera effects and restores saved properties', '''
+local now=1; local os={clock=function() return now end}; local objects={}
+local camera={GetDescendants=function() return objects end}; local Workspace={CurrentCamera=camera}
+local state={muzzleSnapshot={}}; function state.getMuzzleSnapshot(cam) return cam:GetDescendants() end
+local callbacks={}; local heartbeat={}; local RunService={Heartbeat=heartbeat}
+local Library={Connection=function(_,signal,fn) signal.callback=fn end}
+local deltaVisuals={Toggle=function(_,o) callbacks[o.Flag]=o.Callback end,Label=function() return {ColorPicker=function(_,o) callbacks[o.Flag]=o.Callback end} end}
+local Color3={fromRGB=function(r,g,b) return {r=r,g=g,b=b} end}; local ColorSequence={new=function(color) return {color=color} end}
+local function item(name,class,color,parent)
+ local o={Name=name,Class=class,Color=color,Parent=parent or {Name='Camera'}}
+ function o:IsA(kind) return self.Class==kind end
+ return o
+end
+local lightColor={source='light'}; local emitterColor={source='emitter'}; local partColor={source='part'}; local otherColor={source='other'}
+local light=item('MuzzleFlashLight','Light',lightColor); light.Brightness,light.Range=3,8
+local emitter=item('MuzzleSmoke','ParticleEmitter',emitterColor)
+local part=item('MuzzlePart','BasePart',partColor)
+local other=item('RoomLight','Light',otherColor); other.Brightness,other.Range=1,2
+local characterEffect=item('MuzzleFlash','ParticleEmitter',{source='character'},{Name='Character'})
+objects={light,emitter,part,other}
+''', fragment('-- Pin.Reta custom muzzle tint.', "-- Backtrack's local GUI removals, restricted"), '''
+local heartbeatFn=heartbeat.callback; local custom={r=40,g=80,b=120}
+assert(callbacks.vm_muzzle_color_enabled and callbacks.vm_muzzle_color)
+callbacks.vm_muzzle_color_enabled(true); callbacks.vm_muzzle_color(custom); heartbeatFn()
+assert(light.Color==custom and light.Brightness==25 and light.Range==25)
+assert(emitter.Color.color==custom and part.Color==custom and other.Color==otherColor and characterEffect.Color.source=='character')
+now+=0.11; local updated={r=10,g=20,b=30}; callbacks.vm_muzzle_color(updated); heartbeatFn()
+assert(light.Color==updated and emitter.Color.color==updated)
+callbacks.vm_muzzle_color_enabled(false)
+assert(light.Color==lightColor and light.Brightness==3 and light.Range==8 and emitter.Color==emitterColor and part.Color==partColor)
 ''')
 
 run('Tomboy selected sound previews honor tier and replace prior preview', '''
@@ -2719,26 +3195,137 @@ Library.OVXApplyManipulationVersion('V1'); assert(manipulation.distance==5 and n
 
 run('underground timeout stops pulses and rearms on release', '''
 local clock=0; local os={clock=function() return clock end}; local control={}; local heartbeat
-local movement={Toggle=function(_,o) control[o.Flag]=o.Callback end,Slider=function(_,o) control[o.Flag]=o.Callback; if o.Default then o.Callback(o.Default) end end}
+local movement={Toggle=function(_,o) control[o.Flag]=o.Callback end,Slider=function(_,o) control[o.Flag]=o.Callback; if o.Default then o.Callback(o.Default) end end,Dropdown=function(_,o) control[o.Flag]=o.Callback; if o.Default then o.Callback(o.Default) end end,Label=function() return {} end}
 local vec={}; local Vector3={zero={X=0,Y=0,Z=0},new=function(x,y,z) return {X=x,Y=y,Z=z} end}
 local frame={}; frame.__mul=function(a,b) return setmetatable({value=a.value+b.y},frame) end
 local function cf(v) return setmetatable({value=v},frame) end
 local CFrame={new=function(_,y) return {y=y} end}
-local char={}; local root={Parent=char,CFrame=cf(100),AssemblyLinearVelocity=Vector3.new(1,2,3)}; local hum={Health=100}
+local char={Parent=true,pivot=cf(100),pivotCalls=0}; local root={Parent=char,_CFrame=cf(100),AssemblyLinearVelocity=Vector3.new(1,2,3)}; local hum={Parent=char,Health=100,Sit=false,StateCalls=0}
+function hum:ChangeState(value) self.State=value; self.StateCalls+=1 end
+setmetatable(root,{__index=function(self,key) if key=='CFrame' then return rawget(self,'_CFrame') end end,__newindex=function(self,key,value) if key=='CFrame' then rawset(self,'_CFrame',value); char.pivot=value else rawset(self,key,value) end end})
 function char:FindFirstChild(n) if n=='HumanoidRootPart' then return root end end
 function char:FindFirstChildOfClass(n) if n=='Humanoid' then return hum end end
+function char:GetPivot() return self.pivot end
+function char:PivotTo(pivot) if self.failPivotRestore and pivot.value==100 then error('mock PivotTo restore failure') end; self.pivot=pivot; root.CFrame=pivot; self.pivotCalls+=1 end
 local Client={Character=char}; local state={}; local manipulation={}; local tpKill={}; local held=false
-local Enum={KeyCode={X='X'}}; local UserInputService={GetFocusedTextBox=function() return nil end,IsKeyDown=function() return held end}
-local RunService={Heartbeat={}}; local Library={Connection=function(_,_,fn) heartbeat=fn end}
-''', fragment('-- Pin.Reta UG resolver: hold X', '-- Backtrack peek pulses,'), '''
-control.ug_resolver(true); held=true; heartbeat(); assert(root.CFrame.value==70)
+local Enum={KeyCode={X='X'},HumanoidStateType={Running='Running'}}; local UserInputService={GetFocusedTextBox=function() return nil end,IsKeyDown=function() return held end}
+local RunService={Heartbeat={}}; local Library={OVXVersion='V2',Connection=function(_,_,fn) heartbeat=fn end}
+''', fragment("-- Backtrack's Sit on Resolve is an opt-in local Humanoid state override.", '-- Backtrack peek pulses,'), '''
+control.ug_resolver(true); held=true; heartbeat(); assert(root.CFrame.value==70 and not hum.Sit)
 clock=0.11; heartbeat(); assert(root.CFrame.value==100); clock=0.13; heartbeat(); assert(root.CFrame.value==70)
-control.ug_resolver(false); assert(root.CFrame.value==100); control.ug_limit_enabled(true); control.ug_limit_timeout(0.3); control.ug_resolver(true)
+control.ug_resolver(false); assert(root.CFrame.value==100 and not hum.Sit)
+control.resolve_sit(true); control.ug_resolver(true); clock=0.5; heartbeat(); assert(root.CFrame.value==70 and hum.Sit)
+clock=0.61; heartbeat(); assert(root.CFrame.value==100 and hum.Sit); control.ug_resolver(false); assert(not hum.Sit)
+hum.Sit=true; control.ug_resolver(true); clock=0.8; heartbeat(); assert(hum.Sit); hum.Sit=false; control.resolve_sit(false); assert(not hum.Sit); control.ug_resolver(false)
+control.ug_alternate_depth(true); control.resolver_running_state(true); control.ug_resolver(true); held=true; clock=0.95; heartbeat()
+assert(root.CFrame.value==70 and hum.StateCalls==0); control.ug_resolver(false); assert(root.CFrame.value==100)
+control.ug_alternate_depth(false); control.resolver_running_state(false)
+control.ug_limit_enabled(true); control.ug_limit_timeout(0.3); control.ug_resolver(true)
 clock=1; heartbeat(); clock=1.13; heartbeat(); clock=1.26; heartbeat(); assert(root.CFrame.value==70)
 clock=1.31; heartbeat(); assert(root.CFrame.value==100 and underground.timedOut)
 clock=1.5; heartbeat(); assert(root.CFrame.value==100)
 held=false; heartbeat(); assert(not underground.timedOut); held=true; clock=2; heartbeat(); assert(root.CFrame.value==70)
 control.ug_resolver(false); assert(root.CFrame.value==100)
+control.ug_method('PivotTo'); control.ug_resolver(true); held=true; clock=3; heartbeat(); assert(root.CFrame.value==70 and char.pivotCalls==0)
+clock=3.11; heartbeat(); assert(root.CFrame.value==100 and char.pivotCalls==0); control.ug_resolver(false)
+Library.OVXVersion='V3'; control.ug_resolver(true); held=true; clock=4; heartbeat(); assert(root.CFrame.value==70 and char.pivotCalls==1 and char.pivot.value==70)
+clock=4.11; heartbeat(); assert(root.CFrame.value==100 and char.pivot.value==100 and char.pivotCalls==2)
+control.ug_resolver(false); assert(root.CFrame.value==100)
+char.failPivotRestore=true; control.ug_resolver(true); held=true; clock=5; heartbeat(); assert(root.CFrame.value==70 and char.pivotCalls==3)
+clock=5.11; heartbeat(); assert(root.CFrame.value==100 and char.pivot.value==100 and underground.root==nil and char.pivotCalls==3)
+char.failPivotRestore=false; control.ug_resolver(false); assert(root.CFrame.value==100)
+control.ug_alternate_depth(true); control.resolver_running_state(true); control.ug_resolver(true); held=true; clock=6; heartbeat()
+assert(root.CFrame.value==60 and hum.State=='Running' and hum.StateCalls==1)
+clock=6.11; heartbeat(); assert(root.CFrame.value==100)
+clock=6.13; heartbeat(); assert(root.CFrame.value==70 and hum.StateCalls==2)
+control.ug_resolver(false); assert(root.CFrame.value==100)
+control.ug_alternate_depth(false); control.resolver_running_state(false)
+''')
+
+run('underground method selector is hidden until V3', '''
+local method={OVXFlag='ug_method',OVXRow={Visible=true},ConfigType='dropdown'}
+local Library={OVXControls={method}}
+local state={featureHotkeys={byFlag={}}}
+''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
+Library:OVXSelectVersion('V1'); assert(method.OVXVersionHidden and not method.OVXRow.Visible)
+Library:OVXSelectVersion('V2'); assert(method.OVXVersionHidden and not method.OVXRow.Visible)
+Library:OVXSelectVersion('V3'); assert(not method.OVXVersionHidden and method.OVXRow.Visible)
+''')
+
+run('UI management is V2-visible and preserves enabled V1 defaults', '''
+local management={OVXFlag='ui_management',OVXRow={Visible=true},ConfigType='toggle',OVXDefault=true,value=true}
+function management:Get() return self.value end
+function management:Set(value) if value and self.OVXVersionRestricted then return end; self.value=value end
+local Library={OVXControls={management}}
+local state={featureHotkeys={byFlag={}}}
+''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
+Library:OVXSelectVersion('V1'); assert(not management.OVXRow.Visible and management.value and not management.OVXVersionRestricted)
+Library:OVXSelectVersion('V2'); assert(management.OVXRow.Visible and management.value)
+management:Set(false); Library:OVXSelectVersion('V1'); assert(not management.OVXRow.Visible and not management.OVXVersionRestricted and not management.value)
+Library:OVXSelectVersion('V2'); assert(management.OVXRow.Visible and not management.value)
+''')
+
+run('UI management setter cancels resize and toggles main-window dragging', '''
+local UserInputService={MouseIconEnabled=false}
+local Library={OVXUIManagementEnabled=true,OVXUIManagementEpoch=0,UI={Resizing=true,MainUI={Draggable=true}}}
+''', fragment('    function Library:OVXSetUIManagementEnabled(enabled)', '    Library.__index = Library'), '''
+Library:OVXSetUIManagementEnabled(false); assert(not Library.OVXUIManagementEnabled and Library.OVXUIManagementEpoch==1 and not Library.UI.Resizing and not Library.UI.MainUI.Draggable and UserInputService.MouseIconEnabled)
+Library:OVXSetUIManagementEnabled(false); assert(Library.OVXUIManagementEpoch==1)
+Library:OVXSetUIManagementEnabled(true); assert(Library.OVXUIManagementEnabled and Library.OVXUIManagementEpoch==2 and Library.UI.MainUI.Draggable)
+''')
+
+run('UI management gates resizing and stops an active resize', '''
+local mouse={X=100,Y=100}
+local function vec(x,y) return setmetatable({X=x,Y=y},{__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y) end}) end
+local UserInputService={MouseIconEnabled=true,GetMouseLocation=function() return vec(mouse.X,mouse.Y) end,InputEnded={}}
+local RunService={PreRender={}}; local Enum={UserInputType={MouseButton1='down'}}
+local UDim2={new=function(xs,xo,ys,yo) return {X={Scale=xs,Offset=xo},Y={Scale=ys,Offset=yo}} end}
+local Library={OVXUIManagementEnabled=false,UI={Resizing=false}}
+function Library:Connection(signal,fn) signal.fn=fn; return {Disconnect=function() end} end
+local object={Size=UDim2.new(0,500,0,400),Parent={AbsoluteSize={X=1200,Y=900}}}
+local drag={MouseEnter={},MouseLeave={},InputBegan={}}
+''', fragment('    function Library:Resizable(', '    function Library:OVXSetUIManagementEnabled(') + fragment('    function Library:OVXSetUIManagementEnabled(', '    Library.__index = Library'), '''
+Library:Resizable(object,drag,UDim2.new(0,400,0,300),UDim2.new(0,1000,0,800),nil,false,false)
+drag.InputBegan.fn({UserInputType='down'}); RunService.PreRender.fn(); assert(object.Size.X.Offset==500 and object.Size.Y.Offset==400 and not Library.UI.Resizing)
+Library.OVXUIManagementEnabled=true; mouse={X=100,Y=100}; drag.InputBegan.fn({UserInputType='down'}); mouse={X=140,Y=150}; RunService.PreRender.fn()
+assert(object.Size.X.Offset==540 and object.Size.Y.Offset==450 and Library.UI.Resizing)
+Library:OVXSetUIManagementEnabled(false); Library:OVXSetUIManagementEnabled(true); RunService.PreRender.fn()
+assert(not Library.UI.Resizing and UserInputService.MouseIconEnabled)
+mouse={X=500,Y=500}; RunService.PreRender.fn(); assert(object.Size.X.Offset==540 and object.Size.Y.Offset==450)
+''')
+
+run('section drag and resize cancel under UI management', '''
+local Library={OVXUIManagementEnabled=false,OVXUIManagementEpoch=0,Theme={Default={Accent='purple'}}}
+local Title={MouseButton1Down={}}; local Section={Left={Order=1},Right={Order=1}}
+local SectionOutline={}; local Options={ParentOptions={{},{}}}; local Tab={SubSectionEnabled=false,DropdownSectionEnabled=false}
+local Left,Right={},{}; local Color3={fromRGB=function(...) return {...} end}; local Enum={UserInputType={MouseMovement='move'}}
+local UserInputService={InputChanged={}}
+function Library:Connection(signal,fn) signal.fn=fn; return {Disconnect=function(self) self.disconnected=true end} end
+function Library:SectionDragging() error('disabled section movement must not inspect drop targets') end
+''', fragment('                    do -- Dragging', '                    do -- Resizing'), '''
+Title.MouseButton1Down.fn(); assert(UserInputService.InputChanged.fn==nil)
+Library.OVXUIManagementEnabled=true; Title.MouseButton1Down.fn(); local active=assert(UserInputService.InputChanged.fn)
+Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=1; Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=2; active({UserInputType='move',Position={Y=20}})
+assert(Section.DragConnection==nil and Title.TextColor3[1]==198)
+''')
+
+run('section resize grip obeys UI management and cancels an active resize', '''
+local Library={OVXUIManagementEnabled=true,OVXUIManagementEpoch=0,Theme={Default={Accent='purple'}},UI={TweenSpeed=0.1}}
+local function signal() return {} end
+function Library:Connection(signal,fn) signal.fn=fn; return {Disconnect=function() end} end
+local ResizableButton_6={MouseButton2Click=signal(),MouseButton1Down=signal(),InputBegan=signal()}
+local Section={ManualSize=false,Hovering=false,CalculateButton=function(self) self.calculated=true end}
+local SectionOutline={Size={X={Scale=1,Offset=300},Y={Scale=0,Offset=200}},AbsoluteSize={Y=200}}
+local SectionInline={BackgroundColor3='base'}; local UserInputService={InputBegan=signal(),InputChanged=signal(),InputEnded=signal()}
+local Enum={UserInputType={MouseButton1='down',MouseMovement='move'}}; local Color3={fromRGB=function(...) return {...} end}
+local UDim2={new=function(xs,xo,ys,yo) return {X={Scale=xs,Offset=xo},Y={Scale=ys,Offset=yo}} end}
+''', fragment('                    do -- Resizing', '                    --\n                    Library:Connection(UserInputService.InputEnded, function(Input)'), '''
+ResizableButton_6.InputBegan.fn({UserInputType='down',Position={Y=100}}); assert(Section.ManualSize)
+Library.OVXUIManagementEnabled=false; Library.OVXUIManagementEpoch=1; Library.OVXUIManagementEnabled=true; Library.OVXUIManagementEpoch=2; UserInputService.InputChanged.fn({UserInputType='move',Position={Y=140}})
+assert(SectionOutline.Size.Y.Offset==200)
+Section.ManualSize=false; Library.OVXUIManagementEnabled=false; ResizableButton_6.InputBegan.fn({UserInputType='down',Position={Y=100}}); assert(not Section.ManualSize)
+ResizableButton_6.MouseButton2Click.fn(); assert(not Section.calculated)
+local oldColor=ResizableButton_6.ImageColor3; ResizableButton_6.MouseButton1Down.fn(); assert(ResizableButton_6.ImageColor3==oldColor)
 ''')
 
 run('inventory refresh supports Backtrack interval while retaining legacy default', '''
@@ -2857,6 +3444,19 @@ local state={botEsp={entries={[model]={}}}}
 local entity=preview.entity(); assert(entity.RootPart==torso and entity.EntityType=='NPC' and entity.RigType=='R6')
 preview.kind='Custom'; preview.customModel=model; preview.customType='Player'; entity=preview.entity(); assert(entity.RootPart==torso and entity.EntityType=='Player')
 """)
+
+run('replicated-position visualizer is V3-only and disables on downgrade', '''
+local enabled=false
+local marker={OVXFlag='server_position_visualizer',OVXRow={Visible=true},ConfigType='toggle',OVXDefault=false}
+function marker:Get() return enabled end
+function marker:Set(value) if value and self.OVXVersionRestricted then return end; enabled=value; if self.Callback then self.Callback(value) end end
+local state={featureHotkeys={byFlag={}}}; local Library={OVXControls={marker}}
+''', fragment('-- Feature tiers share the integrated payload.', '-- Switch tiers without restarting'), '''
+Library:OVXSelectVersion('V1'); assert(marker.OVXVersionHidden and not marker.OVXRow.Visible and not enabled)
+Library:OVXSelectVersion('V2'); assert(marker.OVXVersionHidden and not marker.OVXRow.Visible and not enabled)
+Library:OVXSelectVersion('V3'); assert(not marker.OVXVersionHidden and marker.OVXRow.Visible)
+marker:Set(true); enabled=true; Library:OVXSelectVersion('V2'); assert(not enabled and not marker.OVXRow.Visible)
+''')
 
 # Removal is across every tier and includes hidden hotkeys/runtime paths.
 for token in ('Flag = "fly"', 'Flag = "long_jump"', 'Flag = "move_jump_height"', 'Flag = "move_gravity"', 'state.fly', 'state.longJump', 'feature_key_fly', 'runtime.property(humanoid, "JumpHeight"', 'runtime.property(Workspace, "Gravity"'):

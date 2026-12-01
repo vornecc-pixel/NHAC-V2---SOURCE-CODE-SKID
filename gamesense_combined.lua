@@ -226,6 +226,8 @@ do -- Library
         Build = "Beta",
         UID = "1",
         UnsafeMode = false,
+        OVXUIManagementEnabled = true,
+        OVXUIManagementEpoch = 0,
         InitTime = os.clock(),
         Folder = "gamesense",
         ConfigFolder = "gamesense/Configs",
@@ -545,7 +547,7 @@ do -- Library
         local Table2 = {}
         --
         for Index, Value in Table do
-            Table2[Custom and Value[1] or #Table2 + 1] = Index 
+            Table2[Custom and Value[1] or #Table2 + 1] = Index
         end
         --
         return Table2
@@ -599,7 +601,7 @@ do -- Library
         for _, Object in Table do
             if table.find(Ignored, Object) then continue end
             --
-            if typeof(Object) == "table" and Object.SetVisible then 
+            if typeof(Object) == "table" and Object.SetVisible then
                 Object:SetVisible(State)
             end
         end
@@ -774,10 +776,11 @@ do -- Library
     end
     --
     function Library:Resizable(Object, DragFrame, MinResize, MaxResize, Increments, UseIcon, UseParent, Delay)
-        local StartingSize, ObjectSize, Dragging, MouseLocation, PerformanceDragUI, NewMouse, Hovering
+        local StartingSize, ObjectSize, Dragging, DraggingEpoch, MouseLocation, PerformanceDragUI, NewMouse, Hovering
+        local function interactionEnabled() return Library.OVXUIManagementEnabled ~= false end
         --
         local function UpdateSize()
-            if not MouseLocation then return end
+            if not interactionEnabled() or not Dragging or DraggingEpoch ~= (Library.OVXUIManagementEpoch or 0) or not MouseLocation then return end
             --
             Library.UI.Resizing = true
             --
@@ -822,7 +825,7 @@ do -- Library
             --
             return UseParent and UDim2.new(1, 0, 0, NewSizeY) or UDim2.new(0, NewSizeX, 0, NewSizeY)
         end
-        
+
         --
         Library:Connection(DragFrame.MouseEnter, function()
             Hovering = true
@@ -836,14 +839,21 @@ do -- Library
         end)
         --
         Library:Connection(DragFrame.InputBegan, function(Input)
-            if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if interactionEnabled() and Input.UserInputType == Enum.UserInputType.MouseButton1 then
                 Dragging = true
+                DraggingEpoch = Library.OVXUIManagementEpoch or 0
                 MouseLocation = UserInputService:GetMouseLocation()
                 StartingSize = Object.Size
             end
         end)
         --
         Library:Connection(RunService.PreRender, function()
+            if not interactionEnabled() or (Dragging and DraggingEpoch ~= (Library.OVXUIManagementEpoch or 0)) then
+                if Dragging then Dragging, Library.UI.Resizing = false, false end
+                if NewMouse then NewMouse:Destroy(); NewMouse = nil end
+                UserInputService.MouseIconEnabled = true
+                return
+            end
             if (Hovering or Dragging) and UseIcon then
                 local MousePosition = UserInputService:GetMouseLocation()
                 --
@@ -869,16 +879,25 @@ do -- Library
             --
             if Dragging then
                 if Delay then task.delay(Delay, function()
-                        Object.Size = UpdateSize()
-                    end)
+                    if not interactionEnabled() or not Dragging or DraggingEpoch ~= (Library.OVXUIManagementEpoch or 0) then return end
+                    local size = UpdateSize()
+                    if size then Object.Size = size end
+                end)
                 else
-                    Object.Size = UpdateSize()
+                    local size = UpdateSize()
+                    if size then Object.Size = size end
                 end
             end
         end)
         --
         Library:Connection(UserInputService.InputEnded, function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 and Dragging then
+                if not interactionEnabled() or DraggingEpoch ~= (Library.OVXUIManagementEpoch or 0) then
+                    Dragging, Library.UI.Resizing = false, false
+                    if NewMouse then NewMouse:Destroy(); NewMouse = nil end
+                    UserInputService.MouseIconEnabled = true
+                    return
+                end
                 if NewMouse then NewMouse:Destroy() NewMouse = nil end
                 --
                 if UseParent then
@@ -898,6 +917,16 @@ do -- Library
                 Library.UI.Resizing = false
             end
         end)
+    end
+    --
+    function Library:OVXSetUIManagementEnabled(enabled)
+        local allowed = enabled ~= false
+        if self.OVXUIManagementEnabled == allowed then return end
+        self.OVXUIManagementEnabled = allowed
+        self.OVXUIManagementEpoch = (self.OVXUIManagementEpoch or 0) + 1
+        self.UI.Resizing = false
+        if self.UI.MainUI then self.UI.MainUI.Draggable = allowed end
+        UserInputService.MouseIconEnabled = true
     end
     --
     Library.__index = Library
@@ -2965,7 +2994,7 @@ do -- Library
                 if not MultiBox.Open then
                     MultiBox.Hovering = true
                     Library:TweenObject(MultiBoxBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
-                end	
+                end
             end)
             --
             Library:Connection(MultiBoxOutline_5.MouseLeave, function()
@@ -2974,7 +3003,7 @@ do -- Library
                 if not MultiBox.Open then
                     MultiBox.Hovering = false
                     Library:TweenObject(MultiBoxBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
-                end	
+                end
             end)
         end
         --
@@ -3473,7 +3502,7 @@ do -- Library
                 if not Dropdown.Open then
                     Dropdown.Hovering = true
                     Library:TweenObject(DropdownBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
-                end	
+                end
             end)
             --
             Library:Connection(DropdownOutline_5.MouseLeave, function()
@@ -3482,7 +3511,7 @@ do -- Library
                 if not Dropdown.Open then
                     Dropdown.Hovering = false
                     Library:TweenObject(DropdownBack_5, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
-                end	
+                end
             end)
         end
         --
@@ -3752,7 +3781,7 @@ do -- Library
                 -- default behavior: clamp between min and max
                 Value = Value and math.clamp(Options.Decimal * math.round(tonumber(Value) / Options.Decimal), Options.Min, Options.Max) or 0
             end
-            
+
             local ValueText = Options.Disable[1] and ((Value <= Options.Disable[2] or Value >= Options.Disable[3]) and Options.Disable[1]) or tostring(GetValue(Value)) .. Options.Ending
             --
             SliderValue.Text = "<b>" .. ValueText .. "</b>"
@@ -4061,13 +4090,13 @@ do -- Library
                 end
                 --
                 Library:TweenObject(ToggleMain, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundTransparency = Toggle.State and 0 or 1})
-                
-                -- update the stored transparency value in the objects table, this is for the temp fix for the toggle out and toggle in 
+
+                -- update the stored transparency value in the objects table, this is for the temp fix for the toggle out and toggle in
                 -- since this uses instant out and instant in instead of the normal fade in and fade out
                 if Library.Objects[ToggleMain] then
                     Library.Objects[ToggleMain][2].BackgroundTransparency = Toggle.State and 0 or 1
                 end
-                
+
                 --
                 Library.Flags[Options.Flag] = Toggle
                 Options.Callback(Toggle.State)
@@ -5213,7 +5242,7 @@ do -- Library
                 end
                 --
                 Button.ConfirmationConnection = coroutine.create(function()
-                    for i = 1, 3 do 
+                    for i = 1, 3 do
                         task.wait(1)
                         --
                         Button.ConfirmationTime = Button.ConfirmationTime - 1
@@ -5284,7 +5313,7 @@ do -- Library
                 if not Button.MouseDown then
                     Button.Hovering = true
                     Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(255, 255, 255)})
-                end	
+                end
             end)
             --
             Library:Connection(ButtonOutline.MouseLeave, function()
@@ -5293,7 +5322,7 @@ do -- Library
                 if not Button.MouseDown then
                     Button.Hovering = false
                     Library:TweenObject(ButtonMain_1, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(220, 220, 220)})
-                end	
+                end
             end)
         end
         --
@@ -5386,7 +5415,7 @@ do -- Library
         --
         Outline.Position = UDim2.fromOffset((Viewport.X / 2) - (Outline.Size.X.Offset / 2), (Viewport.Y / 2) - (Outline.Size.Y.Offset / 2))
         Outline.Active = true
-        Outline.Draggable = true
+        Outline.Draggable = Library.OVXUIManagementEnabled ~= false
         --
         local Inline = Library:CreateObject("Frame", {
             Name = "Inline",
@@ -6500,9 +6529,18 @@ do -- Library
                     --
                     do -- Dragging
                         Library:Connection(Title.MouseButton1Down, function()
+                            if Library.OVXUIManagementEnabled == false then return end
+                            local dragEpoch = Library.OVXUIManagementEpoch or 0
                             Title.TextColor3 = Library.Theme.Default.Accent
                             --
-                            Section.DragConnection = Library:Connection(UserInputService.InputChanged, function(Input)
+                            local dragConnection
+                            dragConnection = Library:Connection(UserInputService.InputChanged, function(Input)
+                                if Library.OVXUIManagementEnabled == false or (Library.OVXUIManagementEpoch or 0) ~= dragEpoch then
+                                    if dragConnection then dragConnection:Disconnect() end
+                                    if Section.DragConnection == dragConnection then Section.DragConnection = nil end
+                                    Title.TextColor3 = Color3.fromRGB(198, 198, 198)
+                                    return
+                                end
                                 if Input.UserInputType == Enum.UserInputType.MouseMovement then
                                     local SelectedOptions = {["SubSection"] = Options.ParentOptions, ["Other"] = {Left, Right}}
                                     local Selected = Tab.SubSectionEnabled and "SubSection" or "Other"
@@ -6535,15 +6573,18 @@ do -- Library
                                     end
                                 end
                             end)
+                            Section.DragConnection = dragConnection
                         end)
                     end
                     --
                     do -- Resizing
                         Library:Connection(ResizableButton_6.MouseButton2Click, function()
+                            if Library.OVXUIManagementEnabled == false then return end
                             Section:CalculateButton(UDim2.fromOffset(ResizableButton_6.AbsolutePosition.X + ResizableButton_6.AbsoluteSize.X + 4, ResizableButton_6.AbsolutePosition.Y + ResizableButton_6.AbsoluteSize.Y + GuiService:GetGuiInset().Y))
                         end)
                         --
                         Library:Connection(ResizableButton_6.MouseButton1Down, function()
+                            if Library.OVXUIManagementEnabled == false then return end
                             ResizableButton_6.ImageColor3 = Library.Theme.Default.Accent
                             SectionInline.BackgroundColor3 = Library.Theme.Default.Accent
                             --
@@ -6551,7 +6592,7 @@ do -- Library
                         end)
                         --
                         Library:Connection(UserInputService.InputBegan, function(Input)
-                            if Input.UserInputType == Enum.UserInputType.MouseButton1 and Section.SizeButton and not Section.Hovering then
+                            if Library.OVXUIManagementEnabled ~= false and Input.UserInputType == Enum.UserInputType.MouseButton1 and Section.SizeButton and not Section.Hovering then
                                 Library:Fade(false, Library:GetObjectsTable(Section.SizeButton, true), Section.SizeButton, 0.1)
                                 --
                                 task.delay(Library.UI.TweenSpeed, function()
@@ -6566,14 +6607,16 @@ do -- Library
                         end)
                         --
                         do
-                            local resizing, startY, startHeight = false, 0, 0
+                            local resizing, startY, startHeight, resizeEpoch = false, 0, 0, 0
                             Library:Connection(ResizableButton_6.InputBegan, function(input)
-                                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                                if Library.OVXUIManagementEnabled ~= false and input.UserInputType == Enum.UserInputType.MouseButton1 then
                                     Section.ManualSize = true
                                     resizing, startY, startHeight = true, input.Position.Y, SectionOutline.AbsoluteSize.Y
+                                    resizeEpoch = Library.OVXUIManagementEpoch or 0
                                 end
                             end)
                             Library:Connection(UserInputService.InputChanged, function(input)
+                                if resizing and (Library.OVXUIManagementEnabled == false or (Library.OVXUIManagementEpoch or 0) ~= resizeEpoch) then resizing = false; return end
                                 if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
                                     SectionOutline.Size = UDim2.new(1, -6, 0, math.clamp(startHeight + input.Position.Y - startY, 140, 1600))
                                 end
@@ -7317,7 +7360,7 @@ do -- Library
                             else
                                 Library:Fade(true, Library:GetObjectsTable(DropdownMainOutline, true), DropdownMainOutline, 0.1)
                                 Library:TweenObject(DropdownMainOutline, TweenInfo.new(Library.UI.TweenSpeed, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {Size = UDim2.new(0, DropdownImageOutline.AbsoluteSize.X, 0, (ImageDropdown.ContentLength * 30) + 2)})
-                            end	
+                            end
                         end
                         --
                         ImageDropdown.Open = not ImageDropdown.Open
@@ -8005,6 +8048,7 @@ local state = {
     watermarkFields = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"},
     crosshairSpeed = 0, espFont = 0, zoomKey = Enum.KeyCode.Z,
     crosshairRainbow = false, crosshairPulse = false, crosshairText = false, crosshairTextValue = "gamesense", crosshairTextOffset = 20,
+    crosshairLocalName = false, crosshairLocalNameColor = Color3.new(1, 1, 1),
     npcs = false, corpses = false, infiniteRange = false, inventory = false,
     espBox = false, espSkeleton = false, espChams = false,
     espBoxFill = false, espBoxOutline = false, espBoxAlpha = 1, espFillAlpha = 0.5,
@@ -9158,7 +9202,8 @@ end
 
 -- Pin.Reta's health glow uses six translucent strokes and rounded caps.
 -- Allocate only when enabled, and reuse drawings across frames.
-function state.updateHealthGlow(shapes, enabled, ratio)
+function state.updateHealthGlow(shapes, enabled, ratio, isNpc)
+    local style = isNpc and state.botEsp and state.botEsp.healthBarStyleFor and state.botEsp.healthBarStyleFor(isNpc)
     if enabled and not shapes.healthGlow then
         shapes.healthGlow = {}
         for i = 1, 6 do
@@ -9178,7 +9223,7 @@ function state.updateHealthGlow(shapes, enabled, ratio)
             local thickness = math.max(1, (state.espGlowSize or 5) * i / 6)
             local opacity = 0.3 - i * 0.04
             line.From, line.To = shapes.healthBar.From, shapes.healthBar.To
-            line.Color, line.Thickness, line.Transparency = (state.healthOptions and state.healthOptions.glowColorEnabled) and state.healthOptions.glowColor or shapes.healthBar.Color, thickness, opacity
+            line.Color, line.Thickness, line.Transparency = (style and style.glow) or ((state.healthOptions and state.healthOptions.glowColorEnabled) and state.healthOptions.glowColor or shapes.healthBar.Color), thickness, opacity
             top.Position, bottom.Position = line.To, line.From
             top.Radius, bottom.Radius = thickness / 2, thickness / 2
             top.Color, bottom.Color = line.Color, line.Color
@@ -9187,38 +9232,55 @@ function state.updateHealthGlow(shapes, enabled, ratio)
     end
 end
 
--- Ten small segments reproduce the source's vertical red-to-green gradient.
-function state.updateHealthGradient(shapes, enabled, ratio)
-    if enabled and not shapes.healthSegments then
-        shapes.healthSegments = {}
-        for i = 1, 10 do shapes.healthSegments[i] = drawing("Line", {Visible = false, ZIndex = 3}) end
+-- Reusable health-bar segments approximate the source's configurable gradient layers.
+function state.healthGradientLayerCount()
+    local steps = Library and Library.OVXVersion == "V3" and state.espHealthGradientLayers or 10
+    return math.clamp(math.floor(steps or 10), 1, 20)
+end
+function state.updateHealthGradient(shapes, enabled, ratio, isNpc)
+    local steps = state.healthGradientLayerCount()
+    if enabled and not shapes.healthSegments then shapes.healthSegments = {} end
+    if enabled then
+        for i = #shapes.healthSegments + 1, steps do shapes.healthSegments[i] = drawing("Line", {Visible = false, ZIndex = 3}) end
     end
     if not shapes.healthSegments then return end
     local bar = shapes.healthBar
-    local low = state.espSeparateColors and state.espStyles.healthBottom.color or Color3.fromRGB(255, 0, 0)
-    local high = state.espSeparateColors and state.espStyles.healthTop.color or Color3.fromRGB(0, 255, 0)
+    local low, high, middle, style = state.healthBarPalette(isNpc)
+    local thickness = style and style.thickness or state.espHealthThickness
     for i, segment in ipairs(shapes.healthSegments) do
-        local lower, upper = (i - 1) / 10, math.min(i / 10, ratio)
-        segment.Visible = not not (enabled and upper > lower and ratio > 0)
+        local lower, upper = (i - 1) / steps, math.min(i / steps, ratio)
+        segment.Visible = not not (enabled and i <= steps and upper > lower and ratio > 0)
         if segment.Visible then
             -- healthBar.To is already clipped to the current health fraction.
             segment.From, segment.To = bar.From:Lerp(bar.To, lower / ratio), bar.From:Lerp(bar.To, upper / ratio)
-            segment.Color, segment.Thickness = state.healthOptions and state.healthOptions.color(low, high, (lower + upper) / 2) or low:Lerp(high, (lower + upper) / 2), state.espHealthThickness
+            segment.Color, segment.Thickness = state.healthOptions and state.healthOptions.color(low, high, (lower + upper) / 2, middle) or low:Lerp(high, (lower + upper) / 2), thickness
         end
     end
 end
 
 -- A limited set of reusable Drawing objects approximates Backtrack's box
 -- gradients without introducing an additional ScreenGui or per-frame objects.
-function state.espGradientOpacity(kind, t)
+function state.espGradientColors(kind, isNpc)
+    local top = kind == "box" and state.espBoxGradientTop or state.espFillGradientTop
+    local bottom = kind == "box" and state.espBoxGradientBottom or state.espFillGradientBottom
+    if isNpc and state.botEsp and state.botEsp.gradientColorsFor then
+        return state.botEsp.gradientColorsFor(kind, top, bottom)
+    end
+    return top, bottom
+end
+
+function state.espGradientOpacity(kind, t, isNpc)
     local base = kind == "box" and state.espBoxAlpha or state.espFillAlpha
     local options = kind == "box" and state.boxGradientOpacity or state.fillGradientOpacity
-    if not options or not options.enabled then return base end
-    local amount = options.top + (options.bottom - options.top) * math.clamp(t, 0, 1)
+    local amount = 1
+    if options and options.enabled then amount = options.top + (options.bottom - options.top) * math.clamp(t, 0, 1) end
+    if isNpc and state.botEsp and state.botEsp.gradientOpacityFor then amount *= state.botEsp.gradientOpacityFor(kind, t) end
     return math.clamp(base * amount, 0, 1)
 end
 
-function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
+function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size, isNpc)
+    local boxTop, boxBottom = state.espGradientColors("box", isNpc)
+    local fillTop, fillBottom = state.espGradientColors("fill", isNpc)
     local steps = 12
     if boxOn and not shapes.boxGradient then
         shapes.boxGradient = {}
@@ -9233,17 +9295,18 @@ function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
         if boxOn then
             for i = 1, steps do
                 local y1, y2 = pos.Y + size.Y * (i - 1) / steps, pos.Y + size.Y * i / steps
-                local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / steps)
+                local color = boxTop:Lerp(boxBottom, (i - 0.5) / steps)
                 local left, right = shapes.boxGradient[i * 2 - 1], shapes.boxGradient[i * 2]
                 left.From, left.To = Vector2.new(pos.X, y1), Vector2.new(pos.X, y2)
                 right.From, right.To = Vector2.new(pos.X + size.X, y1), Vector2.new(pos.X + size.X, y2)
-                local opacity = state.espGradientOpacity("box", (i - 0.5) / steps)
+                local opacity = state.espGradientOpacity("box", (i - 0.5) / steps, isNpc)
                 left.Color, right.Color, left.Transparency, right.Transparency = color, color, opacity, opacity
             end
             local top, bottom = shapes.boxGradient[steps * 2 + 1], shapes.boxGradient[steps * 2 + 2]
             top.From, top.To = Vector2.new(pos.X, pos.Y), Vector2.new(pos.X + size.X, pos.Y)
             bottom.From, bottom.To = Vector2.new(pos.X, pos.Y + size.Y), Vector2.new(pos.X + size.X, pos.Y + size.Y)
-            top.Color, bottom.Color, top.Transparency, bottom.Transparency = state.espBoxGradientTop, state.espBoxGradientBottom, state.espGradientOpacity("box", 0), state.espGradientOpacity("box", 1)
+            top.Color, bottom.Color = boxTop, boxBottom
+            top.Transparency, bottom.Transparency = state.espGradientOpacity("box", 0, isNpc), state.espGradientOpacity("box", 1, isNpc)
         end
     end
     if shapes.fillGradient then
@@ -9252,8 +9315,8 @@ function state.updateEspBoxGradient(shapes, boxOn, fillOn, pos, size)
             if fillOn then
                 strip.Position = Vector2.new(pos.X, pos.Y + size.Y * (i - 1) / steps)
                 strip.Size = Vector2.new(size.X, size.Y / steps + 0.5)
-                strip.Color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / steps)
-                strip.Transparency = state.espGradientOpacity("fill", (i - 0.5) / steps)
+                strip.Color = fillTop:Lerp(fillBottom, (i - 0.5) / steps)
+                strip.Transparency = state.espGradientOpacity("fill", (i - 0.5) / steps, isNpc)
             end
         end
     end
@@ -9307,6 +9370,7 @@ if drawingSupported then
     crosshair.dot = drawing("Circle", {Visible = false, Filled = true, Radius = 2})
     crosshair.label = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 14, Font = 2})
     crosshair.logo = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 13, Font = 2, Text = "Overtonight"})
+    crosshair.localName = drawing("Text", {Visible = false, Center = true, Outline = true, Size = 13, Font = 2, Text = Client.Name})
 end
 Library:Connection(Players.PlayerAdded, function(player)
     addPlayer(player)
@@ -9461,25 +9525,38 @@ local targetBar = Instance.new("Frame")
 targetBar.Size, targetBar.Position, targetBar.BorderSizePixel = UDim2.new(1, -2, 1, -2), UDim2.fromOffset(1, 1), 0
 targetBar.BackgroundColor3, targetBar.ZIndex, targetBar.Parent = Library.Theme.Default.Accent, 103, targetBarBg
 local targetHealth = targetLabel(89, 89, 150, Color3.fromRGB(220, 220, 220))
-state.hudDragEnabled = true
+state.hudDragEnabled, state.hudDragEpoch = true, 0
 local targetDrag, targetDragStart, targetDragOrigin, targetDragAt = false, nil, nil, 0
+local targetDragUiEpoch, targetDragHudEpoch = 0, 0
 Library:Connection(targetInfo.InputBegan, function(input)
-    if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then targetDrag, targetDragStart, targetDragOrigin, targetDragAt = true, input.Position, targetInfo.AbsolutePosition, os.clock() end
+    if state.hudDragEnabled and Library.OVXUIManagementEnabled ~= false and input.UserInputType == Enum.UserInputType.MouseButton1 then
+        targetDrag, targetDragStart, targetDragOrigin, targetDragAt = true, input.Position, targetInfo.AbsolutePosition, os.clock()
+        targetDragUiEpoch, targetDragHudEpoch = Library.OVXUIManagementEpoch or 0, state.hudDragEpoch or 0
+        if state.hideHudSnapPreview then state.hideHudSnapPreview() end
+    end
 end, "target panel drag start")
 Library:Connection(UserInputService.InputChanged, function(input)
-    if targetDrag and state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
+    if targetDrag and state.hudDragEnabled and Library.OVXUIManagementEnabled ~= false and targetDragUiEpoch == (Library.OVXUIManagementEpoch or 0) and targetDragHudEpoch == (state.hudDragEpoch or 0) and input.UserInputType == Enum.UserInputType.MouseMovement then
         local delta = input.Position - targetDragStart
         targeting.infoX, targeting.infoY = math.max(0, targetDragOrigin.X + delta.X), math.max(0, targetDragOrigin.Y + delta.Y)
+        local camera = Workspace.CurrentCamera
+        if state.hudSnap and os.clock() - targetDragAt >= 0.75 and camera and state.updateHudSnapPreview then
+            local size, viewport = targetInfo.AbsoluteSize, camera.ViewportSize
+            state.updateHudSnapPreview(targeting.infoX, targeting.infoY, size.X, size.Y, viewport.X, viewport.Y, 12)
+        elseif state.hideHudSnapPreview then
+            state.hideHudSnapPreview()
+        end
     end
 end, "target panel drag")
 Library:Connection(UserInputService.InputEnded, function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
         local camera = Workspace.CurrentCamera
-        if targetDrag and state.hudDragEnabled and state.hudSnap and state.snapHudPosition and camera and os.clock() - targetDragAt >= 0.75 then
+        if targetDrag and state.hudDragEnabled and Library.OVXUIManagementEnabled ~= false and targetDragUiEpoch == (Library.OVXUIManagementEpoch or 0) and targetDragHudEpoch == (state.hudDragEpoch or 0) and state.hudSnap and state.snapHudPosition and camera and os.clock() - targetDragAt >= 0.75 then
             local size, viewport = targetInfo.AbsoluteSize, camera.ViewportSize
             targeting.infoX, targeting.infoY = state.snapHudPosition(targeting.infoX, targeting.infoY, size.X, size.Y, viewport.X, viewport.Y, 12)
         end
         targetDrag = false
+        if state.hideHudSnapPreview then state.hideHudSnapPreview() end
     end
 end, "target panel drag end")
 local targetAvatarId = 0
@@ -10227,42 +10304,134 @@ local function installBulletHook()
     env[bulletHookKey] = manager
     return manager
 end
--- Pin.Reta instant-hit timestamp adjustment for the FireProjectile RPC.
--- This is server-dependent; it does not guarantee a registered hit.
+-- Pin.Reta instant-hit timestamp adjustment and Backtrack's matched
+-- FireProjectile -> ProjectileInflict tick correlation share one persistent
+-- namecall hook. The timestamp edits are client-side and server-dependent.
 local instantHitHook
 local instantHitState = false
+do
+    local env = getgenv()
+    for _, priorKey in ipairs({"__gamesense_delta_instant_hit_v2", "__gamesense_delta_instant_hit_v3"}) do
+        local prior = env[priorKey]
+        if type(prior) == "table" then
+            prior.enabled, prior.instant, prior.target, prior.origin, prior.onFire, prior.projectileTickEnabled = false, false, nil, nil, nil, false
+            if type(prior.firedProjectiles) == "table" then
+                for projectileId in pairs(prior.firedProjectiles) do prior.firedProjectiles[projectileId] = nil end
+            end
+            prior.projectileCount = 0
+        end
+    end
+end
 local function installInstantHitHook()
-    local env, key = getgenv(), "__gamesense_delta_instant_hit_v2"
+    local env, key = getgenv(), "__gamesense_delta_instant_hit_v3"
     if type(env[key]) == "table" and env[key].installed then return env[key] end
     if type(hookmetamethod) ~= "function" or type(newcclosure) ~= "function" or type(getnamecallmethod) ~= "function" or type(checkcaller) ~= "function" or type(setnamecallmethod) ~= "function" then
-        return nil, "Instant hit requires namecall hook APIs"
+        return nil, "Instant hit / projectile tick tracking requires namecall hook APIs"
     end
-    local manager = {enabled = false, instant = false, target = nil, origin = nil, onFire = nil, remotes = ReplicatedStorage:FindFirstChild("Remotes"), installed = false}
+    local function finiteTimestamp(value)
+        return type(value) == "number" and value == value and math.abs(value) < math.huge
+    end
+    local function validProjectileId(value)
+        local kind = typeof(value)
+        if kind == "string" or kind == "Instance" then return true end
+        return kind == "number" and finiteTimestamp(value)
+    end
+    local manager = {
+        enabled = false, instant = false, target = nil, origin = nil, onFire = nil,
+        projectileTickEnabled = false, projectileTickOffset = 5,
+        firedProjectiles = {}, projectileCount = 0, projectileSequence = 0,
+        projectileTTL = 10, projectileMaxEntries = 128,
+        remotes = ReplicatedStorage:FindFirstChild("Remotes"), installed = false,
+    }
+    function manager.clearProjectiles()
+        for projectileId in pairs(manager.firedProjectiles) do manager.firedProjectiles[projectileId] = nil end
+        manager.projectileCount = 0
+    end
+    function manager.pruneProjectiles(now)
+        now = now or os.clock()
+        for projectileId, record in pairs(manager.firedProjectiles) do
+            if type(record) ~= "table" or not finiteTimestamp(record.expiresAt) or now >= record.expiresAt then
+                manager.firedProjectiles[projectileId] = nil
+                manager.projectileCount = math.max(0, manager.projectileCount - 1)
+            end
+        end
+    end
+    function manager.rememberProjectile(projectileId, timestamp)
+        if not validProjectileId(projectileId) or not finiteTimestamp(timestamp) then return false end
+        local now = os.clock()
+        manager.pruneProjectiles(now)
+        if manager.firedProjectiles[projectileId] == nil then manager.projectileCount += 1 end
+        manager.projectileSequence += 1
+        manager.firedProjectiles[projectileId] = {
+            timestamp = timestamp, expiresAt = now + manager.projectileTTL,
+            sequence = manager.projectileSequence,
+        }
+        while manager.projectileCount > manager.projectileMaxEntries do
+            local oldestId, oldestSequence
+            for id, record in pairs(manager.firedProjectiles) do
+                if not oldestSequence or record.sequence < oldestSequence then oldestId, oldestSequence = id, record.sequence end
+            end
+            if oldestId == nil then manager.projectileCount = 0; break end
+            manager.firedProjectiles[oldestId] = nil
+            manager.projectileCount = math.max(0, manager.projectileCount - 1)
+        end
+        return true
+    end
+    function manager.adjustInflictArgs(args)
+        if not manager.projectileTickEnabled or not validProjectileId(args[3]) then return false end
+        manager.pruneProjectiles(os.clock())
+        local record = manager.firedProjectiles[args[3]]
+        if not record or not finiteTimestamp(record.timestamp) then return false end
+        local adjusted = record.timestamp + manager.projectileTickOffset
+        if not finiteTimestamp(adjusted) then return false end
+        args[4] = adjusted
+        args.n = math.max(args.n or 0, 4)
+        return true
+    end
     local original
     local ok, old = pcall(function()
         return hookmetamethod(game, "__namecall", newcclosure(function(object, ...)
-            local method = getnamecallmethod()
-            if manager.enabled and not checkcaller() and method == "InvokeServer" and typeof(object) == "Instance" and object.Name == "FireProjectile" and object.Parent == manager.remotes and manager.remotes ~= nil then
-                local args = table.pack(...)
-                pcall(function()
-                    local target, camera = manager.target, Workspace.CurrentCamera
-                    if target and target.Parent and camera then
-                        local origin = manager.origin or camera.CFrame.Position
-                        if manager.origin then
-                            local direction = target.Position - origin
-                            if direction.Magnitude > 0 then args[1] = direction.Unit end
-                            if manager.onFire then manager.onFire() end
+            if manager.enabled and typeof(object) == "Instance"
+                and (object.Name == "FireProjectile" or object.Name == "ProjectileInflict") then
+                if not manager.remotes or object.Parent ~= manager.remotes then
+                    local currentRemotes = ReplicatedStorage:FindFirstChild("Remotes")
+                    if currentRemotes and object.Parent == currentRemotes then manager.remotes = currentRemotes end
+                end
+                if manager.remotes and object.Parent == manager.remotes then
+                    local method = getnamecallmethod()
+                    if method == "InvokeServer" and object.Name == "FireProjectile" then
+                        local args = table.pack(...)
+                        if not checkcaller() then
+                            pcall(function()
+                                local target, camera = manager.target, Workspace.CurrentCamera
+                                if target and target.Parent and camera then
+                                    local origin = manager.origin or camera.CFrame.Position
+                                    if manager.origin then
+                                        local direction = target.Position - origin
+                                        if direction.Magnitude > 0 then args[1] = direction.Unit end
+                                        if manager.onFire then manager.onFire() end
+                                    end
+                                    if manager.instant and type(args[3]) == "number" then
+                                        args[3] = tick() - (target.Position - origin).Magnitude / 1000
+                                    end
+                                end
+                            end)
                         end
-                        if manager.instant and type(args[3]) == "number" then args[3] = tick() - (target.Position - origin).Magnitude / 1000 end
+                        if manager.projectileTickEnabled then pcall(manager.rememberProjectile, args[2], args[3]) end
+                        setnamecallmethod(method)
+                        return original(object, table.unpack(args, 1, args.n))
+                    elseif method == "FireServer" and object.Name == "ProjectileInflict" and manager.projectileTickEnabled then
+                        local args = table.pack(...)
+                        pcall(manager.adjustInflictArgs, args)
+                        setnamecallmethod(method)
+                        return original(object, table.unpack(args, 1, args.n))
                     end
-                end)
-                setnamecallmethod(method)
-                return original(object, table.unpack(args, 1, args.n))
+                end
             end
             return original(object, ...)
         end))
     end)
-    if not ok or type(old) ~= "function" then return nil, "Could not install instant-hit hook: " .. tostring(old) end
+    if not ok or type(old) ~= "function" then return nil, "Could not install instant-hit / projectile tick hook: " .. tostring(old) end
     original, manager.installed = old, true
     env[key] = manager
     return manager
@@ -10275,10 +10444,26 @@ targetingSection:Toggle({Name = "Instant hit", Flag = "instant_hit", Callback = 
     end
     instantHitState = v
     if instantHitHook then
-        instantHitHook.instant, instantHitHook.enabled = v, v or manipulation.enabled
+        instantHitHook.instant = v
+        instantHitHook.enabled = v or manipulation.enabled or instantHitHook.projectileTickEnabled
         if not instantHitHook.enabled then instantHitHook.target = nil end
     end
 end})
+targetingSection:Toggle({Name = "Instant bullet (Backtrack)", Flag = "instant_bullet", Callback = function(v)
+    if v then
+        local manager, err = installInstantHitHook()
+        if not manager then warn("[gamesense] " .. err); Library.Flags.instant_bullet:Set(false); return end
+        instantHitHook = manager
+    end
+    if instantHitHook then
+        instantHitHook.projectileTickEnabled = v
+        instantHitHook.enabled = v or instantHitState or manipulation.enabled
+        if v then instantHitHook.remotes = instantHitHook.remotes or ReplicatedStorage:FindFirstChild("Remotes")
+        elseif instantHitHook.clearProjectiles then instantHitHook.clearProjectiles() end
+        if not instantHitHook.enabled then instantHitHook.target = nil end
+    end
+end})
+targetingSection:Label({Message = "Matches FireProjectile IDs to ProjectileInflict; tick offset +5. Server acceptance is unverified."})
 targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callback = function(v)
     if v then
         local position, positionError = installPositionHook()
@@ -10292,7 +10477,7 @@ targetingSection:Toggle({Name = "Manipulation", Flag = "aim_manipulation", Callb
     manipulation.enabled, manipulation.origin, manipulation.lastTarget, manipulation.cursor = v, nil, nil, 1
     if not v and bulletHook then bulletHook.origin = nil end
     if instantHitHook then
-        instantHitHook.enabled = v or instantHitState
+        instantHitHook.enabled = v or instantHitState or instantHitHook.projectileTickEnabled
         if not v then instantHitHook.origin, instantHitHook.onFire = nil, nil end
     end
     if not v and not state.aaEnabled and not state.fakeLag and not state.transformSpoof.position and not state.transformSpoof.rotation then stopDesync() end
@@ -10879,7 +11064,7 @@ local movement = PlayerTab:Section({Name = "Movement", Side = "Right", Fill = tr
 movement = state.organizeSection(PlayerTab, movement, {
     {name = "Movement: water and safety", side = "Left", patterns = {"water", "drown", "fall damage", "no_fall"}},
     {name = "Combat peeks", side = "Right", tab = Combat, patterns = {"peek"}},
-    {name = "Movement: resolver", side = "Right", patterns = {"ug_", "underground"}},
+    {name = "Movement: resolver", side = "Right", patterns = {"ug_", "underground", "resolve_sit"}},
     {name = "Free camera and third person", side = "Left", patterns = {"freecam", "free camera", "third_person", "third person"}},
     {name = "Item actions", side = "Left", tab = Misc, patterns = {"multi_use", "multi use", "pickup"}},
 })
@@ -11315,18 +11500,74 @@ do
     section:Label({Message = "Skips occupied vehicles; this sends server requests"})
 end
 
+-- Backtrack's Sit on Resolve is an opt-in local Humanoid state override.
+-- Keep a small lease set so overlapping resolver actions do not restore Sit
+-- until the last action ends, and restore only while our value is still owned.
+do
+    local resolveSit = {enabled = false, leases = {}, humanoid = nil, original = nil, applied = true}
+    state.resolveSit = resolveSit
+    function resolveSit.releaseAll()
+        local humanoid, original, applied = resolveSit.humanoid, resolveSit.original, resolveSit.applied
+        pcall(function()
+            if humanoid and humanoid.Parent and humanoid.Sit == applied then humanoid.Sit = original end
+        end)
+        resolveSit.leases = {}
+        resolveSit.humanoid, resolveSit.original = nil, nil
+    end
+    function resolveSit.release(owner)
+        if not resolveSit.leases[owner] then return end
+        resolveSit.leases[owner] = nil
+        if not next(resolveSit.leases) then resolveSit.releaseAll() end
+    end
+    function resolveSit.acquire(owner, humanoid)
+        if not resolveSit.enabled or type(owner) ~= "string" or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+            resolveSit.release(owner)
+            return false
+        end
+        if resolveSit.leases[owner] and resolveSit.humanoid == humanoid then return true end
+        if resolveSit.humanoid and resolveSit.humanoid ~= humanoid then resolveSit.releaseAll() end
+        local alreadyOwned = resolveSit.humanoid == humanoid and next(resolveSit.leases) ~= nil
+        if not resolveSit.humanoid then
+            local ok, original = pcall(function() return humanoid.Sit end)
+            if not ok then return false end
+            resolveSit.humanoid, resolveSit.original = humanoid, original
+        end
+        resolveSit.leases[owner] = true
+        if not alreadyOwned then
+            local ok = pcall(function() humanoid.Sit = resolveSit.applied end)
+            if not ok then
+                resolveSit.leases[owner] = nil
+                if not next(resolveSit.leases) then resolveSit.releaseAll() end
+                return false
+            end
+        end
+        return true
+    end
+    function resolveSit.setEnabled(enabled)
+        resolveSit.enabled = enabled == true
+        if not resolveSit.enabled then resolveSit.releaseAll() end
+    end
+end
+movement:Toggle({Name = "Sit on Resolve", Flag = "resolve_sit", Callback = function(v) state.resolveSit.setEnabled(v) end})
+movement:Label({Message = "Optional local Humanoid.Sit override during resolver actions; off by default and ownership-restored"})
+state.resolverRunningState = false
+movement:Toggle({Name = "Request Running state during resolver pulses", Flag = "resolver_running_state", Default = false, Callback = function(v) state.resolverRunningState = v end})
+movement:Label({Message = "V3 option; calls Humanoid:ChangeState(Running) during pulses and may affect movement"})
+
 -- Pin.Reta UG resolver: hold X for short, reversible underground pulses.
 -- Skip pulses while other options own the local character transform.
-local underground = {enabled = false, depth = 30, root = nil, original = nil, velocity = nil, started = 0, lastPulse = -math.huge}
+local underground = {enabled = false, depth = 30, method = "CFrame", alternateDepth = false, alternatePhase = false, root = nil, character = nil, original = nil, originalPivot = nil, pulseMethod = nil, velocity = nil, sitActive = false, started = 0, lastPulse = -math.huge}
 local function restoreUnderground()
-    if underground.root and underground.root.Parent and underground.original then
-        local root = underground.root
-        pcall(function()
-            root.CFrame = underground.original
-            root.AssemblyLinearVelocity = Vector3.new(underground.velocity.X, 0, underground.velocity.Z)
-        end)
+    local root, character = underground.root, underground.character
+    if root and root.Parent then
+        local restoredPivot = false
+        if underground.pulseMethod == "PivotTo" and character and character.Parent and underground.originalPivot then
+            restoredPivot = pcall(function() character:PivotTo(underground.originalPivot) end)
+        end
+        if not restoredPivot and underground.original then pcall(function() root.CFrame = underground.original end) end
+        if underground.velocity then pcall(function() root.AssemblyLinearVelocity = Vector3.new(underground.velocity.X, 0, underground.velocity.Z) end) end
     end
-    underground.root, underground.original, underground.velocity = nil, nil, nil
+    underground.root, underground.character, underground.original, underground.originalPivot, underground.pulseMethod, underground.velocity = nil, nil, nil, nil, nil, nil
 end
 -- Backtrack's resolver has an optional hold timeout. Off by default to keep
 -- the existing Pin.Reta/Tomboy-style unlimited hold behavior intact.
@@ -11341,9 +11582,12 @@ function underground.holdAllowed(now, held, eligible)
 end
 movement:Toggle({Name = "Underground resolver (hold X)", Flag = "ug_resolver", Callback = function(v)
     underground.enabled = v
-    if not v then underground.holdStarted, underground.timedOut = nil, false; restoreUnderground() end
+    if not v then underground.holdStarted, underground.timedOut, underground.alternatePhase = nil, false, false; underground.sitActive = false; state.resolveSit.release("underground"); restoreUnderground() end
 end})
 movement:Slider({Name = "Underground depth", Flag = "ug_depth", Min = 5, Max = 100, Default = 30, Callback = function(v) underground.depth = v end})
+movement:Toggle({Name = "Alternate underground pulse depth", Flag = "ug_alternate_depth", Default = false, Callback = function(v) underground.alternateDepth, underground.alternatePhase = v, false end})
+movement:Label({Message = "V3: alternates between selected depth and depth + 10 studs; off by default"})
+movement:Dropdown({Name = "Underground resolver method", Flag = "ug_method", Content = {"CFrame", "PivotTo"}, Default = "CFrame", Callback = function(v) underground.method = v; restoreUnderground() end})
 underground.timeout = 1
 movement:Toggle({Name = "Limit underground hold", Flag = "ug_limit_enabled", Callback = function(v) underground.limitEnabled = v; underground.holdStarted, underground.timedOut = nil, false end})
 movement:Slider({Name = "Underground hold timeout", Flag = "ug_limit_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Ending = "s", Callback = function(v) underground.timeout = v end})
@@ -11352,20 +11596,58 @@ Library:Connection(RunService.Heartbeat, function()
     local held = UserInputService:IsKeyDown(Enum.KeyCode.X)
     local eligible = underground.enabled and not state.aaEnabled and not state.fakeLag and not (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) and not manipulation.enabled and not tpKill.active and not (state.peek and state.peek.active) and not UserInputService:GetFocusedTextBox()
     local allowed = underground.holdAllowed(now, held, eligible)
-    if underground.root and (not allowed or now - underground.started >= 0.1 or not Client.Character or underground.root.Parent ~= Client.Character) then restoreUnderground() end
+    local character = Client.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not allowed then
+        underground.sitActive, underground.alternatePhase = false, false
+        state.resolveSit.release("underground")
+    elseif underground.sitActive and not state.resolveSit.acquire("underground", humanoid) then
+        underground.sitActive = false
+    end
+    if underground.root and (not allowed or now - underground.started >= 0.1 or not character or underground.root.Parent ~= character) then restoreUnderground() end
     if not allowed or underground.root or now - underground.lastPulse < 0.12 then return end
-    local root = Client.Character and Client.Character:FindFirstChild("HumanoidRootPart")
-    local humanoid = Client.Character and Client.Character:FindFirstChildOfClass("Humanoid")
     if not root or not humanoid or humanoid.Health <= 0 then return end
-    underground.root, underground.original, underground.velocity = root, root.CFrame, root.AssemblyLinearVelocity
+    local method = Library and Library.OVXVersion == "V3" and underground.method or "CFrame"
+    if method ~= "PivotTo" then method = "CFrame" end
+    local pulseDepth = underground.depth
+    if Library and Library.OVXVersion == "V3" and underground.alternateDepth then
+        underground.alternatePhase = not underground.alternatePhase
+        if underground.alternatePhase then pulseDepth += 10 end
+    else
+        underground.alternatePhase = false
+    end
+    local original, originalPivot, velocity = root.CFrame, nil, root.AssemblyLinearVelocity
+    if method == "PivotTo" then
+        local ok, pivot = pcall(function()
+            if not character.GetPivot or not character.PivotTo then error("Model pivot methods unavailable") end
+            return character:GetPivot()
+        end)
+        if not ok or not pivot then return end
+        originalPivot = pivot
+    end
+    local moved = pcall(function()
+        if method == "PivotTo" then character:PivotTo(originalPivot * CFrame.new(0, -pulseDepth, 0))
+        else root.CFrame = original * CFrame.new(0, -pulseDepth, 0) end
+        root.AssemblyLinearVelocity = Vector3.zero
+        if state.resolverRunningState and Library and Library.OVXVersion == "V3" then
+            pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.Running) end)
+        end
+    end)
+    if not moved then
+        if method == "PivotTo" and originalPivot then pcall(function() character:PivotTo(originalPivot) end)
+        elseif original then pcall(function() root.CFrame = original end) end
+        if velocity then pcall(function() root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z) end) end
+        return
+    end
+    underground.root, underground.character, underground.original, underground.originalPivot, underground.pulseMethod, underground.velocity = root, character, original, originalPivot, method, velocity
     underground.started, underground.lastPulse = now, now
-    root.CFrame = root.CFrame * CFrame.new(0, -underground.depth, 0)
-    root.AssemblyLinearVelocity = Vector3.zero
+    if state.resolveSit.acquire("underground", humanoid) then underground.sitActive = true end
 end, "underground resolver")
 -- Backtrack peek pulses, with hold keys, a time limit and explicit transform
 -- ownership. These move the real local character and are server-dependent.
 do
-    local peek = {sky = false, target = false, skyHeight = 30, targetHeight = 50, timeout = 1, skyKey = Enum.KeyCode.Z, targetKey = Enum.KeyCode.V, active = false, armed = true, lastPulse = -math.huge}
+    local peek = {sky = false, target = false, skyHeight = 30, targetHeight = 50, timeout = 1, alternateOffset = false, alternatePhase = false, skyKey = Enum.KeyCode.Z, targetKey = Enum.KeyCode.V, active = false, armed = true, lastPulse = -math.huge}
     state.peek = peek
     function peek.restore()
         local root, saved, applied = peek.root, peek.saved, peek.applied
@@ -11376,7 +11658,7 @@ do
         peek.root, peek.saved, peek.applied = nil, nil, nil
     end
     function peek.stop()
-        peek.restore(); peek.active, peek.mode = false, nil
+        peek.restore(); state.resolveSit.release("peek"); peek.active, peek.mode, peek.alternatePhase = false, nil, false
     end
     function peek.update(now, skyHeld, targetHeld, blocked)
         if peek.root then peek.restore() end
@@ -11394,11 +11676,22 @@ do
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local target = peek.mode == "target" and targeting.currentTarget or nil
         if not root or not humanoid or humanoid.Health <= 0 or (peek.mode == "target" and (not target or not target.Parent)) then peek.stop(); return end
+        state.resolveSit.acquire("peek", humanoid)
+        local height = peek.mode == "sky" and peek.skyHeight or peek.targetHeight
+        if Library and Library.OVXVersion == "V3" and peek.alternateOffset then
+            peek.alternatePhase = not peek.alternatePhase
+            if peek.alternatePhase then height += 5 end
+        else
+            peek.alternatePhase = false
+        end
         local ok = pcall(function()
             local saved = root.CFrame
-            local destination = peek.mode == "sky" and (saved + Vector3.new(0, peek.skyHeight, 0)) or (CFrame.new(target.Position + Vector3.new(0, peek.targetHeight, 0)) * saved.Rotation)
+            local destination = peek.mode == "sky" and (saved + Vector3.new(0, height, 0)) or (CFrame.new(target.Position + Vector3.new(0, height, 0)) * saved.Rotation)
             peek.root, peek.saved, peek.applied = root, saved, destination
             root.CFrame = destination
+            if state.resolverRunningState and Library and Library.OVXVersion == "V3" then
+                pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.Running) end)
+            end
         end)
         if not ok then peek.stop() else peek.lastPulse = now end
     end
@@ -11409,6 +11702,8 @@ do
     movement:Slider({Name = "Target peek height", Flag = "target_peek_height", Min = 1, Max = 300, Default = 50, Callback = function(v) peek.targetHeight = v end})
     movement:Label({Message = "Target peek key"}):Keybind({Default = Enum.KeyCode.V, UseMode = false, Flag = "target_peek_key", Callback = function(v) peek.targetKey = v end})
     movement:Slider({Name = "Peek hold timeout", Flag = "peek_timeout", Min = 0.1, Max = 3, Decimal = 0.1, Default = 1, Callback = function(v) peek.timeout = v end})
+    movement:Toggle({Name = "Alternate peek pulse height", Flag = "peek_alternate_offset", Default = false, Callback = function(v) peek.alternateOffset, peek.alternatePhase = v, false end})
+    movement:Label({Message = "V3: alternates CFrame peek height and height + 5 studs; off by default"})
     movement:Label({Message = "Peek moves your character; may be rejected or unsafe"})
     Library:Connection(RunService.Heartbeat, function()
         local blocked = state.aaEnabled or state.fakeLag or (state.transformSpoof and (state.transformSpoof.position or state.transformSpoof.rotation)) or manipulation.enabled or tpKill.active or underground.root ~= nil or state.freecamOn or UserInputService:GetFocusedTextBox() ~= nil
@@ -11681,12 +11976,14 @@ end, "Project Delta movement")
 
 -- Pin.Reta streaming and detector checks use replicated UAC/status data only.
 -- Signals are heuristics, not evidence that a player is staff or cheating.
-local detectors = {stream = false, mods = false, suspicious = false, lastScan = 0, lastStream = 0}
+local detectors = {stream = false, mods = false, suspicious = false, invisibleParts = false, lastScan = 0, lastStream = 0}
 local detectorAlerts, streamRequests, pendingDetectorAlerts = {}, {}, {}
 local detectorSection = Settings:Section({Name = "Streaming and detectors", Side = "Left", Fill = true})
 detectorSection:Toggle({Name = "Request streamed players", Flag = "force_render", Callback = function(v) detectors.stream = v end})
 detectorSection:Toggle({Name = "Staff signals (unverified)", Flag = "mod_detector", Callback = function(v) detectors.mods = v end})
 detectorSection:Toggle({Name = "Suspicious statistics", Flag = "cheat_detector", Callback = function(v) detectors.suspicious = v end})
+detectorSection:Toggle({Name = "Fully transparent body-part signal", Flag = "mod_detector_invisible_parts", Callback = function(v) detectors.invisibleParts = v end})
+detectorSection:Label({Message = "Body-part signal requires Staff signals and may be a false positive"})
 detectorSection:Label({Message = "Indicators are not proof"})
 local function detectorAlert(player, reason)
     local key = tostring(player.UserId) .. ":" .. reason
@@ -11730,6 +12027,22 @@ Library:Connection(RunService.Heartbeat, function()
                     local variables = status and status:FindFirstChild("GameplayVariables")
                     local premium = variables and variables:GetAttribute("PremiumLevel")
                     if type(premium) == "number" and premium >= 4 then detectorAlert(player, "high premium level") end
+                    if detectors.invisibleParts and player.Character then
+                        local bodyParts = {Head=true, LeftFoot=true, LeftHand=true, LeftLowerArm=true,
+                            LeftLowerLeg=true, LeftUpperArm=true, LeftUpperLeg=true, LowerTorso=true,
+                            RightFoot=true, RightHand=true, RightLowerArm=true, RightLowerLeg=true,
+                            RightUpperArm=true, RightUpperLeg=true, UpperTorso=true}
+                        local ok, parts = pcall(function() return player.Character:GetChildren() end)
+                        if ok then
+                            for _, part in ipairs(parts) do
+                                local signal = false
+                                pcall(function()
+                                    signal = bodyParts[part.Name] == true and part:IsA("BasePart") and part.Transparency >= 1
+                                end)
+                                if signal then detectorAlert(player, "fully transparent body part"); break end
+                            end
+                        end
+                    end
                 end
                 if detectors.suspicious then
                     local journey = status and status:FindFirstChild("Journey")
@@ -11796,6 +12109,37 @@ do
         visual:Label({Message = "NPC " .. label .. " color"}):ColorPicker({Flag = "npc_component_" .. key, Default = bot.componentColors[key], Callback = function(v) bot.componentColors[key] = v end})
     end
     visual:Label({Message = "Requires separate NPC settings; gradients and effects use their own colors."})
+    -- Backtrack's player and bot categories carry distinct box/fill gradient endpoints.
+    bot.gradientColors, bot.useGradientColors = {
+        box = {top = Color3.new(1, 1, 1), bottom = Color3.new(1, 1, 1)},
+        fill = {top = Color3.new(1, 1, 1), bottom = Color3.new(1, 1, 1)},
+    }, false
+    function bot.gradientColorsFor(kind, fallbackTop, fallbackBottom)
+        local options = bot.separate and bot.useGradientColors and bot.gradientColors[kind]
+        if not options then return fallbackTop, fallbackBottom end
+        return options.top, options.bottom
+    end
+    visual:Toggle({Name = "Separate NPC gradient colors", Flag = "npc_gradient_colors_enabled", Callback = function(v) bot.useGradientColors = v end})
+    for _, spec in ipairs({{"Box top", "box", "top"}, {"Box bottom", "box", "bottom"}, {"Fill top", "fill", "top"}, {"Fill bottom", "fill", "bottom"}}) do
+        local label, kind, endpoint = spec[1], spec[2], spec[3]
+        local flag = "npc_gradient_" .. kind .. "_" .. endpoint .. "_color"
+        visual:Label({Message = "NPC " .. label .. " gradient"}):ColorPicker({Flag = flag, Default = bot.gradientColors[kind][endpoint], Callback = function(v) bot.gradientColors[kind][endpoint] = v end})
+    end
+    bot.gradientOpacity, bot.useGradientOpacity = {
+        box = {top = 1, bottom = 1}, fill = {top = 1, bottom = 1},
+    }, false
+    function bot.gradientOpacityFor(kind, t)
+        local options = bot.separate and bot.useGradientOpacity and bot.gradientOpacity[kind]
+        if not options then return 1 end
+        return options.top + (options.bottom - options.top) * math.clamp(t, 0, 1)
+    end
+    visual:Toggle({Name = "Separate NPC gradient endpoint opacity", Flag = "npc_gradient_opacity_enabled", Callback = function(v) bot.useGradientOpacity = v end})
+    for _, spec in ipairs({{"Box top", "box", "top"}, {"Box bottom", "box", "bottom"}, {"Fill top", "fill", "top"}, {"Fill bottom", "fill", "bottom"}}) do
+        local label, kind, endpoint = spec[1], spec[2], spec[3]
+        local flag = "npc_gradient_opacity_" .. kind .. "_" .. endpoint
+        visual:Slider({Name = "NPC " .. label .. " gradient opacity", Flag = flag, Min = 0, Max = 100, Default = 100, Ending = "%", Callback = function(v) bot.gradientOpacity[kind][endpoint] = v / 100 end})
+    end
+    visual:Label({Message = "NPC gradients need separate NPC settings; shared endpoint settings remain the fallback."})
     bot.componentOpacity, bot.useComponentOpacity = {}, false
     function bot.opacityFor(key, fallback)
         local value = bot.separate and bot.useComponentOpacity and bot.componentOpacity[key]
@@ -11832,6 +12176,41 @@ do
     visual:Dropdown({Name = "NPC health number position", Flag = "npc_health_options_position", Content = {"Left", "Center"}, Default = "Left", Callback = function(v) bot.healthPosition = v end})
     visual:Label({Message = "NPC health options require separate NPC settings; otherwise player settings apply."})
 
+    -- Backtrack exposes health-bar colors and thickness separately per ESP category.
+    bot.healthBarStyleOverride = false
+    bot.healthBarStyle = {
+        bottom = Color3.fromRGB(255, 0, 0), top = Color3.fromRGB(0, 255, 0), middle = Color3.fromRGB(255, 255, 0),
+        background = Color3.new(0, 0, 0), outline = Color3.fromRGB(100, 100, 100), glow = Color3.new(1, 1, 1), thickness = 2,
+        backgroundEnabled = true, outlineEnabled = false, glowEnabled = false,
+    }
+    function bot.healthBarStyleFor(isNpc)
+        if isNpc and bot.separate and bot.healthBarStyleOverride then return bot.healthBarStyle end
+    end
+    visual:Toggle({Name = "Separate NPC health-bar appearance", Flag = "npc_health_bar_style_enabled", Callback = function(v) bot.healthBarStyleOverride = v end})
+    visual:Toggle({Name = "NPC health-bar background", Flag = "npc_health_bar_background_enabled", Default = true, Callback = function(v) bot.healthBarStyle.backgroundEnabled = v end})
+    visual:Toggle({Name = "NPC health-bar outline", Flag = "npc_health_bar_outline_enabled", Callback = function(v) bot.healthBarStyle.outlineEnabled = v end})
+    visual:Toggle({Name = "NPC health-bar glow", Flag = "npc_health_bar_glow_enabled", Callback = function(v) bot.healthBarStyle.glowEnabled = v end})
+    for _, spec in ipairs({{"Bottom", "bottom"}, {"Top", "top"}, {"Middle", "middle"}, {"Background", "background"}, {"Outline", "outline"}, {"Glow", "glow"}}) do
+        local label, key = spec[1], spec[2]
+        visual:Label({Message = "NPC health-bar " .. string.lower(label) .. " color"}):ColorPicker({Flag = "npc_health_bar_" .. key .. "_color", Default = bot.healthBarStyle[key], Callback = function(v) bot.healthBarStyle[key] = v end})
+    end
+    visual:Slider({Name = "NPC health-bar thickness", Flag = "npc_health_bar_thickness", Min = 1, Max = 10, Decimal = 1, Default = 2, Callback = function(v) bot.healthBarStyle.thickness = math.clamp(math.floor(v), 1, 10) end})
+    visual:Label({Message = "NPC background, outline and glow toggles apply only with the appearance override; otherwise shared toggles apply."})
+
+    -- Backtrack also configures player/bot health-bar animation separately.
+    -- V3 animation is separate from the NPC-only appearance override above.
+    bot.healthBarOverride = false
+    bot.healthBarOptions = {animate = false, duration = 0.2, curve = false, easing = "Circular", direction = "InOut"}
+    function bot.healthBarPresentation(isNpc)
+        if isNpc and bot.separate and bot.healthBarOverride then return bot.healthBarOptions end
+    end
+    visual:Toggle({Name = "Separate NPC health-bar animation", Flag = "npc_health_bar_options_enabled", Callback = function(v) bot.healthBarOverride = v end})
+    visual:Toggle({Name = "Animate NPC health bar", Flag = "npc_health_bar_animate", Callback = function(v) bot.healthBarOptions.animate = v end})
+    visual:Slider({Name = "NPC health animation duration", Flag = "npc_health_bar_animation_time", Min = 0.1, Max = 1, Decimal = 0.01, Default = 0.2, Callback = function(v) bot.healthBarOptions.duration = v end})
+    visual:Toggle({Name = "NPC custom health animation curve", Flag = "npc_health_bar_curve", Callback = function(v) bot.healthBarOptions.curve = v end})
+    visual:Dropdown({Name = "NPC health animation easing", Flag = "npc_health_bar_curve_style", Content = {"Linear", "Quad", "Sine", "Circular", "Exponential"}, Default = "Circular", Callback = function(v) bot.healthBarOptions.easing = v end})
+    visual:Dropdown({Name = "NPC health animation direction", Flag = "npc_health_bar_curve_direction", Content = {"In", "Out", "InOut"}, Default = "InOut", Callback = function(v) bot.healthBarOptions.direction = v end})
+    visual:Label({Message = "Requires separate NPC settings; appearance and effect toggles are configured separately."})
 
 end
 -- Share the replicated equipped-item and icon lookup with the preview and live ESP.
@@ -12057,6 +12436,9 @@ end
     end
     register("box", "Box", function(ctx, settings)
         local r = ctx.bounds
+        local isNpc = ctx.entity.EntityType == "NPC"
+        local boxTop, boxBottom = state.espGradientColors("box", isNpc)
+        local fillTop, fillBottom = state.espGradientColors("fill", isNpc)
         local function edge(key, x, y, w, h, color, opacity, z)
             local line = ctx.object(key, "Frame")
             line.Position, line.Size, line.BorderSizePixel = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), 0
@@ -12065,8 +12447,8 @@ end
         if settings.espBoxFill then
             if state.espFillGradient then
                 for i = 1, 12 do
-                    local color = state.espFillGradientTop:Lerp(state.espFillGradientBottom, (i - 0.5) / 12)
-                    edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espGradientOpacity("fill", (i - 0.5) / 12), 203)
+                    local color = fillTop:Lerp(fillBottom, (i - 0.5) / 12)
+                    edge("fill_" .. i, r.x, r.y + r.h * (i - 1) / 12, r.w, r.h / 12 + 0.5, color, state.espGradientOpacity("fill", (i - 0.5) / 12, isNpc), 203)
                 end
             else edge("fill", r.x, r.y, r.w, r.h, colorFor(ctx, "boxFill"), opacityFor(ctx, "boxFill", state.espFillAlpha), 203) end
         end
@@ -12091,11 +12473,11 @@ end
         end
         local opacity = opacityFor(ctx, "box", state.espBoxAlpha)
         if state.espBoxGradient then
-            edge("top", r.x, r.y, r.w, 1, state.espBoxGradientTop, state.espGradientOpacity("box", 0), 204)
-            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, state.espBoxGradientBottom, state.espGradientOpacity("box", 1), 204)
+            edge("top", r.x, r.y, r.w, 1, boxTop, state.espGradientOpacity("box", 0, isNpc), 204)
+            edge("bottom", r.x, r.y + r.h - 1, r.w, 1, boxBottom, state.espGradientOpacity("box", 1, isNpc), 204)
             for i = 1, 12 do
-                local color = state.espBoxGradientTop:Lerp(state.espBoxGradientBottom, (i - 0.5) / 12)
-                local gradientOpacity = state.espGradientOpacity("box", (i - 0.5) / 12)
+                local color = boxTop:Lerp(boxBottom, (i - 0.5) / 12)
+                local gradientOpacity = state.espGradientOpacity("box", (i - 0.5) / 12, isNpc)
                 edge("left_" .. i, r.x, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, gradientOpacity, 204)
                 edge("right_" .. i, r.x + r.w - 1, r.y + r.h * (i - 1) / 12, 1, r.h / 12 + 0.5, color, gradientOpacity, 204)
             end
@@ -12121,22 +12503,61 @@ end
     end)
     register("health", "Health", function(ctx, settings)
         local human, r = ctx.entity.Humanoid, ctx.bounds
+        local isNpc = ctx.entity.EntityType == "NPC"
+        local low, high, middle, healthStyle = state.healthBarPalette(isNpc)
         local ratio = math.clamp(human.Health / math.max(human.MaxHealth, 1), 0, 1)
         local health = state.healthOptions
-        if health and health.ratio and ctx.memory then ratio = health.ratio(ctx.memory, ctx.entity.Model, ratio, ctx.now) end
+        local animationOptions = state.botEsp and state.botEsp.healthBarPresentation and state.botEsp.healthBarPresentation(ctx.entity.EntityType == "NPC")
+        if health and health.ratio and ctx.memory then ratio = health.ratio(ctx.memory, ctx.entity.Model, ratio, ctx.now, animationOptions) end
         if settings.espHealthBar then
-            local thickness = state.espHealthThickness or 2
-            if health and health.background then
-                local background = ctx.object("background", "Frame")
+            local thickness = healthStyle and healthStyle.thickness or state.espHealthThickness or 2
+            local backgroundEnabled = health and health.background
+            if healthStyle and healthStyle.backgroundEnabled ~= nil then backgroundEnabled = healthStyle.backgroundEnabled end
+            local background = ctx.object("background", "Frame")
+            if health and backgroundEnabled then
                 background.BorderSizePixel, background.Position, background.Size = 0, UDim2.fromOffset(r.x - 6, r.y), UDim2.fromOffset(thickness + 2, r.h)
-                background.BackgroundColor3, background.ZIndex, background.Visible = health.backgroundColor, 203, true
+                background.BackgroundColor3, background.ZIndex, background.Visible = healthStyle and healthStyle.background or health.backgroundColor, 203, true
+            else
+                background.Visible = false
             end
             local bar = ctx.object("bar", "Frame")
             bar.BorderSizePixel, bar.Position, bar.Size = 0, UDim2.fromOffset(r.x - 5, r.y + r.h * (1 - ratio)), UDim2.fromOffset(thickness, r.h * ratio)
-            local styles = state.espStyles
-            local color = state.espSeparateColors and styles.healthBottom.color:Lerp(styles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
-            if state.espHealthGradient and health and health.color and styles then color = health.color(styles.healthBottom.color, styles.healthTop.color, ratio) end
-            bar.BackgroundColor3, bar.Visible = color, true
+            local color = (healthStyle or state.espSeparateColors) and low:Lerp(high, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
+            local gradient = state.espHealthGradient and health and health.color and state.espStyles
+            if gradient then color = health.color(low, high, ratio, middle) end
+            bar.BackgroundColor3, bar.Visible = color, not gradient
+            if gradient then
+                local layers = state.healthGradientLayerCount()
+                for i = 1, 20 do
+                    local lower, upper = (i - 1) / layers, math.min(i / layers, ratio)
+                    local segment = ctx.object("bar_segment_" .. i, "Frame")
+                    segment.Visible = i <= layers and upper > lower and ratio > 0
+                    if segment.Visible then
+                        segment.BorderSizePixel = 0
+                        segment.Position = UDim2.fromOffset(r.x - 5, r.y + r.h * (1 - upper))
+                        segment.Size = UDim2.fromOffset(thickness, r.h * (upper - lower) + 0.5)
+                        segment.BackgroundColor3 = health.color(low, high, (lower + upper) / 2, middle)
+                    end
+                end
+            end
+            local outlineEnabled = health and health.outline
+            if healthStyle and healthStyle.outlineEnabled ~= nil then outlineEnabled = healthStyle.outlineEnabled end
+            if outlineEnabled then
+                local outline = ctx.object("outline", "Frame")
+                outline.BorderSizePixel, outline.Position, outline.Size = 0, UDim2.fromOffset(r.x - 7, r.y - 1), UDim2.fromOffset(thickness + 4, r.h + 2)
+                outline.BackgroundColor3, outline.BackgroundTransparency, outline.ZIndex, outline.Visible = (healthStyle and healthStyle.outline) or health.outlineColor, 0, 202, true
+            end
+            local glowEnabled = state.espHealthGlow
+            if healthStyle and healthStyle.glowEnabled ~= nil then glowEnabled = healthStyle.glowEnabled end
+            if glowEnabled and ratio > 0 then
+                local spread = math.max(1, (state.espGlowSize or 5) / 2)
+                local glow = ctx.object("glow", "Frame")
+                glow.BorderSizePixel = 0
+                glow.Position = UDim2.fromOffset(r.x - 5 - spread, r.y + r.h * (1 - ratio) - spread)
+                glow.Size = UDim2.fromOffset(thickness + spread * 2, r.h * ratio + spread * 2)
+                glow.BackgroundColor3 = (healthStyle and healthStyle.glow) or ((health and health.glowColorEnabled) and health.glowColor or color)
+                glow.BackgroundTransparency, glow.ZIndex, glow.Visible = 0.82, 201, true
+            end
         end
         local damagedOnly, position = state.botEsp.healthPresentation(ctx.entity.EntityType == "NPC")
         if settings.health and (not damagedOnly or human.Health < human.MaxHealth) then
@@ -12320,6 +12741,8 @@ end
 visual:Toggle({Name = "Use account name", Flag = "esp_real_name", Callback = function(v) state.espRealName = v end})
 visual:Toggle({Name = "Second name (account/display)", Flag = "esp_both_names", Callback = function(v) state.espBothNames = v end})
 visual:Toggle({Name = "Gradient health bar", Flag = "esp_health_gradient", Callback = function(v) state.espHealthGradient = v end})
+state.espHealthGradientLayers = state.espHealthGradientLayers or 10
+visual:Slider({Name = "Health gradient layers", Flag = "esp_health_gradient_layers", Min = 1, Max = 20, Decimal = 1, Default = 10, Callback = function(v) state.espHealthGradientLayers = math.clamp(math.floor(v), 1, 20) end})
 visual:Toggle({Name = "Health bar glow", Flag = "esp_health_glow", Callback = function(v) state.espHealthGlow = v end})
 visual:Slider({Name = "Health glow size", Flag = "esp_health_glow_size", Min = 1, Max = 20, Default = 5, Callback = function(v) state.espGlowSize = v end})
 local highKd = {enabled = false, color = Color3.fromRGB(255, 0, 0), cache = {}}
@@ -12505,14 +12928,31 @@ do
     local health = {animate = false, duration = 0.2, background = true, backgroundColor = Color3.new(0, 0, 0), outline = false,
         outlineColor = Color3.fromRGB(100, 100, 100), middleEnabled = false, middleColor = Color3.fromRGB(255, 255, 0), position = "Left", glowColorEnabled = false, glowColor = Color3.new(1, 1, 1), curve = false, easing = "Circular", direction = "InOut"}
     state.healthOptions = health
-    function health.ratio(shapes, character, target, now)
+    function state.healthBarPalette(isNpc)
+        local low = state.espSeparateColors and state.espStyles.healthBottom.color or Color3.fromRGB(255, 0, 0)
+        local high = state.espSeparateColors and state.espStyles.healthTop.color or Color3.fromRGB(0, 255, 0)
+        local middle = state.healthOptions and state.healthOptions.middleColor
+        local style = state.botEsp and state.botEsp.healthBarStyleFor and state.botEsp.healthBarStyleFor(isNpc)
+        if style then low, high, middle = style.bottom, style.top, style.middle end
+        return low, high, middle, style
+    end
+    function health.ratio(shapes, character, target, now, override)
+        local animate, duration = health.animate, health.duration
+        local curve, easing, direction = health.curve, health.easing, health.direction
+        if override then
+            if override.animate ~= nil then animate = override.animate end
+            if override.duration ~= nil then duration = override.duration end
+            if override.curve ~= nil then curve = override.curve end
+            if override.easing ~= nil then easing = override.easing end
+            if override.direction ~= nil then direction = override.direction end
+        end
         local cache = shapes.healthAnimation
-        if not cache or cache.character ~= character or (not health.animate and not cache.preview) then
+        if not cache or cache.character ~= character or (not animate and not cache.preview) then
             shapes.healthAnimation = {character = character, from = target, target = target, start = now}
             return target
         end
-        local progress = math.clamp((now - cache.start) / math.max(health.duration, 0.01), 0, 1)
-        local eased = health.curve and TweenService:GetValue(progress, Enum.EasingStyle[health.easing], Enum.EasingDirection[health.direction]) or progress
+        local progress = math.clamp((now - cache.start) / math.max(duration, 0.01), 0, 1)
+        local eased = curve and TweenService:GetValue(progress, Enum.EasingStyle[easing], Enum.EasingDirection[direction]) or progress
         local current = cache.from + (cache.target - cache.from) * eased
         if target ~= cache.target then cache.from, cache.target, cache.start = current, target, now
         elseif progress >= 1 then cache.preview = false end
@@ -12530,19 +12970,22 @@ do
             end)
         end
     end
-    function health.color(low, high, fraction)
+    function health.color(low, high, fraction, middleColor)
+        local middle = middleColor or health.middleColor
         if not health.middleEnabled then return low:Lerp(high, fraction) end
-        if fraction <= 0.5 then return low:Lerp(health.middleColor, fraction * 2) end
-        return health.middleColor:Lerp(high, (fraction - 0.5) * 2)
+        if fraction <= 0.5 then return low:Lerp(middle, fraction * 2) end
+        return middle:Lerp(high, (fraction - 0.5) * 2)
     end
-    function health.updateOutline(shapes, visible)
-        if health.outline and visible and not shapes.healthOutline then shapes.healthOutline = drawing("Line", {Visible = false, ZIndex = 1}) end
+    function health.updateOutline(shapes, visible, style)
+        local outlineEnabled = health.outline
+        if style and style.outlineEnabled ~= nil then outlineEnabled = style.outlineEnabled end
+        if outlineEnabled and visible and not shapes.healthOutline then shapes.healthOutline = drawing("Line", {Visible = false, ZIndex = 1}) end
         local line = shapes.healthOutline
         if not line then return end
-        line.Visible = not not (visible and health.outline)
+        line.Visible = not not (visible and outlineEnabled)
         if line.Visible then
             line.From, line.To = shapes.healthBack.From, shapes.healthBack.To
-            line.Thickness, line.Color = state.espHealthThickness + 4, health.outlineColor
+            line.Thickness, line.Color = (style and style.thickness or state.espHealthThickness) + 4, (style and style.outline) or health.outlineColor
         end
     end
     visual:Toggle({Name = "Animate health bar", Flag = "esp_health_animate", Callback = function(v) health.animate = v end})
@@ -12833,7 +13276,15 @@ display = state.organizeSection(Misc, display, {
 })
 state.createAspect(display)
 display:Toggle({Name = "Crosshair", Flag = "crosshair", Callback = function(v) state.crosshair = v end})
-display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
+display:Dropdown({Name = "Crosshair geometry", Flag = "crosshair_geometry", Content = {"Gamesense", "Pin.Reta", "Tomboy"}, Default = "Gamesense", Callback = function(v) state.crosshairGeometry = v end})
+function state.crosshairAngularSpeed()
+    -- Tomboy's inspected renderer keeps its four spokes static by default;
+    -- its 90-degree rotation lives behind an unwired private flag.
+    return state.crosshairGeometry == "Tomboy" and 0 or (state.crosshairSpeed or 0)
+end
+function state.crosshairLocalNameText()
+    return state.crosshairLocalName and Client.Name or ""
+end
 display:Dropdown({Name = "Crosshair position", Flag = "crosshair_position", Content = {"Screen center", "Mouse", "Target"}, Default = "Screen center", Callback = function(v) state.crosshairPosition = v end})
 -- Backtrack target positioning is visual only and does not change aim selection.
 function state.crosshairCenter(camera)
@@ -12972,6 +13423,8 @@ display:Dropdown({Name = "Crosshair text font", Flag = "crosshair_font", Content
 display:Toggle({Name = "Rainbow", Flag = "crosshair_rainbow", Callback = function(v) state.crosshairRainbow = v end})
 display:Toggle({Name = "Pulse radius", Flag = "crosshair_pulse", Callback = function(v) state.crosshairPulse = v end})
 display:Toggle({Name = "Crosshair text", Flag = "crosshair_text", Callback = function(v) state.crosshairText = v end})
+display:Toggle({Name = "Show local player name", Flag = "crosshair_name", Callback = function(v) state.crosshairLocalName = v end})
+display:Label({Message = "Crosshair name color"}):ColorPicker({Flag = "crosshair_name_color", Default = state.crosshairLocalNameColor, Callback = function(v) state.crosshairLocalNameColor = v end})
 state.crosshairLogoColor, state.crosshairLabelColor = Color3.new(1, 1, 1), Color3.new(1, 1, 1)
 display:Toggle({Name = "Crosshair logo", Flag = "crosshair_logo", Callback = function(v) state.crosshairLogo = v end})
 display:Label({Message = "Crosshair logo color"}):ColorPicker({Flag = "crosshair_logo_color", Default = state.crosshairLogoColor, Callback = function(v) state.crosshairLogoColor = v end})
@@ -13020,6 +13473,114 @@ deltaVisuals:Toggle({Name = "Viewmodel offset", Flag = "vm_enabled", Callback = 
 deltaVisuals:Slider({Name = "Viewmodel X", Flag = "vm_x", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelX = v end})
 deltaVisuals:Slider({Name = "Viewmodel Y", Flag = "vm_y", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelY = v end})
 deltaVisuals:Slider({Name = "Viewmodel Z", Flag = "vm_z", Min = -5, Max = 5, Decimal = 0.1, Default = 0, Callback = function(v) state.viewmodelZ = v end})
+
+-- Backtrack's visualizer follows the local player's replicated
+-- UAC.LastVerifiedPos. This is a local marker over a client-replicated value,
+-- not an authoritative server position or proof of server-side movement.
+function state.createServerPositionVisualizer(section)
+    local marker = {
+        enabled = false,
+        color = Color3.fromRGB(255, 98, 127),
+        transparency = 0.25,
+        shading = "Default",
+        thirdPersonOnly = false,
+        lastUpdate = -math.huge,
+        part = nil,
+        adornment = nil,
+    }
+    state.serverPositionVisualizer = marker
+    local shadingMap = {
+        Default = Enum.AdornShading.XRay,
+        Flat = Enum.AdornShading.Default,
+        Shaded = Enum.AdornShading.XRayShaded,
+    }
+    function marker.hide()
+        if marker.adornment then pcall(function() marker.adornment.Visible = false end) end
+    end
+    function marker.clear()
+        local adornment, part = marker.adornment, marker.part
+        marker.adornment, marker.part = nil, nil
+        if adornment then pcall(function() adornment:Destroy() end) end
+        if part then pcall(function() part:Destroy() end) end
+    end
+    function marker.ensure()
+        if marker.part and marker.part.Parent then return true end
+        marker.clear()
+        local ok = pcall(function()
+            local part = Instance.new("Part")
+            marker.part = part
+            part.Name = "OVXReplicatedPositionMarker"
+            part.Size = Vector3.new(2, 2, 1)
+            part.Transparency = 1
+            part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
+            part.CastShadow = false
+            part.Parent = Workspace
+            local adornment = Instance.new("BoxHandleAdornment")
+            marker.adornment = adornment
+            adornment.Name = "OVXReplicatedPositionOutline"
+            adornment.Adornee = part
+            adornment.Size = part.Size
+            adornment.AlwaysOnTop, adornment.ZIndex = true, 1
+            adornment.Parent = part
+            marker.apply()
+        end)
+        if not ok then marker.clear(); return false end
+        return marker.part ~= nil and marker.adornment ~= nil
+    end
+    function marker.apply()
+        if not marker.adornment then return end
+        pcall(function()
+            marker.adornment.Color3 = marker.color
+            marker.adornment.Transparency = marker.transparency
+            marker.adornment.Shading = shadingMap[marker.shading] or Enum.AdornShading.XRay
+        end)
+    end
+    function marker.setEnabled(value)
+        marker.enabled = not not value
+        marker.lastUpdate = -math.huge
+        if not marker.enabled then marker.clear() end
+    end
+    local function validPosition(value)
+        if typeof(value) ~= "Vector3" then return false end
+        local function finite(number)
+            return type(number) == "number" and number == number and math.abs(number) < math.huge
+        end
+        return finite(value.X) and finite(value.Y) and finite(value.Z)
+    end
+    function marker.update(now)
+        if not marker.enabled then return end
+        now = type(now) == "number" and now or os.clock()
+        if now - marker.lastUpdate < 0.1 then return end
+        marker.lastUpdate = now
+        local character = Client.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not root or not root:IsA("BasePart") or (humanoid and humanoid.Health <= 0) then marker.hide(); return end
+        if marker.thirdPersonOnly and (not thirdPerson.enabled or state.freecamOn) then marker.hide(); return end
+        local players = ReplicatedStorage:FindFirstChild("Players")
+        local data = players and players:FindFirstChild(Client.Name)
+        local status = data and data:FindFirstChild("Status")
+        local uac = status and status:FindFirstChild("UAC")
+        local position = uac and uac:GetAttribute("LastVerifiedPos")
+        if not validPosition(position) or not marker.ensure() then marker.hide(); return end
+        local ok = pcall(function()
+            marker.part.Position = position
+            marker.part.Size = root.Size
+            marker.adornment.Size = root.Size
+            marker.apply()
+            marker.adornment.Visible = true
+        end)
+        if not ok then marker.hide() end
+    end
+    section:Toggle({Name = "Replicated root position marker", Flag = "server_position_visualizer", Callback = marker.setEnabled})
+    section:Label({Message = "Marker color"}):ColorPicker({Flag = "server_position_visualizer_color", Default = marker.color, Callback = function(v) marker.color = v; marker.apply() end})
+    section:Slider({Name = "Marker opacity", Flag = "server_position_visualizer_alpha", Min = 0, Max = 100, Default = 75, Ending = "%", Callback = function(v) marker.transparency = 1 - math.clamp(v, 0, 100) / 100; marker.apply() end})
+    section:Dropdown({Name = "Marker shading", Flag = "server_position_visualizer_material", Content = {"Default", "Flat", "Shaded"}, Default = "Default", Callback = function(v) marker.shading = v; marker.apply() end})
+    section:Toggle({Name = "Third person only", Flag = "server_position_third_person_only", Callback = function(v) marker.thirdPersonOnly = v end})
+    section:Label({Message = "Reads the local player's replicated LastVerifiedPos; not authoritative server state. This is a root box, not a cloned character."})
+    Library:Connection(RunService.Heartbeat, function() marker.update(os.clock()) end, "replicated position marker")
+end
+state.createServerPositionVisualizer(deltaVisuals)
 
 -- Backtrack-style third-person pitch visualization, local joint only.
 -- This never changes the UpdateTilt remote or outgoing projectile calls.
@@ -13435,7 +13996,7 @@ end
 local Lighting = game:GetService("Lighting")
 local worldState = {time = false, hour = Lighting.ClockTime, ambient = false,
     indoor = Color3.fromRGB(90, 90, 90), outdoor = Color3.fromRGB(150, 150, 150),
-    fog = false, shadows = false, foliage = false, grass = false, potato = false}
+    fog = false, shadows = false, foliage = false, leafSurfaces = false, grass = false, potato = false}
 local worldOriginal = {}
 local foliageOriginal = setmetatable({}, {__mode = "k"})
 local grassOriginal
@@ -13461,9 +14022,60 @@ local function applyWorldSettings()
     setLightingOverride("FogEnd", worldState.fog or worldState.potato, 1000000)
     setLightingOverride("GlobalShadows", worldState.shadows or worldState.potato, false)
 end
+
+-- Pin.Reta and Tomboy target SurfaceAppearance-backed parts in Foliage.
+-- Keep Transparency changes reversible and restore only values this option owns.
+local leafSurfaceOriginal = setmetatable({}, {__mode = "k"})
+local function restoreLeafSurface(part, saved)
+    pcall(function()
+        if part.Parent and part.Transparency == saved.applied then
+            part.Transparency = saved.original
+        end
+    end)
+    leafSurfaceOriginal[part] = nil
+end
+local function hideLeafSurface(part)
+    local ok, current = pcall(function() return part.Transparency end)
+    if not ok or type(current) ~= "number" then return end
+    local saved = leafSurfaceOriginal[part]
+    if not saved then
+        saved = {original = current, applied = 1}
+        leafSurfaceOriginal[part] = saved
+    elseif current ~= saved.applied then
+        saved.original = current
+    end
+    if current ~= saved.applied then
+        pcall(function() part.Transparency = saved.applied end)
+    end
+end
+local function refreshLeafSurfaces()
+    local ok, folder = pcall(function()
+        local zones = Workspace:FindFirstChild("SpawnerZones")
+        return zones and zones:FindFirstChild("Foliage")
+    end)
+    if not ok then return end
+    local seen = {}
+    if worldState.leafSurfaces and folder then
+        local gotDescendants, descendants = pcall(function() return folder:GetDescendants() end)
+        if not gotDescendants or type(descendants) ~= "table" then return end
+        for _, part in ipairs(descendants) do
+            local candidate = false
+            pcall(function()
+                candidate = part:IsA("BasePart") and part:FindFirstChildOfClass("SurfaceAppearance") ~= nil
+            end)
+            if candidate then
+                seen[part] = true
+                hideLeafSurface(part)
+            end
+        end
+    end
+    for part, saved in pairs(leafSurfaceOriginal) do
+        if not seen[part] then restoreLeafSurface(part, saved) end
+    end
+end
 local world = Misc:Section({Name = "World", Side = "Right", Fill = true})
 world = state.organizeSection(Misc, world, {
-    {name = "Terrain and foliage", side = "Right", patterns = {"terrain_", "terrain ", "foliage", "world_trees", "trees", "world_grass"}},
+    {name = "Terrain and foliage", side = "Right", patterns = {"terrain_", "terrain ", "foliage", "world_leaf", "world_trees", "trees", "world_grass"}},
     {name = "Atmosphere and bloom", side = "Right", patterns = {"lighting_extra_", "atmosphere", "bloom", "glare", "haze", "fog density", "fog offset"}},
 })
 world:Toggle({Name = "Override time", Flag = "world_time", Callback = function(v) worldState.time = v; applyWorldSettings() end})
@@ -13670,6 +14282,10 @@ end
 world:Toggle({Name = "No fog", Flag = "world_fog", Callback = function(v) worldState.fog = v; applyWorldSettings() end})
 world:Toggle({Name = "No shadows", Flag = "world_shadows", Callback = function(v) worldState.shadows = v; applyWorldSettings() end})
 world:Toggle({Name = "Hide foliage", Flag = "world_foliage", Callback = function(v) worldState.foliage = v; if not v and not worldState.trees then restoreFoliage() end end})
+world:Toggle({Name = "Hide leaf surfaces", Flag = "world_leaf_surfaces", Callback = function(v)
+    worldState.leafSurfaces = v
+    refreshLeafSurfaces()
+end})
 world:Toggle({Name = "Hide trees", Flag = "world_trees", Callback = function(v) worldState.trees = v; if not v and not worldState.foliage then restoreFoliage() end end})
 -- Backtrack terrain material palette, scoped per material and reversible.
 do
@@ -13801,28 +14417,31 @@ end, "potato map additions")
 local foliageTick = 0
 Library:Connection(RunService.Heartbeat, function()
     applyWorldSettings()
-    if (worldState.foliage or worldState.trees) and os.clock() - foliageTick >= 3 then
+    if (worldState.foliage or worldState.trees or worldState.leafSurfaces) and os.clock() - foliageTick >= 3 then
         foliageTick = os.clock()
         local zones = Workspace:FindFirstChild("SpawnerZones")
         local foliage = zones and zones:FindFirstChild("Foliage")
-        local seen = {}
-        if foliage then for _, item in ipairs(foliage:GetDescendants()) do
-            if item:IsA("MeshPart") then
-                seen[item] = true
-                local isTree = item.Color == Color3.fromRGB(108, 88, 75)
-                local hide = (isTree and worldState.trees) or (not isTree and worldState.foliage)
-                if hide then
-                    if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
-                    item.LocalTransparencyModifier = 1
-                elseif foliageOriginal[item] ~= nil then
-                    item.LocalTransparencyModifier = foliageOriginal[item]
-                    foliageOriginal[item] = nil
+        if worldState.foliage or worldState.trees then
+            local seen = {}
+            if foliage then for _, item in ipairs(foliage:GetDescendants()) do
+                if item:IsA("MeshPart") then
+                    seen[item] = true
+                    local isTree = item.Color == Color3.fromRGB(108, 88, 75)
+                    local hide = (isTree and worldState.trees) or (not isTree and worldState.foliage)
+                    if hide then
+                        if foliageOriginal[item] == nil then foliageOriginal[item] = item.LocalTransparencyModifier end
+                        item.LocalTransparencyModifier = 1
+                    elseif foliageOriginal[item] ~= nil then
+                        item.LocalTransparencyModifier = foliageOriginal[item]
+                        foliageOriginal[item] = nil
+                    end
                 end
+            end end
+            for item, value in pairs(foliageOriginal) do
+                if not seen[item] then pcall(function() if item.Parent then item.LocalTransparencyModifier = value end end); foliageOriginal[item] = nil end
             end
-        end end
-        for item, value in pairs(foliageOriginal) do
-            if not seen[item] then pcall(function() if item.Parent then item.LocalTransparencyModifier = value end end); foliageOriginal[item] = nil end
         end
+        if worldState.leafSurfaces then refreshLeafSurfaces() end
     end
 end, "world settings")
 local function restoreWorldSettings()
@@ -13830,7 +14449,8 @@ local function restoreWorldSettings()
     if state.skybox then state.skybox.selected = "None"; state.skybox.release() end
     if state.clouds then state.clouds.enabled = false; state.clouds.release() end
     worldState.time, worldState.ambient, worldState.fog, worldState.shadows = false, false, false, false
-    applyWorldSettings(); restoreFoliage()
+    worldState.leafSurfaces = false
+    applyWorldSettings(); restoreFoliage(); refreshLeafSurfaces()
     if grassOriginal ~= nil and type(sethiddenproperty) == "function" then pcall(sethiddenproperty, Workspace.Terrain, "Decoration", grassOriginal); grassOriginal = nil end
 end
 
@@ -15185,14 +15805,27 @@ local function createHudPanel(title, x, y, onMove)
     text.FontFace, text.TextXAlignment, text.TextYAlignment = Library.UI.NewFont, Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
     text.TextWrapped, text.RichText, text.Text, text.ZIndex, text.Parent = true, false, "", 103, scroll
     local dragging, start, origin, dragStart = false, nil, nil, 0
+    local dragUiEpoch, dragHudEpoch = 0, 0
     Library:Connection(header.InputBegan, function(input)
-        if state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then dragging, start, origin, dragStart = true, input.Position, frame.AbsolutePosition, os.clock() end
+        if state.hudDragEnabled and Library.OVXUIManagementEnabled ~= false and input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging, start, origin, dragStart = true, input.Position, frame.AbsolutePosition, os.clock()
+            dragUiEpoch, dragHudEpoch = Library.OVXUIManagementEpoch or 0, state.hudDragEpoch or 0
+            if state.hideHudSnapPreview then state.hideHudSnapPreview() end
+        end
     end, title .. " drag start")
     Library:Connection(UserInputService.InputChanged, function(input)
-        if dragging and state.hudDragEnabled and input.UserInputType == Enum.UserInputType.MouseMovement then
+        if dragging and state.hudDragEnabled and Library.OVXUIManagementEnabled ~= false and dragUiEpoch == (Library.OVXUIManagementEpoch or 0) and dragHudEpoch == (state.hudDragEpoch or 0) and input.UserInputType == Enum.UserInputType.MouseMovement then
             local delta = input.Position - start
             local x, y = math.max(0, math.floor(origin.X + delta.X)), math.max(0, math.floor(origin.Y + delta.Y))
-            if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
+            local moved = onMove(x, y) ~= false
+            if moved then frame.Position = UDim2.fromOffset(x, y) end
+            local camera = Workspace.CurrentCamera
+            if moved and state.hudSnap and os.clock() - dragStart >= 0.75 and camera and state.updateHudSnapPreview then
+                local size, viewport = frame.AbsoluteSize, camera.ViewportSize
+                state.updateHudSnapPreview(x, y, size.X, size.Y, viewport.X, viewport.Y, 12)
+            elseif state.hideHudSnapPreview then
+                state.hideHudSnapPreview()
+            end
         end
     end, title .. " drag")
     Library:Connection(UserInputService.InputEnded, function(input)
@@ -15203,9 +15836,46 @@ local function createHudPanel(title, x, y, onMove)
                 if onMove(x, y) ~= false then frame.Position = UDim2.fromOffset(x, y) end
             end
             dragging = false
+            if state.hideHudSnapPreview then state.hideHudSnapPreview() end
         end
     end, title .. " drag end")
     return frame, header, text, scroll
+end
+-- Backtrack-style ghost outline previews a HUD panel's snapped destination.
+-- It is shared by the target panel and the other draggable HUD panels.
+local hudSnapGhost
+local ghostOk, ghostResult = pcall(function()
+    local ghost = Instance.new("Frame")
+    ghost.Name, ghost.BackgroundTransparency, ghost.BorderSizePixel = "HudSnapGhost", 0.86, 2
+    ghost.Active, ghost.Visible, ghost.ZIndex, ghost.Parent = false, false, 99, Library.UI.ScreenGUI
+    return ghost
+end)
+if ghostOk then hudSnapGhost = ghostResult end
+state.hudSnapGhost = hudSnapGhost
+function state.hideHudSnapPreview()
+    if hudSnapGhost then hudSnapGhost.Visible = false end
+end
+function state.updateHudSnapPreview(x, y, width, height, viewportX, viewportY, threshold)
+    if not hudSnapGhost or not state.hudSnap or state.hudDragEnabled == false or Library.OVXUIManagementEnabled == false
+        or type(x) ~= "number" or type(y) ~= "number" or type(width) ~= "number" or type(height) ~= "number"
+        or type(viewportX) ~= "number" or type(viewportY) ~= "number" then
+        state.hideHudSnapPreview()
+        return
+    end
+    local snapX, snapY = state.snapHudPosition(x, y, width, height, viewportX, viewportY, threshold or 12)
+    if math.abs(snapX - x) < 1 and math.abs(snapY - y) < 1 then
+        state.hideHudSnapPreview()
+        return
+    end
+    local accent = Library.Theme and Library.Theme.Default and Library.Theme.Default.Accent
+    if accent then hudSnapGhost.BackgroundColor3, hudSnapGhost.BorderColor3 = accent, accent end
+    hudSnapGhost.Position, hudSnapGhost.Size = UDim2.fromOffset(snapX, snapY), UDim2.fromOffset(width, height)
+    hudSnapGhost.Visible = true
+end
+function state.destroyHudSnapPreview()
+    local ghost = hudSnapGhost
+    hudSnapGhost, state.hudSnapGhost = nil, nil
+    if ghost then pcall(function() ghost:Destroy() end) end
 end
 -- Backtrack's session-data panel adapted to the existing shared HUD. Values
 -- are replicated lifetime statistics, not newly measured session-only kills.
@@ -15686,8 +16356,19 @@ style:Toggle({Name = "Custom menu cursor", Flag = "menu_custom_cursor", Default 
 style:Label({Message = "Menu key"}):Keybind({Default = Enum.KeyCode.Insert, UseMode = false, Callback = function(key) Library.UI.CloseBind = key end})
 style:Label({Message = "Accent"}):ColorPicker({Flag = "theme_accent", Default = Library.Theme.Default.Accent, Callback = function(color) Library:UpdateColor("Accent", color) end})
 style:Slider({Name = "Animation speed", Flag = "animation_speed", Min = 1, Max = 150, Default = 100, Callback = function(v) Library.UI.TweenSpeed = 0.8 - (v - 1) * 0.7 / 149 end})
-style:Toggle({Name = "Allow HUD dragging", Flag = "hud_drag_enabled", Default = true, Callback = function(v) state.hudDragEnabled = v end})
-style:Toggle({Name = "Snap HUD panels on release", Flag = "hud_snap", Callback = function(v) state.hudSnap = v end})
+style:Toggle({Name = "UI Management", Flag = "ui_management", Default = true, Callback = function(v)
+    Library:OVXSetUIManagementEnabled(v)
+    if not v and state.hideHudSnapPreview then state.hideHudSnapPreview() end
+end})
+style:Toggle({Name = "Allow HUD dragging", Flag = "hud_drag_enabled", Default = true, Callback = function(v)
+    if state.hudDragEnabled ~= v then state.hudDragEpoch = (state.hudDragEpoch or 0) + 1 end
+    state.hudDragEnabled = v
+    if not v and state.hideHudSnapPreview then state.hideHudSnapPreview() end
+end})
+style:Toggle({Name = "Snap HUD panels on release", Flag = "hud_snap", Callback = function(v)
+    state.hudSnap = v
+    if not v and state.hideHudSnapPreview then state.hideHudSnapPreview() end
+end})
 style:Toggle({Name = "Watermark", Flag = "watermark", Default = true, Callback = function(v) state.watermark = v; if Library.ToggleWatermark then Library:ToggleWatermark(v) end end})
 style:TextBox({Name = "Watermark text", Flag = "watermark_text", Default = "Overtonight", Placeholder = "Enter watermark text", Callback = function(v) state.watermarkText = v end})
 style:MultiBox({Name = "Watermark fields", Flag = "watermark_fields", Content = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Default = {"FPS", "Ping", "UID", "Game", "Date", "Time", "Version"}, Callback = function(v) state.watermarkFields = v end})
@@ -15731,8 +16412,8 @@ if Library then Library.OVXStage = "interface organization" end
 ;(function()
     local section = Settings:Section({Name = "Feature hotkeys", Side = "Right", Fill = true})
     section = state.organizeSection(Settings, section, {
-        {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
-        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
+        {name = "Combat hotkeys", side = "Right", patterns = {"feature_key_aim_", "feature_key_mode_aim_", "feature_key_silent_", "feature_key_mode_silent_", "feature_key_gun_", "feature_key_mode_gun_", "feature_key_auto_shoot", "feature_key_mode_auto_shoot", "feature_key_trigger", "feature_key_mode_trigger", "feature_key_instant_hit", "feature_key_mode_instant_hit", "feature_key_instant_bullet", "feature_key_mode_instant_bullet", "feature_key_resolve", "feature_key_mode_resolve", "feature_key_lift", "feature_key_mode_lift", "feature_key_bullet", "feature_key_mode_bullet"}},
+        {name = "Movement hotkeys", side = "Right", patterns = {"feature_key_move_", "feature_key_mode_move_", "feature_key_bunnyhop", "feature_key_mode_bunnyhop", "feature_key_walk_water", "feature_key_mode_walk_water", "feature_key_no_fall", "feature_key_mode_no_fall", "feature_key_resolve_sit", "feature_key_mode_resolve_sit", "feature_key_freecam", "feature_key_mode_freecam", "feature_key_third_person", "feature_key_mode_third_person", "feature_key_pickup", "feature_key_mode_pickup", "feature_key_transform_", "feature_key_mode_transform_", "feature_key_aa_", "feature_key_mode_aa_", "feature_key_fake_lag", "feature_key_mode_fake_lag"}},
     })
     local binds = {entries = {}, held = {}, pressed = {}, showPanel = false, activeOnly = false, hideEmpty = false, x = 20, y = 300, lastUpdate = 0}
     state.featureHotkeys = binds
@@ -15745,13 +16426,13 @@ if Library then Library.OVXStage = "interface organization" end
         {"NPC ESP", "npc_esp"}, {"Corpse ESP", "corpse_esp"}, {"Crosshair", "crosshair"}, {"Target info", "target_info"},
         {"Inventory viewer", "inventory_view"}, {"Bullet tracer", "bullet_tracer"},
         {"Wallbang", "aim_wallbang"}, {"Target line", "target_line"},
-        {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Double tap", "gun_double_tap"},
+        {"Resolve position", "resolve_desync"}, {"Lift hitboxes", "lift_hitboxes"}, {"Instant hit", "instant_hit"}, {"Instant bullet (Backtrack)", "instant_bullet"}, {"Double tap", "gun_double_tap"},
         {"No recoil", "gun_no_recoil"}, {"No spread", "gun_no_spread"}, {"Rapid fire", "gun_rapid"}, {"Instant equip", "gun_instant_equip"},
         {"Bunnyhop", "bunnyhop"}, {"Max slope", "move_slope"}, {"Walk on water", "walk_water"}, {"No fall damage", "no_fall"}, {"Pickup aura", "pickup_aura"},
         {"World ESP", "world_esp_master"}, {"Dropped item ESP", "world_esp_item"}, {"Vehicle ESP", "world_esp_vehicle"},
         {"Exit ESP", "world_esp_exit"}, {"Helicopter ESP", "world_esp_heli"}, {"Item finder", "finder_enabled"},
         {"Module auto shoot", "module_autoshoot"}, {"Packet auto shoot", "packet_autoshoot"}, {"TP kill", "tpkill"},
-        {"Multi use", "multi_use"}, {"Underground resolver", "ug_resolver"},
+        {"Multi use", "multi_use"}, {"Sit on resolve", "resolve_sit"}, {"Underground resolver", "ug_resolver"},
         {"Sky peek", "sky_peek"}, {"Target peek", "target_peek"}, {"Custom pitch", "custom_pitch"},
         {"Custom animation", "custom_animation"}, {"Viewmodel offset", "vm_enabled"}, {"Viewmodel highlight", "vm_highlight"},
         {"Self chams", "self_chams"}, {"Interface removals", "ui_removals_enabled"}, {"Hit sound", "hitsound_enabled"},
@@ -15996,6 +16677,10 @@ end)()
         if flag:sub(1, 16) == "esp_weapon_icon_" then return "esp_weapon_icon" end
         if flag:sub(1, 13) == "esp_box_glow_" then return "esp_boxes" end
         if flag:sub(1, 11) == "esp_health_" and flag ~= "esp_health_bar" then return "esp_health_bar" end
+        if flag:sub(1, 15) == "npc_health_bar_" then return "npc_style_espHealthBar" end
+        if flag == "npc_gradient_colors_enabled" or flag == "npc_gradient_opacity_enabled" then return "npc_esp" end
+        if flag:sub(1, 25) == "npc_gradient_opacity_box_" or flag:sub(1, 17) == "npc_gradient_box_" then return "npc_style_espBox" end
+        if flag:sub(1, 26) == "npc_gradient_opacity_fill_" or flag:sub(1, 18) == "npc_gradient_fill_" then return "npc_style_espBoxFill" end
         -- Prefer longer prefixes so flag outline colors are not mistaken for toggles.
         for i = #prefixes, 1, -1 do
             local prefix = prefixes[i]
@@ -16126,7 +16811,7 @@ end)()
     local function classify(section, flag)
         if section == "Targeting (hold right mouse)" then
             if flag:match("^target_") or flag:match("^tracer_") or flag:match("^bullet_tracer") or flag:match("^packet_tracer") or flag:match("^shot_impact") then return 6 end
-            if flag:match("^silent_") or flag == "instant_hit" or flag == "aim_wallbang" or flag:match("^aim_manipulation") or flag:match("^manipulation_") or flag == "trigger_manipulation" then return 2 end
+            if flag:match("^silent_") or flag == "instant_hit" or flag == "instant_bullet" or flag == "aim_wallbang" or flag:match("^aim_manipulation") or flag:match("^manipulation_") or flag == "trigger_manipulation" then return 2 end
             if flag:match("^triggerbot") then return 3 end
             if flag:match("^tpkill") then return 4 end
             if flag:match("^auto_shoot") or flag:match("^module_") or flag:match("^packet_") then return 5 end
@@ -16223,8 +16908,8 @@ end)()
 -- Feature tiers share the integrated payload. Restricted controls cannot be
 -- activated through the normal toggle, hotkey, or config paths.
 ;(function()
-    local v3 = {"npc_health_options_", "npc_font_", "npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "target_health_number_", "target_info_dual_name", "esp_health_curve", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact"}
-    local v2 = {"hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_"}
+    local v3 = {"npc_health_options_", "npc_health_bar_", "npc_gradient_", "npc_font_", "npc_opacity_", "npc_component_", "vm_highlight_multiplier_", "esp_box_gradient_opacity_", "esp_fill_gradient_opacity_", "hitmarker_world_multi", "ug_limit_", "ug_method", "ug_alternate_depth", "peek_alternate_offset", "resolver_running_state", "resolve_sit", "detector_invisible", "target_health_number_", "target_info_dual_name", "esp_health_curve", "esp_health_gradient_layers", "target_info_style_", "target_info_weapon_icons", "crosshair_pin_", "manipulation", "tpkill", "packet_", "module_", "wallbang", "instant_hit", "instant_bullet", "projectile_", "desync", "fake_lag", "aa_", "transform_", "skin", "chams", "finder_", "landmine", "multi_use", "tracer", "shot_impact", "hit_vfx", "hit_stars", "hit_impact", "server_position_"}
+    local v2 = {"ui_management", "hud_drag_", "hud_snap", "ui_sound_", "menu_custom_cursor", "notify_", "session_", "silent_", "auto_shoot", "triggerbot", "target_", "corpse", "world_", "inventory_", "freecam", "third_person", "pickup_", "gun_", "hitsound", "gunsound", "hitmarker", "hitlogs", "crosshair", "npc_", "esp_", "fov_", "camera_fov", "zoom"}
     -- V1 is a deliberately small but usable core. Exact flags prevent broad
     -- prefixes from hiding essential ESP controls or exposing advanced effects.
     local basic = {
@@ -16241,7 +16926,10 @@ end)()
         crosshair=true, crosshair_color=true, crosshair_outline=true, crosshair_dot=true,
         crosshair_gap=true, crosshair_radius=true, crosshair_thickness=true,
         watermark=true, watermark_text=true, watermark_fields=true, theme_accent=true, animation_speed=true,
-        hud_drag_enabled=true, ovx_version=true,
+        -- Core world visibility controls remain available in the minimal tier.
+        world_esp_master=true, world_esp_range=true, corpse_esp=true,
+        -- HUD dragging remains default-enabled in V1; its override is V2+.
+        ovx_version=true,
         silent_aim=true, silent_chance=true, aim_manipulation=true, aim_manipulation_distance=true, trigger_manipulation=true,
     }
     local function level(control)
@@ -16380,6 +17068,7 @@ Library:Init()
         ["Paused while triggerbot or mouse auto shoot is enabled."] = "packet_autoshoot",
         ["Target stats depend on replicated data; unknown values are shown as --."] = "target_info",
         ["Wallbang requires silent aim; server dependent"] = "aim_wallbang",
+        ["Matches FireProjectile IDs to ProjectileInflict; tick offset +5. Server acceptance is unverified."] = "instant_bullet",
         ["Manipulation requires silent aim"] = "aim_manipulation",
         ["Packet tracer shows the requested path, not confirmed damage."] = "packet_tracer",
         ["Predicted target point only; not a confirmed hit"] = "shot_impact",
@@ -16445,6 +17134,7 @@ Library.Unload = function(self)
     if intro then intro.destroy() end
     if state.featureHotkeys then state.featureHotkeys.releaseAll() end
     if self.ESPPreview then self.ESPPreview:Destroy() end
+    if state.destroyHudSnapPreview then state.destroyHudSnapPreview() end
     if self.OVXRestoreCursor then self.OVXRestoreCursor(); self.OVXRestoreCursor = nil end
     state.aaEnabled, state.fakeLag = false, false
     state.transformSpoof.position, state.transformSpoof.rotation = false, false
@@ -16461,7 +17151,11 @@ Library.Unload = function(self)
     if bulletHook then bulletHook.enabled = false; bulletHook.doubleTap = false; bulletHook.target = nil; bulletHook.origin = nil; bulletHook.aimOriginMode = nil; bulletHook.onBullet = nil end
     if targeting.wallbang.manager then targeting.wallbang.manager.enabled = false; targeting.wallbang.manager.target = nil end
     manipulation.enabled, manipulation.origin = false, nil
-    if instantHitHook then instantHitHook.enabled = false; instantHitHook.target = nil; instantHitHook.origin = nil; instantHitHook.onFire = nil end
+    if instantHitHook then
+        instantHitHook.enabled, instantHitHook.instant, instantHitHook.projectileTickEnabled = false, false, false
+        instantHitHook.target, instantHitHook.origin, instantHitHook.onFire = nil, nil, nil
+        if instantHitHook.clearProjectiles then instantHitHook.clearProjectiles() end
+    end
     tracer.enabled, tracer.packetEnabled = false, false; clearTracers()
     if state.shotImpact then state.shotImpact.enabled = false; state.shotImpact.clear() end
     cleanupGunFrameworks()
@@ -16489,6 +17183,7 @@ Library.Unload = function(self)
     if state.playerMaterial then state.playerMaterial.enabled = false; state.playerMaterial.clear() end
     if state.selfChams then state.selfChams.enabled = false; state.selfChams.clear() end
     if state.pitchVisual then state.pitchVisual.restore() end
+    if state.serverPositionVisualizer then state.serverPositionVisualizer.clear() end
     restoreWorldSettings()
     if state.extraLighting then state.extraLighting.clear() end
     if state.terrainPalette then state.terrainPalette.clear() end
@@ -16507,6 +17202,7 @@ Library.Unload = function(self)
     restoreThirdPerson()
     restoreUnderground()
     if state.peek then state.peek.stop() end
+    if state.resolveSit then state.resolveSit.releaseAll() end
     if state.extraMovement then state.extraMovement.clear() end
     if state.waterPhysics then state.waterPhysics.restore() end
     if state.drownHook then state.drownHook.enabled, state.drownHook.remote = false, nil end
@@ -16592,7 +17288,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         return
     end
     if drawingSupported and not state.crosshair then
-        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairAngularSpeed()) * dt) % (2 * math.pi)
         if state.crosshairDrawActive then
             if state.crosshairGradient then state.crosshairGradient.hide() end
             for _, object in pairs(crosshair) do object.Visible = false end
@@ -16611,7 +17307,7 @@ Library:Connection(RunService.RenderStepped, function(dt)
         if state.crosshairAnimateLength then r = r + ((state.crosshairLengthValue or 19) - r) * phase end
         if state.crosshairAnimateGap then g = g + ((state.crosshairGapValue or 36) - g) * phase end
         local crosshairColor = state.crosshairRainbow and Color3.fromHSV((os.clock() * 0.15) % 1, 1, 1) or state.crosshairColor
-        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairSpeed) * dt) % (2 * math.pi)
+        state.visualTimers.crosshairAngle = (state.visualTimers.crosshairAngle + math.rad(state.crosshairAngularSpeed()) * dt) % (2 * math.pi)
         local angle = state.visualTimers.crosshairAngle + math.rad(state.crosshairRotation or 0)
         local pinAlpha
         if state.crosshairGeometry == "Pin.Reta" and state.crosshairPinTiming then
@@ -16647,6 +17343,10 @@ Library:Connection(RunService.RenderStepped, function(dt)
         crosshair.logo.Position = center + Vector2.new(0, g + r + 5)
         crosshair.logo.Color, crosshair.logo.Font = state.crosshairLogoColor, state.crosshairFont or 2
         crosshair.logo.Transparency = pinAlpha or math.clamp(0.5 + math.sin(os.clock() * math.max(0.1, state.crosshairSpeed / 10)) * (0.5 + (state.crosshairLogoFade or 0)), 0, 1)
+        crosshair.localName.Visible = state.crosshair and state.crosshairLocalName
+        crosshair.localName.Position = center + Vector2.new(0, -r - 15)
+        crosshair.localName.Text = state.crosshairLocalNameText()
+        crosshair.localName.Color, crosshair.localName.Font = state.crosshairLocalNameColor, state.crosshairFont or 2
     end
 end, "crosshair drawing")
 Library:Connection(RunService.RenderStepped, function()
@@ -16763,7 +17463,11 @@ Library:Connection(RunService.RenderStepped, function()
                         if boxValid then boxPos, boxSize, height = projectedPos, projectedSize, projectedSize.Y end
                     end
                     local ratio = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
-                    if state.healthOptions then ratio = state.healthOptions.ratio(shapes, character, ratio, now) end
+                    local animationOptions = state.botEsp.healthBarPresentation and state.botEsp.healthBarPresentation(isNpc)
+                    local healthStyle = state.botEsp.healthBarStyleFor and state.botEsp.healthBarStyleFor(isNpc)
+                    local healthBottom, healthTop = state.healthBarPalette(isNpc)
+                    local healthThickness = healthStyle and healthStyle.thickness or state.espHealthThickness
+                    if state.healthOptions then ratio = state.healthOptions.ratio(shapes, character, ratio, now, animationOptions) end
                     objects.name.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2)
                     objects.secondaryName.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y - state.fontSize - 2 - (cfg.names and state.fontSize + 1 or 0))
                     objects.distance.Position = Vector2.new(boxPos.X + boxSize.X / 2, boxPos.Y + height + 2)
@@ -16789,7 +17493,7 @@ Library:Connection(RunService.RenderStepped, function()
                     for _, square in ipairs({shapes.box, shapes.boxFill, shapes.boxOutline}) do square.Size, square.Position = boxSize, boxPos end
                     shapes.box.Color, shapes.box.Transparency = botColor and state.botEsp.colorFor("box", botColor) or state.espColor("box"), botColor and state.botEsp.opacityFor("box", state.espBoxAlpha) or state.espBoxAlpha
                     shapes.boxFill.Color, shapes.boxFill.Transparency = botColor and state.botEsp.colorFor("boxFill", botColor) or state.espColor("boxFill"), botColor and state.botEsp.opacityFor("boxFill", state.espFillAlpha) or state.espFillAlpha
-                    state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize)
+                    state.updateEspBoxGradient(shapes, shapes.box.Visible and state.espBoxGradient, shapes.boxFill.Visible and state.espFillGradient, boxPos, boxSize, isNpc)
                     state.updateEspBoxGlow(shapes, shapes.box.Visible and state.espBoxGlow, boxPos, boxSize)
                     if state.espBoxGradient then shapes.box.Visible = false end
                     if state.espFillGradient then shapes.boxFill.Visible = false end
@@ -16797,19 +17501,23 @@ Library:Connection(RunService.RenderStepped, function()
                     if shapes.healthBar.Visible then
                         local x = boxPos.X - 5
                         shapes.healthBack.From, shapes.healthBack.To = Vector2.new(x, boxPos.Y), Vector2.new(x, boxPos.Y + height)
-                        shapes.healthBack.Thickness = state.espHealthThickness + 2
+                        shapes.healthBack.Thickness = healthThickness + 2
                         if state.healthOptions then
-                            shapes.healthBack.Visible = state.healthOptions.background
-                            shapes.healthBack.Color = state.healthOptions.backgroundColor
-                            state.healthOptions.updateOutline(shapes, true)
+                            local backgroundEnabled = state.healthOptions.background
+                            if healthStyle and healthStyle.backgroundEnabled ~= nil then backgroundEnabled = healthStyle.backgroundEnabled end
+                            shapes.healthBack.Visible = backgroundEnabled
+                            shapes.healthBack.Color = healthStyle and healthStyle.background or state.healthOptions.backgroundColor
+                            state.healthOptions.updateOutline(shapes, true, healthStyle)
                         end
                         shapes.healthBar.From, shapes.healthBar.To = Vector2.new(x, boxPos.Y + height), Vector2.new(x, boxPos.Y + height * (1 - ratio))
-                        shapes.healthBar.Color = state.espSeparateColors and state.espStyles.healthBottom.color:Lerp(state.espStyles.healthTop.color, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
-                        shapes.healthBar.Thickness = state.espHealthThickness
+                        shapes.healthBar.Color = (healthStyle or state.espSeparateColors) and healthBottom:Lerp(healthTop, ratio) or Color3.fromRGB(math.floor(255 * (1 - ratio)), math.floor(255 * ratio), 0)
+                        shapes.healthBar.Thickness = healthThickness
                     end
-                    if state.healthOptions and not (cfg.espHealthBar and boxValid) then state.healthOptions.updateOutline(shapes, false) end
-                    state.updateHealthGlow(shapes, shapes.healthBar.Visible and state.espHealthGlow, ratio)
-                    state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio)
+                    if state.healthOptions and not (cfg.espHealthBar and boxValid) then state.healthOptions.updateOutline(shapes, false, healthStyle) end
+                    local healthGlowEnabled = state.espHealthGlow
+                    if healthStyle and healthStyle.glowEnabled ~= nil then healthGlowEnabled = healthStyle.glowEnabled end
+                    state.updateHealthGlow(shapes, shapes.healthBar.Visible and healthGlowEnabled, ratio, isNpc)
+                    state.updateHealthGradient(shapes, shapes.healthBar.Visible and state.espHealthGradient, ratio, isNpc)
                     if state.espHealthGradient then shapes.healthBar.Visible = false end
                     state.renderSkeleton(shapes, character, camera, cfg.espSkeleton, botColor and state.botEsp.colorFor("skeleton", botColor) or nil, botColor and state.botEsp.opacityFor("skeleton", state.espStyles.skeleton.opacity) or nil)
 
